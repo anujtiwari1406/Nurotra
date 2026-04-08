@@ -15,4 +15,11 @@ router.post("/whatsapp/webhook", whatsappController.handleWebhookPayload);
 // The user identity is passed via the state param
 router.get("/gmail/callback", integrationController.callbackGmail);
 
+// /api/integrations/drive/auth - requires user to be logged in
+router.get("/drive/auth", protect, integrationController.authDrive);
+
+// /api/integrations/drive/callback - does not require authMiddleware as it's a redirect from Google
+// The user identity is passed via the state param
+router.get("/drive/callback", integrationController.callbackDrive);
+
 module.exports = router;

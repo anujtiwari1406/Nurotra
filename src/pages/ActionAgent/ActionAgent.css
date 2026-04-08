@@ -555,3 +555,134 @@
 .execute-btn { background: #fff; color: #000; border: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; transition: all 0.2s; }
 .execute-btn:hover:not(:disabled) { background: #a29bfe; transform: scale(1.05); }
 .execute-btn:disabled { background: rgba(255, 255, 255, 0.2); cursor: not-allowed; color: #666; }
+
+/* ---------------------------------------------------- */
+/* BROWSER AUTOMATION UI STYLES                         */
+/* ---------------------------------------------------- */
+.browser-view-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.browser-header-tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,0,0,0.4);
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    border: 1px solid rgba(255,255,255,0.05);
+}
+
+.mode-toggle {
+    display: flex;
+    background: rgba(255,255,255,0.05);
+    border-radius: 50px;
+    padding: 4px;
+}
+
+.mode-toggle button {
+    background: transparent;
+    border: none;
+    color: #888;
+    padding: 4px 12px;
+    border-radius: 50px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.mode-toggle button.active {
+    background: rgba(108, 92, 231, 0.3);
+    color: #a29bfe;
+}
+
+.browser-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    flex: 1;
+    overflow: hidden;
+}
+
+.screenshot-panel {
+    flex: 1;
+    background: #000;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+    min-height: 250px;
+}
+
+.screenshot-panel img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.live-log-terminal {
+    height: 200px;
+    background: rgba(10, 10, 15, 0.9);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: 'Fira Code', monospace;
+    font-size: 0.85rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.log-entry {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+}
+
+.log-time {
+    color: #666;
+    font-size: 0.75rem;
+    margin-top: 2px;
+}
+
+.log-msg {
+    color: #ccc;
+}
+
+.log-entry.system .log-msg { color: #a29bfe; }
+.log-entry.action .log-msg { color: #ffeaa7; }
+.log-entry.error .log-msg { color: #ff7675; }
+.log-entry.success .log-msg { color: #55efc4; }
+
+.intervention-overlay {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.85);
+    border: 1px solid #ff9800;
+    padding: 1rem;
+    border-radius: 8px;
+    text-align: center;
+    backdrop-filter: blur(5px);
+    z-index: 10;
+}
+
+.intervention-overlay p { margin: 0 0 1rem 0; color: #ffb74d; }
+.intervention-overlay button {
+    background: #ff9800;
+    color: #000;
+    border: none;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+    border-radius: 4px;
+    cursor: pointer;
+}
+

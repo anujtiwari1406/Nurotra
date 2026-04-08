@@ -35,6 +35,12 @@ const WorkspaceFileSchema = new mongoose.Schema({
     size: {
         type: Number,
         default: 0
+    },
+    cloudUrl: {
+        type: String
+    },
+    cloudFileId: {
+        type: String
     }
 }, { timestamps: true });
 

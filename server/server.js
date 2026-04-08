@@ -88,6 +88,7 @@ app.use("/api/orchestrator", require("./routes/orchestratorRoutes"));
 app.use("/api/communication", require("./routes/communicationRoutes"));
 app.use("/api/integrations", require("./routes/integrationRoutes"));
 app.use("/api/resources", require("./routes/resourceRoutes"));
+app.use("/api/agent", require("./routes/actionAgentRoutes"));
 
 // Global Error Handler
 app.use((err, req, res, next) => {
@@ -112,6 +113,10 @@ const io = require('socket.io')(server, {
 // Attach Socket Handler
 require("./socket/socketHandler")(io);
 app.set("socketio", io);
+
+// Attach Socket to Browser Agent for real-time Computer Use streaming
+const browserAgentService = require("./services/browserAgentService");
+browserAgentService.setSocket(io);
 
 
 // Serve static assets in production
