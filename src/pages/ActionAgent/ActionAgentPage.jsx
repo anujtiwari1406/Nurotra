@@ -3,8 +3,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
     CheckCircle2, CircleDashed, AlertTriangle, Clock, History, Paperclip, 
     Send, Terminal, Loader2, Sparkles, Settings2, HardDrive, 
-    Mail, FileSpreadsheet, Activity, Bell, FileText, Database, ShieldAlert
+    Mail, FileSpreadsheet, Activity, Bell, FileText, Database, ShieldAlert,
+    Globe
 } from 'lucide-react';
+import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import axios from 'axios';
 import './ActionAgent.css';
 
 // --- MOCK SIMULATION FLOWS ---
@@ -63,9 +67,11 @@ const IconHOC = ({ type, size = 16 }) => {
 const ActionAgentPage = () => {
     const [leftWidth, setLeftWidth] = useState(window.innerWidth * 0.7);
     const isResizing = useRef(false);
+    const { token } = useAuth();
+    const { socketRef } = useSocket();
 
     // View States
-    const [activeTab, setActiveTab] = useState('active'); // active, scheduled, listening
+    const [activeTab, setActiveTab] = useState('active'); // active, scheduled, browser
     const [showHistory, setShowHistory] = useState(false);
     
     // Core Engine State
@@ -73,13 +79,95 @@ const ActionAgentPage = () => {
     const [scheduledTasks, setScheduledTasks] = useState([]); // Things waiting
     const [taskHistory, setTaskHistory] = useState([]);
     const [commandInput, setCommandInput] = useState('');
+    const [attachedFiles, setAttachedFiles] = useState([]);
+    const fileInputRef = useRef(null);
 
     const [interventionInput, setInterventionInput] = useState('');
 
+    // --- Browser Engine State ---
+    const [computerMode, setComputerMode] = useState('supervised'); // supervised, autonomous
+    const [browserLogs, setBrowserLogs] = useState([]);
+    const [browserScreenshot, setBrowserScreenshot] = useState(null);
+    const [interventionRequired, setInterventionRequired] = useState(false);
+    const logsEndRef = useRef(null);
+    const currentSessionId = useRef(socketRef?.current?.id || `sess_${Date.now()}`);
+
+    useEffect(() => {
+        if (!socketRef || !socketRef.current) return;
+        
+        currentSessionId.current = socketRef.current.id;
+        
+        const handleBrowserLog = (data) => {
+            setBrowserLogs(prev => [...prev, data]);
+            if (data.requiresApproval) {
+                setInterventionRequired(true);
+            }
+            // Auto scroll to bottom
+            setTimeout(() => {
+                logsEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, 100);
+        };
+
+        const handleScreenshot = (data) => {
+            setBrowserScreenshot(data.image);
+        };
+
+        socketRef.current.on('browser:log', handleBrowserLog);
+        socketRef.current.on('browser:screenshot', handleScreenshot);
+
+        return () => {
+            socketRef.current.off('browser:log', handleBrowserLog);
+            socketRef.current.off('browser:screenshot', handleScreenshot);
+        };
+    }, [socketRef]);
+
+    const handleFileChange = (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+            const newFiles = Array.from(e.target.files).map(f => ({
+                id: Date.now() + Math.random(),
+                name: f.name,
+                file: f
+            }));
+            setAttachedFiles(prev => [...prev, ...newFiles]);
+        }
+        e.target.value = ''; // Reset input to allow selecting the same file again
+    };
+
+    const removeAttachedFile = (fileId) => {
+        setAttachedFiles(prev => prev.filter(f => f.id !== fileId));
+    };
+
     // --- Core Simulation Engine ---
-    const runSimulation = (input) => {
+    const runSimulation = async (input) => {
         const text = typeof input === 'string' ? input : commandInput;
         if (!text.trim()) return;
+
+        // BROWSER / COMPUTER USE DETECTION 
+        // If the query asks to search, go to, buy, navigate, etc. trigger the Computer Use Engine.
+        const isComputerUse = text.toLowerCase().match(/(go to|search|open|buy|navigate|browse|find on)/);
+
+        if (isComputerUse || activeTab === 'browser') {
+            setActiveTab('browser');
+            setBrowserLogs([]);
+            setBrowserScreenshot(null);
+            
+            try {
+                await axios.post('http://localhost:5000/api/agent/computer-use', {
+                    command: text,
+                    sessionId: currentSessionId.current,
+                    mode: computerMode
+                }, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+            } catch (err) {
+                console.error("Failed to start computer use:", err);
+                setBrowserLogs(prev => [...prev, { message: "Failed to initialize Browser Engine", type: 'error' }]);
+            }
+            
+            setCommandInput('');
+            setAttachedFiles([]);
+            return;
+        }
 
         const baseFlow = getFlowType(text);
         const newTask = {
@@ -105,6 +193,7 @@ const ActionAgentPage = () => {
         }
 
         setCommandInput('');
+        setAttachedFiles([]); // Clear attached files on run
     };
 
     // Forces a scheduled task to run early
@@ -271,17 +360,64 @@ const ActionAgentPage = () => {
                         <button className={`stage-tab ${activeTab === 'scheduled' ? 'active' : ''}`} onClick={() => setActiveTab('scheduled')}>
                             <Clock size={14} /> Scheduled ({scheduledTasks.length})
                         </button>
+                        <button className={`stage-tab ${activeTab === 'browser' ? 'active' : ''}`} onClick={() => setActiveTab('browser')}>
+                            <Globe size={14} /> Browser
+                        </button>
                     </div>
                 </div>
 
                 <div className="execution-stage">
-                    {visibleTasks.length === 0 ? (
+                    {activeTab === 'browser' ? (
+                        <div className="browser-view-container">
+                            <div className="browser-header-tools">
+                                <div className="mode-toggle">
+                                    <button 
+                                        className={computerMode === 'supervised' ? 'active' : ''} 
+                                        onClick={() => setComputerMode('supervised')}
+                                    >Supervised</button>
+                                    <button 
+                                        className={computerMode === 'autonomous' ? 'active' : ''} 
+                                        onClick={() => setComputerMode('autonomous')}
+                                    >Autonomous</button>
+                                </div>
+                                <span style={{ fontSize: '0.8rem', color: '#888' }}><Globe size={12} style={{marginRight: 4}}/> Live Computer Vision</span>
+                            </div>
+                            
+                            <div className="browser-layout">
+                                <div className="screenshot-panel">
+                                    {browserScreenshot ? (
+                                        <img src={browserScreenshot} alt="Agent View" />
+                                    ) : (
+                                        <div style={{color: '#444', textAlign: 'center'}}>
+                                            <Globe size={48} style={{opacity: 0.2, marginBottom: '1rem'}} />
+                                            <p>Awaiting Navigation...</p>
+                                        </div>
+                                    )}
+                                    {interventionRequired && (
+                                        <div className="intervention-overlay animate-fade-in-up">
+                                            <p>Agent is pausing for your approval to proceed.</p>
+                                            <button onClick={() => setInterventionRequired(false)}>Approve Next Step</button>
+                                        </div>
+                                    )}
+                                </div>
+                                
+                                <div className="live-log-terminal">
+                                    {browserLogs.length === 0 ? <span style={{color: '#666'}}>// System standing by. Type a command to initialize Chromium.</span> : null}
+                                    {browserLogs.map((log, i) => (
+                                        <div key={i} className={`log-entry ${log.type}`}>
+                                            <span className="log-time">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
+                                            <span className="log-msg">&gt; {log.message}</span>
+                                        </div>
+                                    ))}
+                                    <div ref={logsEndRef} />
+                                </div>
+                            </div>
+                        </div>
+                    ) : visibleTasks.length === 0 ? (
                         <div className="empty-stage-state">
                             <Terminal size={48} className="pulse-icon" />
                             <h2>{activeTab === 'scheduled' ? 'No Scheduled Tasks' : 'System Ready'}</h2>
                             <p>Waiting for your command. Tell me what you need done to start.</p>
-                            
-                            {/* Removed Connected Ecosystems section as requested */}
                         </div>
                     ) : (
                         <div className="active-execution-scrollable">
@@ -460,25 +596,55 @@ const ActionAgentPage = () => {
                                         <button className="quick-action-btn" onClick={() => runSimulation("Upload report and send to team")}>Upload report & send to team</button>
                                         <button className="quick-action-btn" onClick={() => runSimulation("Fetch Q3 Deck & compile stats")}>Fetch Q3 Deck & compile stats (Test Error State)</button>
                                         <button className="quick-action-btn" onClick={() => runSimulation("Send certificates to 50 students")}>Send certificates to 50 students (Test Bulk & Scheduled)</button>
+                                        <button className="quick-action-btn" onClick={() => { setActiveTab('browser'); runSimulation("Search for upcoming AI events on Google"); }} style={{borderColor: 'rgba(108, 92, 231, 0.4)'}}><Globe size={14}/> Launch Live Browser Automation</button>
                                     </div>
                                 )}
                             </div>
                         )}
                     </div>
 
-                    <div className="command-input-container">
-                        <div className="input-attachments"><button className="attach-btn"><Paperclip size={20} /></button></div>
-                        <input 
-                            type="text" 
-                            className="master-input" 
-                            placeholder="Tell me what you need done..."
-                            value={commandInput}
-                            onChange={(e) => setCommandInput(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && runSimulation(commandInput)}
-                        />
-                        <button className="execute-btn" onClick={() => runSimulation(commandInput)} disabled={!commandInput.trim()}>
-                            <Send size={18} />
-                        </button>
+                    <div className="command-input-container" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                        {/* File Previews Above Input */}
+                        {attachedFiles.length > 0 && (
+                            <div className="attached-files-preview" style={{ display: 'flex', gap: '8px', padding: '8px 16px', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                {attachedFiles.map(file => (
+                                    <div key={file.id} style={{ display: 'flex', alignItems: 'center', background: 'rgba(59, 130, 246, 0.2)', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
+                                        <Paperclip size={12} style={{ marginRight: '6px' }} />
+                                        <span style={{ maxWidth: '120px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
+                                        <button 
+                                            onClick={() => removeAttachedFile(file.id)}
+                                            style={{ background: 'transparent', border: 'none', color: '#f87171', marginLeft: '6px', cursor: 'pointer' }}
+                                        >✕</button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <div style={{ display: 'flex', width: '100%', alignItems: 'center' }}>
+                            <div className="input-attachments">
+                                <button className="attach-btn" onClick={() => fileInputRef.current.click()}>
+                                    <Paperclip size={20} />
+                                </button>
+                                <input 
+                                    type="file" 
+                                    ref={fileInputRef} 
+                                    style={{ display: 'none' }} 
+                                    multiple 
+                                    onChange={handleFileChange} 
+                                />
+                            </div>
+                            <input 
+                                type="text" 
+                                className="master-input" 
+                                placeholder="Tell me what you need done..."
+                                value={commandInput}
+                                onChange={(e) => setCommandInput(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && runSimulation(commandInput)}
+                                style={{ flex: 1 }}
+                            />
+                            <button className="execute-btn" onClick={() => runSimulation(commandInput)} disabled={!commandInput.trim()}>
+                                <Send size={18} />
+                            </button>
+                        </div>
                     </div>
 
                 </div>

@@ -208,7 +208,9 @@ export const SocketProvider = ({ children }) => {
             callUser,
             leaveCall,
             answerCall,
-            isCalling
+            isCalling,
+            socket: socket.current,
+            socketRef: socket
         }}>
             {children}
         </SocketContext.Provider>

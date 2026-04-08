@@ -15,6 +15,8 @@ const UserSchema = new mongoose.Schema({
     successfulCollabs: { type: Number, default: 0 },
     gmailAccessToken: { type: String },
     gmailRefreshToken: { type: String },
+    driveAccessToken: { type: String },
+    driveRefreshToken: { type: String },
     seenMatches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
     // Admin Control Room Fields
