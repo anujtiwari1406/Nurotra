@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
+import { workspaceService } from '../../services/apiService';
 import LoginModal from '../LoginModal';
 import '../../styles/orchestra_v2.css';
 
@@ -165,6 +166,10 @@ const TeamLineup = ({ agents }) => {
           </div>
         ))}
       </div>
+    </motion.div>
+  );
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // AgentResultCard — renders the correct deliverable card per agent type
 // ─────────────────────────────────────────────────────────────────────────────
@@ -374,10 +379,10 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       setStream(prev => [...prev, { type: 'lineup', agents: initialLineup }]);
     }
     else if (data.phase === 'thought') {
-      setStream(prev => [...prev, { type: 'thought', content: data.status, agent: data.data?.agent }]);
+      setStream(prev => [...prev, { type: 'thought', content: data.content, agent: data.data?.agent }]);
     } 
     else if (data.phase === 'narrative') {
-      setStream(prev => [...prev, { type: 'narrative', content: data.status, agent: data.data?.agent }]);
+      setStream(prev => [...prev, { type: 'narrative', content: data.content, agent: data.data?.agent }]);
     }
     else if (data.phase === 'execution') {
       if (!data.complete) {
@@ -392,8 +397,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             id: cardId,
             type: 'execution_card',
             agent: data.data?.agent || 'orchestrator',
-            action: data.status.split(':')[0],
-            status: data.status.split(':')[1] || 'Executing...',
+            action: (data.content || 'Agent:Executing').split(':')[0],
+            status: (data.content || 'Agent:Executing').split(':')[1] || 'Executing...',
             subSteps: [],
             isComplete: false
           }];
@@ -413,7 +418,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       const cardId = `card_${data.data?.step}`;
       setStream(prev => prev.map(item => 
         item.id === cardId 
-          ? { ...item, liveLogs: [...(item.liveLogs || []), { message: data.status, type: data.data?.type || 'info' }] } 
+          ? { ...item, liveLogs: [...(item.liveLogs || []), { message: data.content, type: data.data?.type || 'info' }] } 
           : item
       ));
     }
@@ -425,7 +430,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         const newStream = [...prev];
         newStream[actualIdx] = { 
           ...newStream[actualIdx], 
-          subSteps: [...(newStream[actualIdx].subSteps || []), data.status] 
+          subSteps: [...(newStream[actualIdx].subSteps || []), data.content] 
         };
         return newStream;
       });
@@ -433,7 +438,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     else if (data.phase === 'chatter') {
       setStream(prev => [...prev, { 
         type: 'chatter', 
-        content: data.status, 
+        content: data.content, 
         agent: data.data?.agent, 
         role: data.data?.role 
       }]);
@@ -508,12 +513,6 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }
   }, [activeChatId, user?.token]);
 
-  const executePrompt = async (payloadPrompt) => {
-    if (!payloadPrompt.trim() || isLoading || isExecuting) return;
-    if (!user) { setShowLoginModal(true); return; }
-  const unlockNextExecution = useCallback((idx) => {
-    setVisibleExecutionIndex((prev) => (prev === idx ? prev + 1 : prev));
-  }, []);
 
   const handleIntentClick = (intentType) => {
     if (!user) {
@@ -542,8 +541,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }
   };
 
-  const handleSend = async () => {
-    if (!prompt.trim()) return;
+  const executePrompt = async (payloadPrompt) => {
+    if (!payloadPrompt.trim() || isLoading || isExecuting) return;
     if (!user) {
       setShowLoginModal(true);
       return;
@@ -559,60 +558,6 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     // Safety timeout: force-reset stuck state after 3 minutes
     const safetyTimer = setTimeout(() => {
       setIsExecuting(false);
-    // Reset SSE blocks
-    setExecutionUpdates([]);
-    setVisibleExecutionIndex(-1);
-    setIsExecuting(false);
-    setExecutionResult(null);
-    setAgentResults([]);
-    setActiveUserPrompt("");
-
-    try {
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`
-        }
-      };
-
-      // Build conversation history from existing messages (last 10 turns)
-      const history = messages.slice(-10).map(m => ({
-        role: m.role === 'user' ? 'user' : 'assistant',
-        content: m.content
-      }));
-
-      // 1. Pass through Conversational Guard (with history for context)
-      const intentRes = await axios.post('/api/orchestrator/intent', {
-        prompt: payloadPrompt,
-        history,
-        chatId: activeChatId
-      }, config);
-      const guardDecision = intentRes.data;
-
-      // Update activeChatId if the intent route created/identified one
-      if (!activeChatId && guardDecision.chatId) {
-        setActiveChatId(guardDecision.chatId);
-        if (onChatCreated) onChatCreated(); // Refresh sidebar title
-      }
-
-      // 2. Direct Response Routing
-      if (guardDecision.response_strategy === 'DIRECT_RESPONSE' || guardDecision.response_strategy === 'REDIRECT_WITH_CAPABILITIES') {
-        setMessages(prev => [...prev, {
-          role: 'agent',
-          content: guardDecision.response,
-          type: guardDecision.classification
-        }]);
-        setIsLoading(false);
-        return;
-      }
-
-      // 3. Task Request Routing (pass to Execution Stream)
-      setMessages(prev => [...prev, {
-        role: 'agent',
-        content: "Processing task handoff to execution system...",
-        type: guardDecision.classification,
-        isSystem: true
-      }]);
-      setIsLoading(false);
       setIsProcessingBuffer(false);
       setStream(prev => [
         ...prev,
@@ -654,49 +599,13 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             try {
               const data = JSON.parse(line.substring(6));
               incomingBuffer.current.push(data);
-              // If complete phase received, mark stream as finishing
+              
               if (data.phase === 'complete' || data.phase === 'error') {
                 streamDone = true;
-              setExecutionUpdates(prev => [...prev, data]);
-              
-              if (data.phase === 'complete') {
-                setIsExecuting(false);
-                if (data.data) {
-                  // ── Multi-agent results (new shape) ──
-                  if (Array.isArray(data.data.results) && data.data.results.length > 0) {
-                    setAgentResults(data.data.results);
-                    // Also set legacy single result for backward compat
-                    const primary = { ...data.data.result, agent: data.data.agent };
-                    setExecutionResult(primary);
-                    // Clarification from primary agent
-                    if (primary.needs_clarification && primary.message) {
-                      setMessages(prev => [...prev, {
-                        role: 'agent',
-                        content: primary.message,
-                        type: 'CLARIFICATION'
-                      }]);
-                    }
-                  } else if (data.data.result) {
-                    // Legacy single-result fallback
-                    const result = { ...data.data.result, agent: data.data.agent };
-                    setExecutionResult(result);
-                    setAgentResults([{ agent: data.data.agent, result }]);
-                    if (result.needs_clarification && result.message) {
-                      setMessages(prev => [...prev, {
-                        role: 'agent',
-                        content: result.message,
-                        type: 'CLARIFICATION'
-                      }]);
-                    }
-                  }
-                  // Update chatId if new chat was created
-                  if (!activeChatId && data.data?.chatId) {
-                    setActiveChatId(data.data.chatId);
-                    if (onChatCreated) onChatCreated();
-                  }
+                if (data.phase === 'complete' && data.data?.chatId && !activeChatId) {
+                   setActiveChatId(data.data.chatId);
+                   if (onChatCreated) onChatCreated();
                 }
-              } else if (data.phase === 'error' || data.bypassed) {
-                setIsExecuting(false);
               }
             } catch (e) { /* ignore parse errors */ }
           }
@@ -861,7 +770,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             const narrativeIndices = stream.map((it, idx) => it.type === 'narrative' ? idx : -1).filter(idx => idx !== -1);
             const isLatest = index === narrativeIndices[narrativeIndices.length - 1];
             const isActive = isLatest && isExecuting;
-            const cleanContent = item.content.replace(/\.\.\.$/, '');
+            const cleanContent = (item.content || '').replace(/\.\.\.$/, '');
 
             return (
               <motion.div 
@@ -965,7 +874,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
                         <div style={{ display: 'flex', marginTop: '8px' }}>
                           <button 
-                            onClick={() => window.open(`/api/workspace/download/${doc.id}`, '_blank')}
+                            onClick={() => workspaceService.downloadFile(doc.id, doc.name)}
                             style={{
                               flex: 1,
                               padding: '14px',
@@ -993,19 +902,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     ))}
                   </div>
                 </>
-                        <div style={{ marginTop: '2px' }}>
-                          {update.complete ? <CheckCircle2 size={18} /> : <Loader2 size={18} className="animate-spin" />}
-                        </div>
-                        <TypewriterText
-                          text={update.status}
-                          speed={20}
-                          onComplete={() => unlockNextExecution(idx)}
-                        />
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
-              </div>
+              )}
 
               {/* ── Multi-Agent Result Cards ── */}
               {agentResults.length > 0 && (
@@ -1040,13 +937,6 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               style={{ background: 'transparent', border: 'none', color: 'white', width: '100%', resize: 'none', minHeight: '60px', outline: 'none', fontSize: '1.1rem', fontFamily: 'inherit' }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                <button className="icon-btn" style={{ background: 'rgba(255,255,255,0.05)', color: 'white', border: 'none', padding: '8px', borderRadius: '12px', cursor: 'pointer' }}><Plus size={20} /></button>
-                <div style={{ height: '20px', width: '1px', background: 'var(--card-border)' }} />
-                <button className="intent-btn" onClick={() => setPrompt('Create a ')} style={{ background: 'rgba(255,255,255,0.05)', color: 'white', border: 'none', fontSize: '0.85rem', cursor: 'pointer', padding: '6px 14px', borderRadius: '18px' }}>Create</button>
-                <button className="intent-btn" onClick={() => setPrompt('Manage ')} style={{ background: 'rgba(255,255,255,0.05)', color: 'white', border: 'none', fontSize: '0.85rem', cursor: 'pointer', padding: '6px 14px', borderRadius: '18px' }}>Manage</button>
-                <button className="intent-btn" onClick={() => setPrompt('Communicate ')} style={{ background: 'rgba(255,255,255,0.05)', color: 'white', border: 'none', fontSize: '0.85rem', cursor: 'pointer', padding: '6px 14px', borderRadius: '18px' }}>Communicate</button>
 
             <div className="master-input-actions">
               <div className="action-row-left">

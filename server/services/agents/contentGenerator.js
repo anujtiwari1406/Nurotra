@@ -27,7 +27,8 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
         1. NO BRACKETS: Never output text like "[Novel Name]", "[Character]". Find it in the SOURCE.
         2. NO PLACEHOLDERS: Never use generic text like "The protagonist". Use actual names.
         3. REAL DATA ONLY: Extract real insights and unique traits from the files. 
-        4. MAXIMUM DEPTH: Each section must be at least 4-5 paragraphs of dense, polished prose.
+        4. MAXIMUM DEPTH: Each section MUST contain at least 3-4 SUBSTANTIVE paragraphs. Each paragraph must be a dense, polished professional narrative (75-100 words per paragraph).
+        5. DO NOT provide short bullet points. Provide full-length business intelligence analysis.
         
         Output Strictly JSON containing a "slides" array.
         
@@ -36,7 +37,11 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
           "slides": [
             {
               "title": "Actual Specific Section Title",
-              "bullets": ["Multi-sentence paragraph 1...", "Multi-sentence paragraph 2...", "Analysis paragraph 3..."],
+              "bullets": [
+                "Extensive 100-word professional paragraph detailing the historical and cultural context...",
+                "Extensive 100-word paragraph providing deep analytical insights and thematic breakdown...",
+                "Extensive 100-word paragraph concluding with practical applications or business implications..."
+              ],
               "image_query": "visual search term",
               "icon_key": "lucide_icon_name"
             }
@@ -64,20 +69,9 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
     }
 
     try {
-        return JSON.parse(text);
+        return JSON.parse(aiService.repairJson(text));
     } catch (parseErr) {
-        console.error("[Agent 5] JSON Parse Failed. Raw text sample:", text.substring(0, 500));
-        // Try to close unclosed braces if truncated
-        if (text.endsWith('...') || text.length > 5000) {
-            try {
-                // Extremly simple repair for truncated JSON array/objects
-                let repaired = text;
-                if (!repaired.endsWith('}')) repaired += '}]}';
-                return JSON.parse(repaired);
-            } catch (e) {
-                throw new Error("Truncated content received from AI.");
-            }
-        }
+        console.error("[Agent 5] JSON Parse Failed after repair attempt.");
         throw parseErr;
     }
   } catch (error) {
@@ -86,15 +80,23 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
   }
 };
 const generateContentInParallel = async (prompt, intentData, structureData, sourceContent = "", multimediaContext = []) => {
-  console.log(`[Agent 5] Initiating Parallel Generation for ${structureData.sections.length} sections...`);
+  const sections = structureData.sections || [];
+  console.log(`[Agent 5] Initiating Parallel Generation for ${sections.length} sections...`);
   const chunks = [];
-  for (let i = 0; i < structureData.sections.length; i += 3) {
-    chunks.push(structureData.sections.slice(i, i + 3));
+  for (let i = 0; i < sections.length; i += 3) {
+    chunks.push(sections.slice(i, i + 3));
   }
   const tasks = chunks.map(async (chunk, index) => {
     const chunkStructure = { ...structureData, sections: chunk };
-    const systemPrompt = `Draft PART ${index + 1}. Only for provided sections. Output JSON { "slides": [...] }`;
-    return JSON.parse((await aiService.generateWithFallback(`Goal: ${prompt}\nStructure: ${JSON.stringify(chunkStructure)}`, systemPrompt, [], multimediaContext, { model: "gpt-4o-mini" })).match(/\{[\s\S]*\}/)[0]);
+    const chunkSystemPrompt = `${systemPrompt}\n\nSTRICT: Draft ONLY for the sections provided in the Structure. Focus on depth for Part ${index + 1}.`;
+    try {
+      const response = await aiService.generateWithFallback(`Goal: ${prompt}\nStructure: ${JSON.stringify(chunkStructure)}`, chunkSystemPrompt, [], multimediaContext);
+      const match = response.match(/\{[\s\S]*\}/);
+      return match ? JSON.parse(match[0]) : { slides: [] };
+    } catch (e) {
+      console.warn(`[Agent 5] Parallel chunk ${index} failed:`, e.message);
+      return { slides: [] };
+    }
   });
   const results = await Promise.all(tasks);
   return { slides: results.flatMap(r => r.slides || []) };

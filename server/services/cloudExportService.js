@@ -307,7 +307,7 @@ const rescueToFormat = (docData, ext) => {
             }));
         }
 
-        if (!rescued.sections || !Array.isArray(rescued.sections)) {
+        if (!rescued.sections || !Array.isArray(rescued.sections) || rescued.sections.length === 0) {
             rescued.sections = [{
                 heading: String(rescued.title || docData.name || "Document"),
                 level: 1,

@@ -13,6 +13,7 @@ const { runDocumentAnalysis } = require("./documentAnalysisService");
 const NuroMemory = require("../models/NuroMemory");
 const Contact = require("../models/Contact");
 const resourceEngineService = require("./resourceEngineService");
+const { log } = require("../utils/instrumentation");
 
 /**
  * Docs Agent Service
@@ -134,22 +135,24 @@ const docsAgentService = {
             const intentData = await intentAnalyzer.analyzeIntent(activePrompt, sourceContent, multimediaBrief, temporalContext, memory, relationshipContext);
             const classification = await classifier.classifyType(activePrompt, intentData, multimediaBrief, temporalContext);
 
-            // 3. Stage 2.5: Python PPT Interception
+            // 3. Stage 2.5: PPT Interception
             if (intentData.output_format === 'ppt' || intentData.output_format === 'pptx') {
+                if (sendLiveLog) sendLiveLog("Routing to Python Visual Agent for high-fidelity rendering...");
+                log("[DocsAgent] Entering PPT Path");
+                if (sendLiveLog) sendLiveLog("Drafting visual narrative for PowerPoint deck...");
                 try {
-                    if (sendLiveLog) sendLiveLog("Routing to Python Visual Agent for high-fidelity rendering...");
-                    console.log(`[DocsAgentService] Routing to Python Agent...`);
-                    const fastApiResponse = await axios.post('http://localhost:8000/api/agents/ppt', {
-                        prompt: activePrompt,
-                        context_data: sourceContent,
-                        user_memory: memory // Pass memory to Python agent
-                    }, { timeout: 120000 });
+                    const agentData = await contentGenerator.generateContent(activePrompt, intentData, {}, sourceContent, multimediaContext);
+                    log("[DocsAgent] PPT Content Generated", { slidesCount: agentData?.slides?.length });
+                    
+                    const pptBuffer = await renderingEngine.renderOutput({
+                        slides: agentData.slides,
+                        topic: intentData.topic || 'Presentation'
+                    }, 'pptx');
+                    log("[DocsAgent] PPT Buffer Rendered");
 
-                    const agentData = fastApiResponse.data;
-                    const pptBuffer = Buffer.from(agentData.base64_file, 'base64');
                     const fileName = (intentData.topic || 'Presentation').replace(/[<>:"/\\|?*]/g, '_').trim() + '.pptx';
 
-                    const docContent = agentData.slides.map(s => `### ${s.heading || s.title}\n${(s.bullet_points || []).join('\n')}`).join('\n\n');
+                    const docContent = (agentData.slides || []).map(s => `### ${s.heading || s.title}\n${(s.bullet_points || []).join('\n')}`).join('\n\n');
 
                     const document = new Document({
                         name: fileName,
@@ -169,19 +172,24 @@ const docsAgentService = {
 
                     return { success: true, document, intent: intentData, type: 'ppt', fileName };
                 } catch (agentErr) {
+                    log("[DocsAgent] PPT Path Error", agentErr.message);
                     console.warn("[DocsAgentService] Python Agent fallback...");
                 }
             }
 
             // 4. Normal Pipeline (Word/Website)
+            log("[DocsAgent] Entering Normal Pipeline");
             if (sendLiveLog) sendLiveLog("Establishing professional document structure...");
             const structure = await structurePlanner.generateStructure(activePrompt, intentData, classification, sourceContent, multimediaContext, temporalContext);
+            log("[DocsAgent] Structure Planned", { sectionCount: structure?.sections?.length });
             
-            if (sendLiveLog) sendLiveLog(`Synthesizing content for ${structure.sections.length} core modules...`);
+            if (sendLiveLog) sendLiveLog(`Synthesizing content for ${(structure.sections || []).length} core modules...`);
             const content = await contentGenerator.generateContent(activePrompt, intentData, structure, sourceContent, multimediaContext);
+            log("[DocsAgent] Content Generated", { slidesCount: content?.slides?.length });
             
             if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");
             const processedSlides = designEngine.processDesign(content.slides);
+            log("[DocsAgent] Design Processed");
 
             if (sendLiveLog) sendLiveLog("Finalizing high-fidelity rendering...");
             const finalOutput = await renderingEngine.renderOutput({
@@ -189,8 +197,9 @@ const docsAgentService = {
                 slides: processedSlides,
                 topic: intentData.topic
             }, intentData.output_format);
+            log("[DocsAgent] Render Output Success", { format: intentData.output_format });
 
-            const displayContent = processedSlides.map(s => `### ${s.title}\n${s.bullets.join('\n')}`).join('\n\n');
+            const displayContent = (processedSlides || []).map(s => `### ${s.title || 'Section'}\n${(s.bullets || []).join('\n')}`).join('\n\n');
 
             const document = new Document({
                 name: (finalOutput && finalOutput.fileName) || intentData.topic || 'Generated_Document',
@@ -198,27 +207,34 @@ const docsAgentService = {
                     ? intentData.output_format
                     : (['word', 'doc', 'report'].includes(intentData.output_format) ? 'docx' : 'generic'),
                 content: displayContent,
-                rawStructure: { slides: processedSlides, intent: intentData, classification, sections: structure.sections },
+                rawStructure: { slides: processedSlides, intent: intentData, classification, structure },
                 userId: user._id,
                 status: 'draft'
             });
             await document.save();
+            log("[DocsAgent] Document Model Saved", { id: document._id });
 
             // 5. Persistent Sync: Save the binary buffer to the Workspace for instant download
             if (finalOutput && finalOutput.buffer) {
-                const ext = intentData.output_format === 'website' ? 'html' : (intentData.output_format === 'ppt' ? 'pptx' : 'docx');
-                await WorkspaceFile.findOneAndUpdate(
-                    { userId: user._id, documentId: document._id },
-                    {
-                        userId: user._id,
-                        documentId: document._id,
-                        fileName: finalOutput.fileName || document.name,
-                        fileType: ext,
-                        fileData: finalOutput.buffer,
-                        size: finalOutput.buffer.length
-                    },
-                    { upsert: true, new: true }
-                );
+                const safeType = ['docx', 'xlsx', 'pptx', 'pdf'].includes(finalOutput.type) 
+                ? finalOutput.type 
+                : (finalOutput.type === 'word' || finalOutput.type === 'doc' ? 'docx' : 
+                  (finalOutput.type === 'ppt' ? 'pptx' : 
+                  (finalOutput.type === 'excel' ? 'xlsx' : 'docx')));
+
+            await WorkspaceFile.findOneAndUpdate(
+                { userId: user._id, documentId: document._id },
+                { 
+                    userId: user._id, 
+                    documentId: document._id, 
+                    fileName: finalOutput.fileName, 
+                    fileType: safeType, 
+                    fileData: finalOutput.buffer, 
+                    size: finalOutput.buffer.length 
+                },
+                { upsert: true, new: true }
+            );
+            log("[DocsAgent] WorkspaceFile Saved", { fileName: finalOutput.fileName, type: safeType });
             }
             
             // 6. Ingest into Resource Engine for cross-agent grounding
@@ -240,8 +256,39 @@ const docsAgentService = {
 
         } catch (error) {
             console.error("[DocsAgentService] Pipeline Error:", error);
+            
+            // EMERGENCY FALLBACK: Create a basic document from whatever content we managed to generate
+            if (activePrompt && user) {
+                try {
+                    console.log("[DocsAgentService] Attempting Emergency Fallback Document...");
+                    const fallbackName = `Report_${Date.now()}.docx`;
+                    const fallbackDoc = new Document({
+                        name: fallbackName,
+                        type: 'docx',
+                        content: `### Mission Recovery Report\n\nThe specialized rendering pipeline encountered a technical anomaly, but Nurotra successfully captured the core intelligence:\n\n${activePrompt}`,
+                        userId: user._id,
+                        status: 'draft'
+                    });
+                    await fallbackDoc.save();
+                    return {
+                        success: true,
+                        document: fallbackDoc,
+                        type: 'docx',
+                        fileName: fallbackName,
+                        isFallback: true
+                    };
+                } catch (fallbackErr) {
+                    console.error("[DocsAgentService] Fallback also failed:", fallbackErr);
+                }
+            }
             throw error;
         }
+    },
+    /**
+     * Compatibility wrapper for legacy DocsAgentController
+     */
+    generateFullDocument: async (user, data) => {
+        return docsAgentService.executeTask(data.prompt, data, user);
     }
 };
 

@@ -21,7 +21,7 @@ const renderOutput = async (processedData, format) => {
                 rawStructure: { slides: processedData.slides }
             }, 'pptx');
             return {
-                type: 'ppt',
+                type: 'pptx',
                 buffer: pptResult.buffer,
                 fileName: pptResult.fileName,
                 mimeType: pptResult.mimeType
@@ -36,7 +36,7 @@ const renderOutput = async (processedData, format) => {
                 processedData.sections = processedData.slides.map(s => ({
                     heading: s.title,
                     level: 1,
-                    blocks: s.bullets.map(b => ({ type: 'paragraph', text: b })),
+                    blocks: (s.bullets || []).map(b => ({ type: 'paragraph', text: b })),
                     image_url: s.image_query ? `https://loremflickr.com/800/600/${encodeURIComponent(s.image_query.split(' ')[0])}` : null
                 }));
             }
@@ -46,7 +46,7 @@ const renderOutput = async (processedData, format) => {
                 rawStructure: processedData
             }, 'docx');
             return {
-                type: 'word',
+                type: 'docx',
                 buffer: wordResult.buffer,
                 fileName: wordResult.fileName,
                 mimeType: wordResult.mimeType
@@ -60,7 +60,7 @@ const renderOutput = async (processedData, format) => {
                 rawStructure: processedData
             }, 'xlsx');
             return {
-                type: 'excel',
+                type: 'xlsx',
                 buffer: excelResult.buffer,
                 fileName: excelResult.fileName,
                 mimeType: excelResult.mimeType

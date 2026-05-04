@@ -206,8 +206,11 @@ const generateMetadata = (prompt, overrideIntent = null, overrideCategory = null
 
     const ext = type === 'ppt' ? '.pptx' : (type === 'excel' ? '.xlsx' : (type === 'dashboard' ? '.json' : '.docx'));
 
+    const topic = words.length > 0 ? words.join(' ') : (category !== 'General' ? category : 'General Report');
+    
     return {
         name: `${nameParts.join('_')}${ext}`,
+        topic,
         category,
         purpose: `Hybrid ${category} execution`,
         entities: [],

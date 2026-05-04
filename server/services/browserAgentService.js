@@ -777,6 +777,7 @@ class BrowserAgentService {
                     } catch (navError) {
                         console.warn("[BrowserAgent] Initial navigation timeout, checking if page partially loaded...");
                         await page.waitForTimeout(5000); // Give it a bit more time
+                    }
                     // Route to target or search results
                     if (taskLower.includes("apply") || taskLower.includes("job") || taskLower.includes("career")) {
                         await this.logExecutionStep(userId, "Fast-Tracking: Routing to Google Careers...", "info", socket);
@@ -818,8 +819,9 @@ class BrowserAgentService {
                     steps++;
                     continue;
                 }
+            }
 
-                const snapshot = await this.getSnapshot(page);
+            const snapshot = await this.getSnapshot(page);
 
                 // --- STRICT PIVOT (Stop the Job Board Loops) ---
                 const isTargetingGoogle = taskDescription.toLowerCase().includes("google");

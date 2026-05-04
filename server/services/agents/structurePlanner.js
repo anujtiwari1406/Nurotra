@@ -47,19 +47,9 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
     }
 
     try {
-      return JSON.parse(text);
+      return JSON.parse(aiService.repairJson(text));
     } catch (parseErr) {
-      console.warn("[Agent 3] JSON Parse Failed. Attempting repair...");
-      if (text.endsWith('...') || text.includes('sections')) {
-        try {
-          let repaired = text;
-          if (!repaired.endsWith(']}')) repaired += ']}';
-          if (!repaired.endsWith('}')) repaired += '\}';
-          return JSON.parse(repaired);
-        } catch (e) {
-          console.error("[Agent 3] Repair failed:", e.message);
-        }
-      }
+      console.error("[Agent 3] JSON Parse Failed after repair attempt.");
       throw parseErr;
     }
   } catch (error) {

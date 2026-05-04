@@ -1325,5 +1325,6 @@ module.exports = {
     structureVoiceIntent,
     extractIntentWithLLM,
     generateWithFallback,
-    mapFieldsSemantically
+    mapFieldsSemantically,
+    repairJson
 };

@@ -29,9 +29,12 @@ const selectDesign = (slideContent) => {
     let layout = "two_column"; // Default
 
     // Logic from Stage 5
-    if (slideContent.bullets.length > 5) layout = "grid_cards";
-    if (slideContent.title.toLowerCase().includes("process") || slideContent.title.toLowerCase().includes("workflow")) layout = "timeline";
-    if (slideContent.bullets.some(b => b.includes("%") || b.match(/\d+/))) layout = "chart_layout";
+    const bullets = slideContent.bullets || [];
+    const title = slideContent.title || "";
+
+    if (bullets.length > 5) layout = "grid_cards";
+    if (title.toLowerCase().includes("process") || title.toLowerCase().includes("workflow")) layout = "timeline";
+    if (bullets.some(b => b.includes("%") || b.match(/\d+/))) layout = "chart_layout";
 
     // Randomize slightly to avoid repetition (Stage 5)
     if (Math.random() > 0.7) {
@@ -46,6 +49,7 @@ const selectDesign = (slideContent) => {
 };
 
 const processDesign = (generatedSlides) => {
+    if (!Array.isArray(generatedSlides)) return [];
     return generatedSlides.map(slide => ({
         ...slide,
         design: selectDesign(slide)

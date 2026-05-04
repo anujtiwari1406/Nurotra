@@ -20,8 +20,8 @@ const protect = async (req, res, next) => {
     }
 
     if (token) {
-        // FAIL FAST: If DB is not connected, don't even try to find user
-        if (mongoose.connection.readyState !== 1) {
+        // State 1 is connected, State 2 is connecting. Allow both.
+        if (mongoose.connection.readyState !== 1 && mongoose.connection.readyState !== 2) {
             console.warn(`[Auth] DB Offline (State: ${mongoose.connection.readyState}). Rejecting request fast.`);
             return res.status(503).json({ message: "Database offline. Please try again later.", dbOffline: true });
         }
