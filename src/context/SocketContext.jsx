@@ -26,21 +26,29 @@ export const SocketProvider = ({ children }) => {
     const socket = useRef();
 
     useEffect(() => {
-        // Initialize socket once
+        // Initialize or Update Socket based on auth state
+        const tokenValue = token?.token || token;
+
         if (!socket.current) {
+            if (!tokenValue) return; // Don't connect without a token
+
             socket.current = io(SOCKET_URL, {
                 transports: ['websocket'],
                 reconnection: true,
-                auth: { token: localStorage.getItem('token') }
+                auth: { token: tokenValue }
             });
 
             socket.current.on('connect', () => {
                 console.log("Socket Connected:", socket.current.id);
                 setMe(socket.current.id);
+                if (user) {
+                    socket.current.emit("join-room", user._id);
+                }
             });
 
             socket.current.on('connect_error', (err) => {
-                console.error("Socket Connection Failed:", err);
+                console.error("Socket Connection Failed:", err.message);
+                if (err.message === "xhr poll error") return; // Ignore noise
             });
 
             socket.current.on('call-user', ({ from, name: callerName, signal, picture, context }) => {
@@ -53,23 +61,26 @@ export const SocketProvider = ({ children }) => {
             });
 
             socket.current.on('message received', (newMessage) => {
-                // Check if we are NOT on the chat page or if the chat is not open
                 if (!window.location.pathname.includes('/chat')) {
                     setHasUnreadMessages(true);
                 }
             });
-        }
-
-        // Handle User Mapping and Token updates
-        if (user && token && socket.current) {
+        } else if (tokenValue) {
             // Update auth token dynamically if it changed
-            socket.current.auth = { token: token.token || token };
+            socket.current.auth = { token: tokenValue };
             if (!socket.current.connected) {
                 socket.current.connect();
             }
-            socket.current.emit("join-room", user._id);
+            if (user) {
+                socket.current.emit("join-room", user._id);
+            }
         }
 
+        // Cleanup on unmount or re-run
+        return () => {
+            // We usually don't want to disconnect on every user/token change 
+            // if we are just updating the room, but for clean state, it's safer.
+        };
     }, [user, token]);
 
     const answerCall = () => {

@@ -268,8 +268,10 @@ const generateImageWithOpenAI = async (imagePrompt) => {
 
 /**
  * Source an image from Unsplash (Safe Source)
+ * @param {string} query - Search term
+ * @param {Set<string>} excludeUrls - URLs already used (for deduplication across sections)
  */
-const searchImageFromUnsplash = async (query) => {
+const searchImageFromUnsplash = async (query, excludeUrls = new Set()) => {
     try {
         const accessKey = process.env.UNSPLASH_ACCESS_KEY;
         if (!accessKey) {
@@ -280,7 +282,7 @@ const searchImageFromUnsplash = async (query) => {
         const response = await axios.get("https://api.unsplash.com/search/photos", {
             params: {
                 query,
-                per_page: 1,
+                per_page: 10,
                 orientation: "landscape"
             },
             headers: {
@@ -289,7 +291,15 @@ const searchImageFromUnsplash = async (query) => {
         });
 
         if (response.data?.results?.length > 0) {
-            return response.data.results[0].urls.regular;
+            // Pick the first result that hasn't been used yet
+            for (const result of response.data.results) {
+                const url = result.urls.regular;
+                if (!excludeUrls.has(url)) {
+                    return url;
+                }
+            }
+            // All top results were already used — return the last one as a fallback
+            return response.data.results[response.data.results.length - 1].urls.regular;
         }
 
         console.warn("[AI Service] No Unsplash results for:", query);
@@ -1326,5 +1336,6 @@ module.exports = {
     extractIntentWithLLM,
     generateWithFallback,
     mapFieldsSemantically,
-    repairJson
+    repairJson,
+    searchImageFromUnsplash
 };

@@ -5,22 +5,60 @@ const communicationService = require('../services/communicationService');
 const actionExecutionService = require('../services/actionExecutionService');
 const timeAgentController = require('./timeAgentController');
 const orchestratorChatController = require('./orchestratorChatController');
+const intentAnalyzer = require('../services/agents/intentAnalyzer');
+const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper');
 
 /**
  * CORE EXECUTION ENGINE: NUROTRA ORCHESTRATION ORCHESTRA (NOO)
  * Orchestrates multi-agent sequential execution with shared state.
  */
+
+// Keywords that signal the user wants the output communicated/sent
+const COMM_TRIGGER_KEYWORDS = [
+    'send', 'email', 'notify', 'share', 'dispatch', 'forward',
+    'deliver', 'whatsapp', 'message', 'tell', 'inform', 'ping'
+];
+
+/**
+ * Detect whether the user's prompt implies a "send/notify" action.
+ */
+const hasCommIntent = (prompt) => {
+    const lower = prompt.toLowerCase();
+    return COMM_TRIGGER_KEYWORDS.some(kw => lower.includes(kw));
+};
+
+/**
+ * Build a context-enriched prompt for the Communication Agent.
+ * Injects the document ID and name from shared context so dispatch_output
+ * can resolve the deliverable without searching chat history.
+ */
+const buildCommPrompt = (originalPrompt, sharedContext) => {
+    const outputs = sharedContext.outputs || {};
+    
+    // Find the most recent document produced by the docs/action agent
+    let docContext = '';
+    for (const [stepKey, stepResult] of Object.entries(outputs)) {
+        if (stepResult?.document?._id) {
+            const docId = stepResult.document._id;
+            const docName = stepResult.document.name || 'Generated Document';
+            const baseUrl = process.env.VITE_API_URL || 'http://localhost:5000';
+            docContext = `\n\n[DELIVERABLE CONTEXT]\nDocument ID: ${docId}\nDocument Name: ${docName}\nDownload Link: ${baseUrl}/api/workspace/download/${docId}`;
+            break;
+        }
+    }
+    
+    return originalPrompt + docContext;
+};
+
 const executeTask = async (req, res) => {
     let { prompt, guardDecision, history = [], chatId = null } = req.body;
     const userId = req.user?._id;
 
     // STEP 0: Guard Layer Validation
-    if (guardDecision && guardDecision.response_strategy !== 'ROUTE_TO_SYSTEM') {
-        return res.status(200).json({
-            success: true,
-            bypassed: true,
-            message: "Handled by Guard Layer."
-        });
+    if (guardDecision && guardDecision.response_strategy === 'ROUTE_TO_SYSTEM') {
+        // Continue to NOO
+    } else if (guardDecision) {
+        return res.status(200).json({ success: true, bypassed: true, message: "Handled by Guard Layer." });
     }
 
     if (!prompt) return res.status(400).json({ error: "Prompt required." });
@@ -34,164 +72,16 @@ const executeTask = async (req, res) => {
         res.write(`data: ${JSON.stringify({ phase, content, isThought, data: extra })}\n\n`);
     };
 
-    let activeChatId = chatId;
-    let sharedContext = {
-        outputs: {},
-        userId,
-        workflowId: null,
-        socket: null, 
-        workflowTitle: prompt.substring(0, 50) + "..."
-    };
-
     try {
-        // STEP -1: Session Initialization
-        sendUpdate('narrative', 'Mission Control initialized. Establishing secure team link', true);
-        if (userId) {
-            const chat = await orchestratorChatController.getOrCreateChat(userId, activeChatId, prompt);
-            activeChatId = chat._id;
-            sharedContext.workflowId = activeChatId;
-        }
-
-        // STEP 1: Intent Analysis
-        sendUpdate('narrative', 'Analyzing conversational intent', false);
-        const intentResult = orchestratorService.engine.classifyIntent(prompt);
-        const docTypeResult = orchestratorService.engine.detectDocType(prompt);
-        const riskResult = orchestratorService.engine.detectRisk(prompt);
-        
-        await new Promise(r => setTimeout(r, 400));
-        sendUpdate('narrative', 'Authenticating secure session', true);
-        await new Promise(r => setTimeout(r, 300));
-        sendUpdate('narrative', 'Decoding architectural mission', true);
-
-        const consolidatedIntent = {
-            ...intentResult,
-            docType: docTypeResult.type,
-            isHighRisk: riskResult.isHighRisk
-        };
-
-        sendUpdate('intent', 'Intent fully mapped.', true, consolidatedIntent);
-
-        // STEP 2: Task Breakdown
-        sendUpdate('narrative', 'Deconstructing goal into specialized team tasks', false);
-        const tasks = await orchestratorService.breakDownTask(prompt, consolidatedIntent);
-        sendUpdate('breakdown', 'Task Breakdown Matrix generated.', true, tasks);
-
-        // STEP 3: Agent Allocation
-        sendUpdate('narrative', 'Mission strategy finalized. Assembling workforce.', true);
-        const mappedAgents = {};
-        tasks.forEach(t => {
-            if (!mappedAgents[t.suggested_agent]) mappedAgents[t.suggested_agent] = [];
-            mappedAgents[t.suggested_agent].push(t);
+        await runMission({
+            prompt,
+            history,
+            chatId,
+            userId,
+            sendUpdate,
+            user: req.user
         });
-        sendUpdate('mapping', 'Workforce assembled.', true, mappedAgents);
-
-        // --- SEQUENTIAL EXECUTION LOOP (NOO CORE) ---
-        sendUpdate('narrative', 'Assembling specialized workforce for mission deployment', true);
-        
-        let deliverables = [];
-
-        for (const task of tasks) {
-            const agent = task.suggested_agent;
-            const agentLabel = agent.replace('_', ' ').toUpperCase();
-
-            // Notify UI of Active Agent
-            sendUpdate('narrative', `Orchestrating ${agentLabel} for "${task.action}"`, false);
-            sendUpdate('chatter', `${agentLabel} active. Execution links established.`, false, { agent });
-            await new Promise(r => setTimeout(r, 800));
-
-            let result = null;
-            try {
-                if (agent === 'docs_agent') {
-                    sendUpdate('chatter', 'Standing by. Synthesis engine ready.', false, { agent });
-                    result = await docsAgentService.executeTask(prompt, { ...task, context: sharedContext }, req.user, (log) => {
-                        sendUpdate('execution', log, false);
-                    });
-
-                    // [DELIVERABLE EXTRACTION]
-                    if (result && result.document) {
-                        deliverables.push({
-                            id: result.document._id,
-                            name: result.document.name,
-                            type: result.type || 'Document'
-                        });
-                    }
-                } 
-                else if (agent === 'action_agent') {
-                    sendUpdate('chatter', 'Checking the web now. I\'ll keep you posted.', false, { agent });
-                    // Use the unified execution engine for Action Agent
-                    result = await actionExecutionService.executeStep(task, sharedContext);
-
-                    // [DELIVERABLE EXTRACTION - Action Agent]
-                    if (result && result.data && result.data.fileId) {
-                        deliverables.push({
-                            id: result.data.fileId,
-                            name: result.data.fileName || 'Output_File',
-                            type: 'File'
-                        });
-                    }
-                }
-                else if (agent === 'time_agent') {
-                    sendUpdate('chatter', 'Time Agent synced. Project clock calibrated.', false, { agent });
-                    const mockRes = { json: (data) => { result = data; }, status: () => mockRes };
-                    await timeAgentController.planTask({ body: { prompt, context: sharedContext }, user: req.user }, mockRes);
-                }
-                else if (agent === 'communication_agent') {
-                    sendUpdate('chatter', 'Outreach channels open. Drafting message...', false, { agent });
-                    result = await communicationService.processMessage(req.user._id, prompt, history, sharedContext);
-                }
-                else if (agent === 'orchestrator') {
-                    sendUpdate('chatter', 'Supervisor taking over for deep synthesis.', false, { agent: 'orchestrator' });
-                    // Orchestrator can handle internal refinement steps
-                    result = { success: true, message: `Refinement complete for: ${task.description}` };
-                }
-
-                // Store in Shared Context
-                sharedContext.outputs[`step_${task.step}`] = result;
-                sendUpdate('chatter', 'Thanks, I\'ll take it from here.', true, { agent });
-
-            } catch (err) {
-                console.error(`[NOO] Agent ${agent} failed:`, err);
-                sendUpdate('chatter', `Specialist encountered an anomaly. Initiating Mission Control intervention...`, true, { agent: 'orchestrator' });
-                sharedContext.outputs[`step_${task.step}`] = { success: false, error: err.message };
-            }
-        }
-
-        // STEP 4: Final Synthesis & Banter
-        sendUpdate('narrative', 'Finalizing mission post-execution debrief', false);
-        
-        // Generate Banter for idle agents
-        const allAgents = ['docs_agent', 'action_agent', 'time_agent', 'communication_agent'];
-        const usedAgents = [...new Set(tasks.map(t => t.suggested_agent))];
-        const idleAgents = allAgents.filter(a => !usedAgents.includes(a));
-
-        for (const idle of idleAgents) {
-            const banter = await orchestratorService.generateIdleBanter(idle, prompt, sharedContext.outputs);
-            sendUpdate('chatter', banter, true, { agent: idle });
-            await new Promise(r => setTimeout(r, 400));
-        }
-
-        sendUpdate('narrative', 'Mission supervisor consolidating all agent contributions', true);
-        const finalSummary = await orchestratorService.synthesizeFinalResult(prompt, sharedContext.outputs);
-
-        // Final Persistence
-        if (userId && finalSummary) {
-            await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
-            // Save learning pattern
-            learningService.analyzeInteraction(userId, [
-                ...history,
-                { role: 'user', content: prompt },
-                { role: 'assistant', content: finalSummary }
-            ]).catch(() => {});
-        }
-
-        sendUpdate('complete', finalSummary, true, { 
-            outputs: sharedContext.outputs,
-            chatId: activeChatId,
-            deliverables: deliverables
-        });
-
         res.end();
-
     } catch (error) {
         console.error('[Orchestrator] NOO Pipeline Crash:', error);
         sendUpdate('error', 'Critical mission failure. Emergency shutdown initiated.', true, { error: error.message });
@@ -199,4 +89,139 @@ const executeTask = async (req, res) => {
     }
 };
 
-module.exports = { executeTask };
+/**
+ * STANDALONE MISSION RUNNER
+ * Can be called by the HTTP controller OR the Temporal Worker.
+ */
+const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null }) => {
+    let activeChatId = chatId;
+    let sharedContext = context || {
+        outputs: {},
+        userId,
+        workflowId: null,
+        socket: null, 
+        workflowTitle: prompt.substring(0, 50) + "..."
+    };
+
+    // STEP -1: Session Initialization
+    sendUpdate('narrative', 'Mission Control initialized. Establishing secure team link', true);
+    if (userId) {
+        const chat = await orchestratorChatController.getOrCreateChat(userId, activeChatId, prompt);
+        activeChatId = chat._id;
+        sharedContext.workflowId = activeChatId;
+        await orchestratorChatController.saveMessage(activeChatId, userId, prompt, "text");
+    }
+
+    // STEP 1: Intent Analysis
+    const [intentResult, docTypeResult, riskResult] = await Promise.all([
+        orchestratorService.engine.classifyIntent(prompt),
+        orchestratorService.engine.detectDocType(prompt),
+        orchestratorService.engine.detectRisk(prompt)
+    ]);
+    
+    const consolidatedIntent = {
+        ...intentResult,
+        docType: docTypeResult.type,
+        isHighRisk: riskResult.isHighRisk
+    };
+
+    sendUpdate('intent', 'Intent fully mapped.', true, consolidatedIntent);
+
+    // STEP 2: Task Breakdown (Move before scheduling so user sees the plan)
+    let tasks = sharedContext.tasks;
+    if (!tasks) {
+        tasks = await orchestratorService.breakDownTask(prompt, consolidatedIntent);
+    }
+    sendUpdate('mapping', tasks, true); // Show the plan immediately
+
+    // --- TEMPORAL GATEKEEPER & DEEP INTENT ---
+    const temporalContext = getTemporalContext();
+    const analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
+    
+    // Only schedule if we are NOT already being triggered by the worker
+    if (analyzerResult.deadline && !sharedContext.isResumed) {
+        let scheduledAt = parseRelativeTime(analyzerResult.deadline);
+        
+        // CEO REQUIREMENT: "Done by 2pm" not "Start at 2pm"
+        // If the user uses "by", we apply a safety buffer (e.g., 10 minutes for execution)
+        const isByDeadline = prompt.toLowerCase().includes('by');
+        if (isByDeadline) {
+            scheduledAt = new Date(scheduledAt.getTime() - (10 * 60 * 1000)); // 10 min buffer
+            console.log(`[NOO] Applying safety buffer for 'BY' deadline. New start time: ${scheduledAt.toLocaleTimeString()}`);
+        }
+
+        // If the deadline is more than 30 seconds into the future, park the mission
+        if (scheduledAt.getTime() - Date.now() > 30000) {
+            const timeAgentService = require('../services/timeAgentService');
+            const scheduleResult = await timeAgentService.scheduleMission(user, {
+                prompt, history, context: { ...sharedContext, tasks }, chatId: activeChatId
+            }, scheduledAt, `Mission: ${prompt.substring(0, 30)}...`);
+
+            sendUpdate('time_scheduled', `Sure, let me just mark that in our Nurotra's Calendar...`, false, {
+                scheduledAt: scheduledAt.toISOString(),
+                title: prompt.substring(0, 50),
+                countdown: true,
+                tasks: tasks // Send tasks for the calendar projection
+            });
+            
+            const finalMsg = `Marked and here is the live Scan. I will execute your mission at ${scheduledAt.toLocaleTimeString()} to ensure delivery by ${new Date(scheduledAt.getTime() + (10 * 60 * 1000)).toLocaleTimeString()}.`;
+            await orchestratorChatController.saveMessage(activeChatId, null, finalMsg);
+            sendUpdate('complete', finalMsg, true, { 
+                isScheduled: true, 
+                scheduledAt: scheduledAt.toISOString(),
+                chatId: activeChatId 
+            });
+            return; // Terminate current execution; the worker will wake it up
+        }
+    }
+
+    // --- SEQUENTIAL EXECUTION LOOP ---
+    let deliverables = [];
+    for (const task of tasks) {
+        const agent = task.suggested_agent;
+        const agentLabel = agent.replace('_', ' ').toUpperCase();
+        sendUpdate('narrative', `Orchestrating ${agentLabel} for "${task.action}"`, false);
+
+        let result = null;
+        try {
+            if (agent === 'docs_agent') {
+                result = await docsAgentService.executeTask(prompt, { ...task, context: sharedContext }, user, (log) => {
+                    sendUpdate('execution', log, false);
+                });
+                if (result && result.document) {
+                    deliverables.push({ id: result.document._id, name: result.document.name, type: result.type || 'Document' });
+                }
+            } 
+            else if (agent === 'action_agent') {
+                result = await actionExecutionService.executeStep(task, sharedContext);
+            }
+            else if (agent === 'communication_agent') {
+                const enrichedPrompt = buildCommPrompt(prompt, sharedContext);
+                result = await communicationService.processMessage(userId, enrichedPrompt, history, sharedContext);
+                const commAction = result?.action || {};
+                sendUpdate('comm_result', result?.message || 'Outreach complete.', false, {
+                    agent, platform: commAction?.results?.[0]?.platform || 'email',
+                    status: commAction?.success ? 'sent' : 'failed',
+                    message: result?.message
+                });
+            }
+            sharedContext.outputs[`step_${task.step}`] = result;
+        } catch (err) {
+            console.error(`[NOO] Agent ${agent} failed:`, err);
+            sharedContext.outputs[`step_${task.step}`] = { success: false, error: err.message };
+        }
+    }
+
+    const finalSummary = await orchestratorService.synthesizeFinalResult(prompt, sharedContext.outputs);
+    if (userId && finalSummary) {
+        await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
+    }
+
+    sendUpdate('complete', finalSummary, true, { 
+        outputs: sharedContext.outputs,
+        chatId: activeChatId,
+        deliverables: deliverables
+    });
+};
+
+module.exports = { executeTask, runMission };

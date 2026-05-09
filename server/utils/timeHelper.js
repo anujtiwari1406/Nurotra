@@ -61,7 +61,61 @@ const resolveSemanticDate = (text) => {
     return now;
 };
 
+/**
+ * Parses time strings like "10 seconds", "1 minute", "2pm", "14:00"
+ * Returns a Date object for the calculated time.
+ */
+const parseRelativeTime = (text) => {
+    const now = new Date();
+    const lower = text.toLowerCase().trim();
+    
+    // 1. Handle "X am/pm" or "at X am/pm"
+    const amPmMatch = lower.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/);
+    if (amPmMatch) {
+        const target = new Date(now);
+        let hours = parseInt(amPmMatch[1]);
+        const minutes = amPmMatch[2] ? parseInt(amPmMatch[2]) : 0;
+        const ampm = amPmMatch[3];
+
+        if (ampm === 'pm' && hours < 12) hours += 12;
+        if (ampm === 'am' && hours === 12) hours = 0;
+
+        target.setHours(hours, minutes, 0, 0);
+
+        // If the time is in the past for today, assume tomorrow
+        if (target < now && (lower.includes('tomorrow') || !lower.includes('today'))) {
+            target.setDate(now.getDate() + 1);
+        }
+        return target;
+    }
+
+    // 2. Handle HH:MM (24-hour)
+    const timeMatch = lower.match(/(\d{1,2}):(\d{2})/);
+    if (timeMatch) {
+        const target = new Date(now);
+        target.setHours(parseInt(timeMatch[1]), parseInt(timeMatch[2]), 0, 0);
+        if (target < now) target.setDate(now.getDate() + 1);
+        return target;
+    }
+
+    // 3. Handle Relative "X mins", "X secs"
+    const relMatch = lower.match(/(\d+)\s*(sec|s|min|m|hour|h|day|d)/);
+    if (relMatch) {
+        const value = parseInt(relMatch[1]);
+        const unit = relMatch[2];
+        const target = new Date(now);
+        if (unit.startsWith('s')) target.setSeconds(now.getSeconds() + value);
+        else if (unit.startsWith('m')) target.setMinutes(now.getMinutes() + value);
+        else if (unit.startsWith('h')) target.setHours(now.getHours() + value);
+        else if (unit.startsWith('d')) target.setDate(now.getDate() + value);
+        return target;
+    }
+
+    return now;
+};
+
 module.exports = {
     getTemporalContext,
-    resolveSemanticDate
+    resolveSemanticDate,
+    parseRelativeTime
 };

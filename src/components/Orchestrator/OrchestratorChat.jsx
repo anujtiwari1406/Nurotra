@@ -3,13 +3,14 @@ import { Plus, Mic, ArrowUp, ArrowRight, Loader2, Bot, User, CheckCircle2, Chevr
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
+import { API_BASE_URL } from '../../config';
 import { useAuth } from '../../context/AuthContext';
 import { workspaceService } from '../../services/apiService';
 import LoginModal from '../LoginModal';
 import '../../styles/orchestra_v2.css';
 
 // --- Typewriter Component ---
-const TypewriterText = ({ text, speed = 15, onComplete, className }) => {
+const TypewriterText = ({ text, speed = 2, onComplete, className }) => {
   const [displayedText, setDisplayedText] = useState("");
   const [isTyping, setIsTyping] = useState(true);
   const onCompleteRef = useRef(onComplete);
@@ -24,8 +25,10 @@ const TypewriterText = ({ text, speed = 15, onComplete, className }) => {
 
     const timer = setInterval(() => {
       if (i < text.length - 1) {
+        // Boost for long text
+        const increment = text.length > 500 ? 5 : 1;
+        i = Math.min(i + increment, text.length - 1);
         setDisplayedText(text.substring(0, i + 1));
-        i++;
       } else {
         setDisplayedText(text);
         clearInterval(timer);
@@ -128,16 +131,7 @@ const AgentExecutionBlock = ({ agent, action, status, subSteps = [], isComplete,
               ))}
             </div>
             
-            {result && (
-              <div style={{ marginTop: '15px', padding: '15px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '12px', fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                <div style={{ fontSize: '0.65rem', fontWeight: '800', color: 'var(--accent-primary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '1px' }}>Mission Result Preview</div>
-                <div style={{ maxHeight: '200px', overflowY: 'auto', paddingRight: '5px' }}>
-                  <ReactMarkdown>
-                    {result.message || result.document?.content || result.content || "Operation successful. Deliverable generated."}
-                  </ReactMarkdown>
-                </div>
-              </div>
-            )}
+            {/* Mission Result Preview removed to avoid redundancy with final summary */}
           </motion.div>
         )}
       </AnimatePresence>
@@ -167,6 +161,110 @@ const TeamLineup = ({ agents }) => {
         ))}
       </div>
     </motion.div>
+  );
+};
+
+// ─── Countdown Timer Component ───────────────────────────────────────────
+const CountdownTimer = ({ targetDate }) => {
+  const [timeLeft, setTimeLeft] = useState("");
+  
+  useEffect(() => {
+    const updateTimer = () => {
+      const now = new Date();
+      const target = new Date(targetDate);
+      const diff = target - now;
+      
+      if (diff <= 0) {
+        setTimeLeft("Executing Now...");
+        return;
+      }
+      
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const secs = Math.floor((diff % (1000 * 60)) / 1000);
+      
+      setTimeLeft(`${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+    };
+    
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [targetDate]);
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ padding: '6px 12px', background: 'rgba(168, 85, 247, 0.1)', border: '1px solid rgba(168, 85, 247, 0.3)', borderRadius: '8px', fontFamily: 'monospace', fontSize: '1.2rem', fontWeight: '800', color: '#a855f7', letterSpacing: '2px' }}>
+        {timeLeft}
+      </div>
+      <span style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Left to Execution</span>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NurotraCalendar — Premium Projection for Scheduled Missions
+// ─────────────────────────────────────────────────────────────────────────────
+const NurotraCalendar = ({ scheduledAt, tasks }) => {
+  const date = new Date(scheduledAt);
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const day = date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
+  return (
+    <div style={{
+      background: 'rgba(255, 255, 255, 0.03)',
+      borderRadius: '16px',
+      padding: '16px',
+      border: '1px solid rgba(255, 255, 255, 0.08)',
+      marginTop: '12px'
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+        <div style={{
+          background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+          width: '45px',
+          height: '45px',
+          borderRadius: '12px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#fff',
+          boxShadow: '0 4px 12px rgba(168, 85, 247, 0.3)'
+        }}>
+          <span style={{ fontSize: '0.65rem', fontWeight: '800', textTransform: 'uppercase', opacity: 0.8 }}>{date.toLocaleString([], { month: 'short' })}</span>
+          <span style={{ fontSize: '1.1rem', fontWeight: '900', lineHeight: 1 }}>{date.getDate()}</span>
+        </div>
+        <div>
+          <div style={{ color: '#fff', fontWeight: '700', fontSize: '0.95rem' }}>{day}</div>
+          <div style={{ color: '#94a3b8', fontSize: '0.75rem' }}>Nurotra Orchestration Pipeline</div>
+        </div>
+      </div>
+
+      <div style={{ borderLeft: '2px dashed rgba(255,255,255,0.1)', marginLeft: '22px', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ position: 'relative' }}>
+          <div style={{ position: 'absolute', left: '-27px', top: '0', width: '12px', height: '12px', borderRadius: '50%', background: '#10e3b2', border: '3px solid #1a1a1a' }}></div>
+          <div style={{ color: '#10e3b2', fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', marginBottom: '4px' }}>Now: Intent Mapping</div>
+          <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>Phase 1 complete. Intent resolved.</div>
+        </div>
+
+        <div style={{ position: 'relative' }}>
+          <div style={{ position: 'absolute', left: '-27px', top: '0', width: '12px', height: '12px', borderRadius: '50%', background: '#6366f1', border: '3px solid #1a1a1a' }}></div>
+          <div style={{ color: '#6366f1', fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', marginBottom: '4px' }}>Today {time}: Deployment</div>
+          <div style={{ background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '8px', padding: '10px' }}>
+             {tasks && tasks.length > 0 ? (
+               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                 {tasks.map((t, i) => (
+                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: '#cbd5e1' }}>
+                     <span style={{ opacity: 0.5 }}>•</span> {t.action}
+                   </div>
+                 ))}
+               </div>
+             ) : (
+               <div style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>Autonomous Workforce Execution</div>
+             )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 
@@ -299,44 +397,147 @@ const AgentResultCard = ({ entry }) => {
   // ── Time Agent ────────────────────────────────────────────────────────────
   if (agent === 'time_agent') {
     const schedule = result?.planning?.schedule || [];
+    const timeData = result?.timeData || {};
+    const isScheduled = !!timeData.scheduledAt;
+
     return (
-      <motion.div style={{ ...cardBase, border: '1px solid rgba(96,165,250,0.25)' }}
+      <motion.div style={{ ...cardBase, border: isScheduled ? '1px solid rgba(168, 85, 247, 0.3)' : '1px solid rgba(96,165,250,0.25)' }}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <div style={headerStyle}>{meta.emoji} {meta.label} — Schedule Generated</div>
-        {result?.message && (
-          <p style={{ color: '#f3f4f6', margin: 0, lineHeight: 1.6, fontSize: '0.9rem' }}>{result.message}</p>
+        
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={headerStyle}>{meta.emoji} {meta.label} — {isScheduled ? 'Mission Scheduled' : 'Schedule Generated'}</div>
+          {isScheduled && (
+            <div style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', padding: '4px 12px', borderRadius: '20px', fontSize: '0.7rem', fontWeight: '800', border: '1px solid rgba(16, 227, 178, 0.3)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10e3b2' }}></span>
+              NUROTRA CALENDAR SYNCED
+            </div>
+          )}
+        </div>
+
+        {isScheduled && (
+          <div style={{ marginTop: '10px', marginBottom: '10px' }}>
+             <CountdownTimer targetDate={timeData.scheduledAt} />
+             <NurotraCalendar scheduledAt={timeData.scheduledAt} tasks={timeData.tasks} />
+          </div>
         )}
-        {schedule.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
-            {schedule.slice(0, 4).map((s, i) => (
-              <div key={i} style={{ fontSize: '0.78rem', background: 'rgba(96,165,250,0.1)', color: '#93c5fd', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(96,165,250,0.2)' }}>
-                <strong>{s.timeLabel}:</strong> {s.title}
-              </div>
-            ))}
+
+        {result?.message && (
+          <p style={{ color: '#f3f4f6', margin: 0, lineHeight: 1.6, fontSize: '0.9rem', marginTop: '12px' }}>{result.message}</p>
+        )}
+        
+        {isScheduled && (
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontStyle: 'italic', marginTop: '12px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '12px' }}>
+            Mission parked in Temporal Vault. Execution triggers automatically at {new Date(timeData.scheduledAt).toLocaleTimeString()} to ensure delivery by deadline.
           </div>
         )}
       </motion.div>
     );
   }
 
-  // ── Communication Agent ───────────────────────────────────────────────────
+  // ── Communication Agent — Rich Result Card ───────────────────────────────
   if (agent === 'communication_agent') {
-    const msg = result?.message || '';
+    const commData = result?.commData || {};
+    const intent = commData.intent || result?.intent || 'send_message';
+    const status = commData.status || 'sent';
+    const platform = commData.platform || 'email';
+    const recipients = commData.recipients || [];
+    const draft = commData.draft;
+    const meetingUrl = commData.meetingUrl;
+    const campaignStats = commData.campaignStats;
+    const statusMsg = commData.message || result?.message || '';
+    const isSent = status === 'sent';
+    const [draftOpen, setDraftOpen] = React.useState(false);
+
+    const PLATFORM_META = {
+      email:    { label: 'Gmail',     color: '#ea4335', bg: 'rgba(234,67,53,0.12)',   icon: '✉️' },
+      whatsapp: { label: 'WhatsApp',  color: '#25d366', bg: 'rgba(37,211,102,0.12)',  icon: '💬' },
+      sms:      { label: 'SMS',       color: '#a78bfa', bg: 'rgba(167,139,250,0.12)', icon: '📱' },
+      teams:    { label: 'Teams',     color: '#6264a7', bg: 'rgba(98,100,167,0.12)',  icon: '🟦' },
+    };
+    const pm = PLATFORM_META[platform] || PLATFORM_META.email;
+
     return (
-      <motion.div style={{ ...cardBase, border: '1px solid rgba(245,158,11,0.25)' }}
+      <motion.div style={{ ...cardBase, border: `1px solid rgba(245,158,11,0.25)` }}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <div style={headerStyle}>{meta.emoji} {meta.label} — Message Drafted</div>
-        <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '8px', position: 'relative' }}>
-          <p style={{ color: '#f3f4f6', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '0.9rem' }}>{msg}</p>
-          {msg && (
-            <button
-              onClick={() => { navigator.clipboard.writeText(msg); }}
-              style={{ position: 'absolute', top: '8px', right: '8px', color: '#f59e0b', fontSize: '0.7rem', background: 'rgba(245,158,11,0.1)', border: '1px solid currentColor', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer' }}
-            >
-              Copy
-            </button>
-          )}
+
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={headerStyle}>{meta.emoji} {meta.label}</div>
+          {/* Platform Badge */}
+          <span style={{ fontSize: '0.72rem', fontWeight: '700', background: pm.bg, color: pm.color, padding: '3px 10px', borderRadius: '20px', border: `1px solid ${pm.color}44`, letterSpacing: '0.04em' }}>
+            {pm.icon} {pm.label}
+          </span>
         </div>
+
+        {/* Status Row */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: isSent ? 'rgba(16,227,178,0.06)' : 'rgba(239,68,68,0.06)', border: `1px solid ${isSent ? 'rgba(16,227,178,0.2)' : 'rgba(239,68,68,0.2)'}` }}>
+          <span style={{ fontSize: '1.1rem' }}>{isSent ? '✅' : '❌'}</span>
+          <span style={{ color: isSent ? '#10e3b2' : '#ef4444', fontWeight: '700', fontSize: '0.85rem' }}>
+            {isSent ? 'Delivered Successfully' : 'Delivery Failed'}
+          </span>
+          {statusMsg && <span style={{ color: '#9ca3af', fontSize: '0.78rem', marginLeft: 'auto' }}>{statusMsg}</span>}
+        </div>
+
+        {/* Recipients */}
+        {recipients.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ color: '#6b7280', fontSize: '0.78rem', fontWeight: '600' }}>TO:</span>
+            {recipients.map((r, i) => (
+              <span key={i} style={{ fontSize: '0.78rem', background: 'rgba(245,158,11,0.1)', color: '#f59e0b', padding: '3px 10px', borderRadius: '20px', border: '1px solid rgba(245,158,11,0.2)' }}>
+                {r}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Meeting Link */}
+        {meetingUrl && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: 'rgba(96,165,250,0.06)', border: '1px solid rgba(96,165,250,0.2)' }}>
+            <span>📅</span>
+            <span style={{ color: '#93c5fd', fontSize: '0.85rem', fontWeight: '600' }}>Meeting Link:</span>
+            <a href={meetingUrl} target="_blank" rel="noreferrer"
+               style={{ color: '#60a5fa', fontSize: '0.82rem', textDecoration: 'underline', wordBreak: 'break-all' }}>
+              {meetingUrl}
+            </a>
+          </div>
+        )}
+
+        {/* Campaign Stats */}
+        {campaignStats && (
+          <div style={{ display: 'flex', gap: '12px' }}>
+            {[['Sent', campaignStats.sent, '#10e3b2'], ['Failed', campaignStats.failed, '#ef4444'], ['Opens', campaignStats.opens || 0, '#f59e0b']].map(([label, val, color]) => (
+              <div key={label} style={{ flex: 1, textAlign: 'center', padding: '8px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ fontSize: '1.1rem', fontWeight: '800', color }}>{val ?? 0}</div>
+                <div style={{ fontSize: '0.68rem', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Draft Preview (collapsible) */}
+        {draft && (
+          <div>
+            <button
+              onClick={() => setDraftOpen(o => !o)}
+              style={{ background: 'none', border: 'none', color: '#f59e0b', fontSize: '0.78rem', cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}
+            >
+              {draftOpen ? '▲' : '▼'} {draftOpen ? 'Hide Draft' : 'View Draft'}
+            </button>
+            {draftOpen && (
+              <div style={{ position: 'relative', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '12px', marginTop: '6px' }}>
+                <p style={{ color: '#d1d5db', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '0.85rem' }}>{draft}</p>
+                <button onClick={() => navigator.clipboard.writeText(draft)}
+                  style={{ position: 'absolute', top: '8px', right: '8px', color: '#f59e0b', fontSize: '0.7rem', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer' }}
+                >Copy</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Plain message fallback when no structured data */}
+        {!draft && !meetingUrl && !campaignStats && statusMsg && (
+          <p style={{ color: '#9ca3af', margin: 0, fontSize: '0.85rem', lineHeight: 1.6 }}>{statusMsg}</p>
+        )}
       </motion.div>
     );
   }
@@ -360,6 +561,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   const [lineup, setLineup] = useState([]); // [{ agent, status }]
   const [isLoading, setIsLoading] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const isNewlyCreatedChat = useRef(false);
   
   const incomingBuffer = useRef([]);
   const [isProcessingBuffer, setIsProcessingBuffer] = useState(false);
@@ -443,14 +645,59 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         role: data.data?.role 
       }]);
     }
+    else if (data.phase === 'time_scheduled') {
+      setLineup(prev => prev.map(a =>
+        a.agent === 'time_agent' ? { ...a, status: 'done' } : a
+      ));
+      setStream(prev => [...prev, {
+        type: 'agent_result',
+        agent: 'time_agent',
+        task: 'schedule_mission',
+        result: {
+          message: data.content,
+          timeData: {
+            scheduledAt: data.data?.scheduledAt,
+            title: data.data?.title,
+            countdown: data.data?.countdown,
+            tasks: data.data?.tasks
+          }
+        }
+      }]);
+    }
+    else if (data.phase === 'comm_result') {
+      // Rich structured result from the Communication Agent
+      // Stored on the stream as an agent_result entry so AgentResultCard can render it
+      setLineup(prev => prev.map(a =>
+        a.agent === 'communication_agent' ? { ...a, status: 'done' } : a
+      ));
+      setStream(prev => [...prev, {
+        type: 'agent_result',
+        agent: 'communication_agent',
+        task: data.data?.intent || 'send_message',
+        result: {
+          message: data.content,
+          commData: {
+            intent: data.data?.intent,
+            platform: data.data?.platform,
+            recipients: data.data?.recipients || [],
+            status: data.data?.status,
+            draft: data.data?.draft,
+            meetingUrl: data.data?.meetingUrl,
+            campaignStats: data.data?.campaignStats,
+            message: data.content
+          }
+        }
+      }]);
+    }
     else if (data.phase === 'complete') {
       setIsExecuting(false);
       setStream(prev => [...prev, { 
         type: 'completion', 
         content: 'Mission Successful', 
-        summary: data.content, // This is the finalSummary from orchestratorController
+        summary: data.content,
+        isScheduled: data.data?.isScheduled,
         deliverables: data.data?.deliverables || [],
-        result: { message: data.content } // Map to the expected 'result.message' in the renderer
+        result: { message: data.content }
       }]);
     }
   };
@@ -489,11 +736,15 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   // Load history into stream
   useEffect(() => {
     if (activeChatId) {
+      if (isNewlyCreatedChat.current) {
+        isNewlyCreatedChat.current = false;
+        return; // Skip fetching history for newly created chat to preserve live agent cards
+      }
       setStream([]);
       setIsLoading(true);
       const fetchMessages = async () => {
         try {
-          const res = await fetch(`/api/orchestrator/chat/${activeChatId}`, {
+          const res = await fetch(`${API_BASE_URL}/api/orchestrator/chat/${activeChatId}`, {
             headers: { 'Authorization': `Bearer ${user.token}` }
           });
           if (res.ok) {
@@ -528,8 +779,16 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       return;
     }
     try {
-      const userData = JSON.parse(localStorage.getItem('nurotra_user') || '{}');
-      const token = userData.token;
+      let token = null;
+      try {
+        const userDataStr = localStorage.getItem('nurotra_user');
+        if (userDataStr) {
+          const userData = JSON.parse(userDataStr);
+          token = userData.token;
+        }
+      } catch (e) {
+        console.error("Gmail Auth: LocalStorage parse failed", e);
+      }
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const res = await axios.get('/api/integrations/google/auth', config);
       if (res.data.url) {
@@ -549,13 +808,18 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }
 
     setPrompt("");
-    setStream(prev => [...prev, { type: 'user', content: payloadPrompt }]);
+    
+    // Append the user message to the stream instead of replacing it
+    setStream(prev => [
+      ...prev,
+      { type: 'user', content: payloadPrompt }
+    ]);
     setIsLoading(true);
     setIsExecuting(true);
     setIsProcessingBuffer(true);
     incomingBuffer.current = [];
 
-    // Safety timeout: force-reset stuck state after 3 minutes
+    // Safety timeout: force-reset stuck state after 15 minutes
     const safetyTimer = setTimeout(() => {
       setIsExecuting(false);
       setIsProcessingBuffer(false);
@@ -563,14 +827,19 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         ...prev,
         { type: 'orchestrator', content: "Request timed out. Please try again.", isError: true }
       ]);
-    }, 180000);
+    }, 900000);
 
     try {
-      const response = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:5000') + '/api/orchestrator/execute', {
+      const token = user?.token;
+      if (!token) {
+        throw new Error("No authentication token found. Please log in again.");
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/orchestrator/execute`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user.token}`
+          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({ prompt: payloadPrompt, history: stream.slice(-10), chatId: activeChatId })
       });
@@ -603,6 +872,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               if (data.phase === 'complete' || data.phase === 'error') {
                 streamDone = true;
                 if (data.phase === 'complete' && data.data?.chatId && !activeChatId) {
+                   isNewlyCreatedChat.current = true;
                    setActiveChatId(data.data.chatId);
                    if (onChatCreated) onChatCreated();
                 }
@@ -672,11 +942,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     <li 
                       key={i} 
                       onClick={() => {
-                        setPrompt(feature.prompt);
-                        // Auto-send after brief delay so state updates first
-                        setTimeout(() => {
-                          handleSendWithPrompt(feature.prompt);
-                        }, 50);
+                        executePrompt(feature.prompt);
                       }}
                       style={{ display: 'flex', alignItems: 'center', gap: '15px', color: 'rgba(255,255,255,0.7)', fontSize: '1.1rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
                       className="feature-item-link"
@@ -799,10 +1065,18 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               <AgentExecutionBlock {...item} />
             </div>
           );
+
+          if (item.type === 'agent_result') return (
+            <div key={index} style={{ marginLeft: '47px', marginBottom: '20px' }}>
+              <AgentResultCard entry={item} />
+            </div>
+          );
           
           if (item.type === 'completion') return (
             <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
-              <div className="completion-title">Mission Accomplished</div>
+              <div className="completion-title">
+                {item.isScheduled ? 'Mission Scheduled' : 'Mission Accomplished'}
+              </div>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '20px' }}>The requested task has been finalized and verified by the Nurotra Workforce.</p>
               
               {item.result?.message && (

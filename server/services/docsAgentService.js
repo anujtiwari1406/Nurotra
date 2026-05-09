@@ -186,20 +186,31 @@ const docsAgentService = {
             if (sendLiveLog) sendLiveLog(`Synthesizing content for ${(structure.sections || []).length} core modules...`);
             const content = await contentGenerator.generateContent(activePrompt, intentData, structure, sourceContent, multimediaContext);
             log("[DocsAgent] Content Generated", { slidesCount: content?.slides?.length });
+
+            // VALIDATION: Ensure we actually have content to render
+            if (!content || !content.slides || content.slides.length === 0) {
+                console.warn("[DocsAgent] Validation Failed: No content generated. Triggering emergency recovery.");
+                throw new Error("Content synthesis failed to produce valid slides.");
+            }
             
             if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");
             const processedSlides = designEngine.processDesign(content.slides);
             log("[DocsAgent] Design Processed");
 
+            // 5. IMAGE HYDRATION: Source high-fidelity visuals from Unsplash
+            if (sendLiveLog) sendLiveLog("Sourcing high-fidelity visual assets from Unsplash...");
+            const hydratedSlides = await designEngine.hydrateVisuals(processedSlides);
+            log("[DocsAgent] Visual Hydration Complete", { imagesSourced: hydratedSlides.filter(s => s.image_url).length });
+
             if (sendLiveLog) sendLiveLog("Finalizing high-fidelity rendering...");
             const finalOutput = await renderingEngine.renderOutput({
                 ...intentData,
-                slides: processedSlides,
+                slides: hydratedSlides,
                 topic: intentData.topic
             }, intentData.output_format);
             log("[DocsAgent] Render Output Success", { format: intentData.output_format });
 
-            const displayContent = (processedSlides || []).map(s => `### ${s.title || 'Section'}\n${(s.bullets || []).join('\n')}`).join('\n\n');
+            const displayContent = (hydratedSlides || []).map(s => `### ${s.title || 'Section'}\n${(s.bullets || []).join('\n')}`).join('\n\n');
 
             const document = new Document({
                 name: (finalOutput && finalOutput.fileName) || intentData.topic || 'Generated_Document',
@@ -207,7 +218,7 @@ const docsAgentService = {
                     ? intentData.output_format
                     : (['word', 'doc', 'report'].includes(intentData.output_format) ? 'docx' : 'generic'),
                 content: displayContent,
-                rawStructure: { slides: processedSlides, intent: intentData, classification, structure },
+                rawStructure: { slides: hydratedSlides, intent: intentData, classification, structure },
                 userId: user._id,
                 status: 'draft'
             });

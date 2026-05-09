@@ -13,12 +13,35 @@ const api = axios.create({
 
 // Add token to headers if it exists
 api.interceptors.request.use((config) => {
-    const user = JSON.parse(localStorage.getItem("nurotra_user"));
-    if (user && user.token) {
-        config.headers.Authorization = `Bearer ${user.token}`;
+    try {
+        const userStr = localStorage.getItem("nurotra_user");
+        if (userStr) {
+            const user = JSON.parse(userStr);
+            if (user?.token) {
+                config.headers.Authorization = `Bearer ${user.token}`;
+            }
+        }
+    } catch (e) {
+        console.error("Axios Request Interceptor: Error parsing user", e);
     }
     return config;
 });
+
+// Handle 401 globally
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        if (error.response && error.response.status === 401) {
+            console.warn("Global 401 detected: Redirecting to login.");
+            localStorage.removeItem("nurotra_user");
+            // Only redirect if we're not already on the login page to prevent loops
+            if (!window.location.hash.includes("/login")) {
+                window.location.href = "/#/login?error=SessionExpired";
+            }
+        }
+        return Promise.reject(error);
+    }
+);
 
 export const authService = {
     register: async (userData) => {

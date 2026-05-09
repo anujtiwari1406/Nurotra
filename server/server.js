@@ -158,6 +158,10 @@ connectDB().then(() => {
         console.log(`🕒 System Time: ${new Date().toISOString()}`);
         console.log(`📡 OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
         console.log(`================================================\n`);
+
+        // Start Temporal Worker
+        const temporalWorker = require("./services/temporalWorkerService");
+        temporalWorker.start();
     });
 });
 

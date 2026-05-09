@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, MessageSquare, Menu } from 'lucide-react';
 import OrchestratorChat from './OrchestratorChat';
 import { useAuth } from '../../context/AuthContext';
+import { API_BASE_URL } from '../../config';
 import '../../styles/orchestrator.css'; 
 import '../../styles/header.css';
 
@@ -16,7 +17,7 @@ const OrchestratorLayout = () => {
   const fetchHistory = async () => {
     if (!user || !user.token) return;
     try {
-      const res = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:5000') + '/api/orchestrator/history', {
+      const res = await fetch(`${API_BASE_URL}/api/orchestrator/history`, {
         headers: { 'Authorization': `Bearer ${user.token}` }
       });
       if (res.ok) {

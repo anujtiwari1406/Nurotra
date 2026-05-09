@@ -5,43 +5,52 @@ const mongoose = require("mongoose");
 const protect = async (req, res, next) => {
     let token;
 
-    console.log(`[Auth] Debug: Method=${req.method} URL=${req.url}`);
-    console.log(`[Auth] Debug: Query=`, req.query);
-
     if (
         req.headers.authorization &&
         req.headers.authorization.startsWith("Bearer")
     ) {
         token = req.headers.authorization.split(" ")[1];
-        console.log("[Auth] Token extracted from Authorization header");
     } else if (req.query.token) {
         token = req.query.token;
-        console.log("[Auth] Token extracted from Query string");
     }
 
     if (token) {
-        // State 1 is connected, State 2 is connecting. Allow both.
+        // Database Resilience: Allow state 1 (connected) or 2 (connecting)
         if (mongoose.connection.readyState !== 1 && mongoose.connection.readyState !== 2) {
-            console.warn(`[Auth] DB Offline (State: ${mongoose.connection.readyState}). Rejecting request fast.`);
-            return res.status(503).json({ message: "Database offline. Please try again later.", dbOffline: true });
+            console.warn(`[Auth] Database is offline (State: ${mongoose.connection.readyState}). Rejecting request.`);
+            return res.status(503).json({ message: "Service temporarily unavailable. Database offline." });
         }
 
         try {
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
-            // FAIL FAST: Use a timeout for DB lookup during auth
-            req.user = await User.findById(decoded.id).select("-password").maxTimeMS(2000);
-            if (!req.user) {
-                return res.status(401).json({ message: "Not authorized, user not found" });
+            if (!process.env.JWT_SECRET) {
+                console.error("[Auth] CRITICAL: JWT_SECRET environment variable is missing.");
+                return res.status(500).json({ message: "Server configuration error." });
             }
+
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            
+            // Fail-fast DB lookup with timeout
+            req.user = await User.findById(decoded.id).select("-password").maxTimeMS(2000);
+            
+            if (!req.user) {
+                console.error(`[Auth] Security Alert: Valid token presented for non-existent User ID: ${decoded.id}`);
+                return res.status(401).json({ message: "Session invalid. Please log in again." });
+            }
+            
             return next();
         } catch (error) {
-            console.error("[Auth] Token verification failed:", error.message);
-            return res.status(401).json({ message: "Not authorized, token failed" });
+            if (error.name === 'TokenExpiredError') {
+                const expiredAt = new Date(error.expiredAt).toISOString();
+                console.warn(`[Auth] Token Expired at ${expiredAt}. Rejecting request.`);
+                return res.status(401).json({ message: "Your session has expired. Please log in again.", expiredAt });
+            }
+            console.error(`[Auth] Authentication failed: ${error.message}`);
+            return res.status(401).json({ message: "Invalid session. Please log in again." });
         }
     }
 
     if (!token) {
-        return res.status(401).json({ message: "Not authorized, no token" });
+        return res.status(401).json({ message: "Authentication required. No token provided." });
     }
 };
 

@@ -1104,8 +1104,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
         case "bulk_personalized":
             actionResult = await handleBulkPersonalized(userId, data);
             break;
-        case "dispatch_output":
-            // ODE Logic: Discover recipient -> Draft -> Send
+        case "dispatch_output": {
+            // ODE Phase 1: Discover recipient
             const alias = data.recipient_alias || (data.recipients && data.recipients[0]);
             const contact = await resolveRecipient(userId, alias);
             
@@ -1117,23 +1117,52 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 };
             }
 
-            // Find the most recent document from history/context if possible
-            let docLink = "the generated report";
-            // Use [...history] to avoid modifying the original array
-            const lastDocResult = [...history].reverse().find(h => h.role === 'system' && h.content.includes('Agent [docs_agent] completed task'));
+            // ── GAP 1 FIX: Multi-source document link resolution ─────────────────
+            // Priority 1: Injected DELIVERABLE CONTEXT block from orchestratorController
+            let docLink = null;
+            const deliverableMatch = prompt.match(/Download Link:\s*(https?:\/\/[^\s\n]+)/);
+            if (deliverableMatch) {
+                docLink = deliverableMatch[1];
+                console.log('[CommService] ✅ Doc link from enriched prompt:', docLink);
+            }
             
-            if (lastDocResult) {
-                try {
-                    const jsonPart = lastDocResult.content.split('Result: ')[1];
-                    const resultData = JSON.parse(jsonPart);
-                    const docId = resultData.document?._id;
-                    if (docId) {
-                        docLink = `${process.env.VITE_API_URL || 'http://localhost:5000'}/api/workspace/download/${docId}`;
+            // Priority 2: sharedContext outputs (passed as context parameter)
+            if (!docLink && context?.outputs) {
+                for (const stepResult of Object.values(context.outputs)) {
+                    if (stepResult?.document?._id) {
+                        const docId = stepResult.document._id;
+                        const baseUrl = process.env.VITE_API_URL || 'http://localhost:5000';
+                        docLink = `${baseUrl}/api/workspace/download/${docId}`;
+                        console.log('[CommService] ✅ Doc link from sharedContext:', docLink);
+                        break;
                     }
-                } catch (e) {
-                    console.error("[CommService] Failed to parse docId from history:", e.message);
                 }
             }
+
+            // Priority 3: Fallback to chat history (legacy)
+            if (!docLink) {
+                const lastDocResult = [...history].reverse().find(h => 
+                    h.role === 'system' && h.content?.includes('docs_agent')
+                );
+                if (lastDocResult) {
+                    try {
+                        const jsonPart = lastDocResult.content.split('Result: ')[1];
+                        const resultData = JSON.parse(jsonPart);
+                        const docId = resultData.document?._id;
+                        if (docId) {
+                            docLink = `${process.env.VITE_API_URL || 'http://localhost:5000'}/api/workspace/download/${docId}`;
+                        }
+                    } catch (e) {
+                        console.warn("[CommService] History fallback failed:", e.message);
+                    }
+                }
+            }
+
+            if (!docLink) {
+                docLink = "the generated report (link unavailable — please check your workspace)";
+                console.warn('[CommService] ⚠️ Could not resolve document link from any source.');
+            }
+            // ─────────────────────────────────────────────────────────────────────
 
             actionResult = await dispatchOutput(userId, {
                 contact,
@@ -1142,6 +1171,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 platform: data.platform || "email"
             });
             break;
+        }
         default:
             // General conversation — return the LLM's response directly
             return {

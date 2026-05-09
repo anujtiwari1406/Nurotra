@@ -141,18 +141,25 @@ const axios = require("axios");
 /**
  * Node.js image fetcher - gets Image Buffer for ImageRun
  */
-const fetchImageAsBuffer = async (url) => {
-    try {
-        if (!url) return null;
-        const response = await axios.get(url, {
-            responseType: 'arraybuffer',
-            timeout: 10000
-        });
-        return Buffer.from(response.data);
-    } catch (error) {
-        console.error(`[fetchImageAsBuffer] Failed for ${url}:`, error.message);
-        return null;
+const fetchImageAsBuffer = async (url, retries = 2) => {
+    for (let i = 0; i <= retries; i++) {
+        try {
+            if (!url) return null;
+            const response = await axios.get(url, {
+                responseType: 'arraybuffer',
+                timeout: 15000,
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+                }
+            });
+            return Buffer.from(response.data);
+        } catch (error) {
+            console.error(`[CloudExport] Image fetch failed (Attempt ${i + 1}/${retries + 1}) for ${url}: ${error.message}`);
+            if (i === retries) return null;
+            await new Promise(resolve => setTimeout(resolve, 1000 * (i + 1))); 
+        }
     }
+    return null;
 };
 
 const buildBorders = (color = "CCCCCC") => ({
@@ -299,12 +306,28 @@ const rescueToFormat = (docData, ext) => {
     if (ext === '.docx') {
         // If we have slides (PowerPoint/DocsAgent internal) but no sections, map them.
         if (rescued.slides && !rescued.sections) {
-            rescued.sections = rescued.slides.map(s => ({
-                heading: s.title || s.heading || "Slide",
-                level: 1,
-                blocks: (s.bullets || s.bullet_points || []).map(b => ({ type: 'paragraph', text: String(b) })),
-                image_url: s.image_query ? `https://loremflickr.com/800/600/${encodeURIComponent(s.image_query.split(' ')[0])}` : null
-            }));
+            rescued.sections = rescued.slides.map(s => {
+                const blocks = (s.bullets || s.bullet_points || []).map(b => ({ type: 'paragraph', text: String(b) }));
+                
+                // Use the hydrated Unsplash image_url if available, otherwise skip
+                const imageUrl = s.image_url || null;
+                if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
+                    blocks.push({
+                        type: 'image',
+                        url: imageUrl,
+                        caption: s.image_query || s.title || '',
+                        width: 500,
+                        height: 300
+                    });
+                }
+
+                return {
+                    heading: s.title || s.heading || "Slide",
+                    level: 1,
+                    blocks,
+                    image_url: imageUrl
+                };
+            });
         }
 
         if (!rescued.sections || !Array.isArray(rescued.sections) || rescued.sections.length === 0) {
@@ -443,6 +466,7 @@ const generateWordBuffer = async (data) => {
                 }));
             }
             if (sec.blocks && Array.isArray(sec.blocks)) {
+                let sectionHasImage = false;
                 for (const block of sec.blocks) {
                     try {
                         switch (block.type) {
@@ -568,7 +592,7 @@ const generateWordBuffer = async (data) => {
                                 break;
                             }
                             case 'image': {
-                                const imgUrl = block.url || data.image_url;
+                                const imgUrl = block.url || sec.image_url || data.image_url;
                                 const isExampleUrl = imgUrl && (imgUrl.includes('example.com') || imgUrl.includes('placeholder') || imgUrl.includes('localhost') || imgUrl.includes('nurotra.com'));
 
                                 if (imgUrl && !isExampleUrl) {
@@ -576,18 +600,29 @@ const generateWordBuffer = async (data) => {
                                     if (img) {
                                         docChildren.push(new Paragraph({ children: [new ImageRun({ data: img, transformation: { width: block.width || 400, height: block.height || 250 } })], alignment: AlignmentType.CENTER }));
                                         if (block.caption) docChildren.push(new Paragraph({ children: [new TextRun({ text: block.caption, italics: true, size: 18 })], alignment: AlignmentType.CENTER }));
+                                        sectionHasImage = true;
                                     } else {
-                                        // Real fetch failed for a non-example URL
                                         docChildren.push(new Paragraph({ children: [new TextRun({ text: `🖼️ [Image Download Failed: ${imgUrl}]`, color: "FF0000", italics: true, size: 20 })], alignment: AlignmentType.CENTER }));
                                     }
                                 } else {
-                                    // No URL OR it's just an example/placeholder URL from the AI
                                     docChildren.push(new Paragraph({ children: [new TextRun({ text: `🖼️ [Image Placeholder: ${block.caption || 'Insert image here'}]`, color: "888888", italics: true, size: 20 })], alignment: AlignmentType.CENTER }));
                                 }
                                 break;
                             }
                         }
                     } catch (e) { console.warn("Skip block", e.message); }
+                }
+
+                // SAFETY NET: If this section has an image_url but no image block was rendered,
+                // inject it now. This catches cases where upstream mapping missed the image block.
+                if (!sectionHasImage && sec.image_url && !sec.image_url.includes('loremflickr') && !sec.image_url.includes('example.com')) {
+                    try {
+                        const img = await fetchImageAsBuffer(sec.image_url);
+                        if (img) {
+                            docChildren.push(new Paragraph({ children: [new ImageRun({ data: img, transformation: { width: 500, height: 300 } })], alignment: AlignmentType.CENTER }));
+                            docChildren.push(new Paragraph({ children: [new TextRun({ text: sec.heading || '', italics: true, size: 18, color: "666666" })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }));
+                        }
+                    } catch (e) { console.warn("[WordGen] Safety net image failed:", e.message); }
                 }
             } else if (sec.content) {
                 String(sec.content).split('\n').filter(p => p.trim()).forEach(p => {

@@ -33,12 +33,37 @@ const renderOutput = async (processedData, format) => {
         case 'docx': {
             // Map 'slides' from content generator to 'sections' for the Word engine
             if (processedData.slides && !processedData.sections) {
-                processedData.sections = processedData.slides.map(s => ({
-                    heading: s.title,
-                    level: 1,
-                    blocks: (s.bullets || []).map(b => ({ type: 'paragraph', text: b })),
-                    image_url: s.image_query ? `https://loremflickr.com/800/600/${encodeURIComponent(s.image_query.split(' ')[0])}` : null
-                }));
+                processedData.sections = processedData.slides.map(s => {
+                    const blocks = (s.bullets || []).map(b => ({ type: 'paragraph', text: b }));
+
+                    // Inject a table block if present
+                    if (s.table && s.table.headers && s.table.rows) {
+                        blocks.push({
+                            type: 'table',
+                            headers: s.table.headers,
+                            rows: s.table.rows
+                        });
+                    }
+
+                    // Inject a real image block if the slide has a hydrated image_url
+                    const imageUrl = s.image_url;
+                    if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
+                        blocks.push({
+                            type: 'image',
+                            url: imageUrl,
+                            caption: s.image_query || s.title || '',
+                            width: 500,
+                            height: 300
+                        });
+                    }
+
+                    return {
+                        heading: s.title,
+                        level: 1,
+                        blocks,
+                        image_url: imageUrl || null
+                    };
+                });
             }
             const wordResult = await cloudExportService.generateBuffer({
                 name: processedData.topic || "Report",

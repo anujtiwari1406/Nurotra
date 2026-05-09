@@ -3,7 +3,10 @@ let users = {}; // Map socket ID to user ID
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
+let _io = null;
+
 module.exports = (io) => {
+    _io = io;
     // Inject IO into services that need room-based broadcasting
     browserAgentService.setIO(io);
 
@@ -109,3 +112,8 @@ module.exports = (io) => {
         });
     });
 };
+
+/**
+ * Singleton-like getter for the io instance
+ */
+module.exports.getIO = () => _io;

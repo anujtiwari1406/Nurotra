@@ -4,6 +4,8 @@ const { getTemporalContext } = require('../utils/timeHelper');
 const docsAgentService = require('./docsAgentService');
 const NuroMemory = require('../models/NuroMemory');
 const Contact = require('../models/Contact');
+const OrchestraSchedule = require('../models/OrchestraSchedule');
+const { parseRelativeTime } = require('../utils/timeHelper');
 
 /**
  * Time Agent Service
@@ -189,4 +191,29 @@ const planTask = async (prompt, user, history = []) => {
     }
 };
 
-module.exports = { planTask };
+/**
+ * Schedule a mission for future execution
+ */
+const scheduleMission = async (user, payload, scheduledAt, title) => {
+    try {
+        const schedule = await OrchestraSchedule.create({
+            userId: user._id,
+            chatId: payload.chatId,
+            title: title || payload.prompt.substring(0, 50),
+            scheduledAt: new Date(scheduledAt),
+            missionPayload: {
+                prompt: payload.prompt,
+                history: payload.history,
+                context: payload.context,
+                nextAgent: payload.nextAgent
+            },
+            status: 'scheduled'
+        });
+        return { success: true, schedule };
+    } catch (error) {
+        console.error('[TimeAgentService] Scheduling failed:', error);
+        return { success: false, message: error.message };
+    }
+};
+
+module.exports = { planTask, scheduleMission };

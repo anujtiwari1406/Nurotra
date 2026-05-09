@@ -4,18 +4,12 @@
  */
 const aiService = require("../aiService");
 
-const generateContent = async (prompt, intentData, structureData, sourceContent = "", multimediaContext = []) => {
-  // If structure is large, use parallel chunking for 3x speed
-  if (structureData.sections && structureData.sections.length > 3) {
-    return generateContentInParallel(prompt, intentData, structureData, sourceContent, multimediaContext);
-  }
-
-  const systemPrompt = `
+const systemPrompt = `
         You are the Nurotra **Content Architect** (Docs Agent), a high-performance professional within an autonomous workforce.
         Your role is to transform raw research, data, and user goals into EXECUTIVE-GRADE professional assets.
 
         [SOURCE MATERIAL]:
-        ${(sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.'}
+        {{SOURCE_MATERIAL_PLACEHOLDER}}
 
         TEAM PROTOCOL:
         1. You are part of a coordinated orchestra. 
@@ -32,22 +26,37 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
         
         Output Strictly JSON containing a "slides" array.
         
+        CRITICAL FORMATTING RULES:
+        1. EVERY slide MUST include an "image_query" field (2-3 broad visual keywords).
+        2. AT LEAST 2 sections in the document MUST include a "table" object for data comparison or structured info.
+        
         Schema:
         {
           "slides": [
             {
               "title": "Actual Specific Section Title",
-              "bullets": [
-                "Extensive 100-word professional paragraph detailing the historical and cultural context...",
-                "Extensive 100-word paragraph providing deep analytical insights and thematic breakdown...",
-                "Extensive 100-word paragraph concluding with practical applications or business implications..."
-              ],
-              "image_query": "visual search term",
+              "bullets": ["Extensive 100-word professional paragraph..."],
+              "image_query": "broad visual keyword",
+              "table": {
+                "headers": ["Feature", "Meta", "Telegram"],
+                "rows": [
+                  ["Security", "End-to-end optional", "Cloud-based default"],
+                  ["Scale", "3B+ Users", "800M+ Users"]
+                ]
+              },
               "icon_key": "lucide_icon_name"
             }
           ]
         }
     `;
+
+const generateContent = async (prompt, intentData, structureData, sourceContent = "", multimediaContext = []) => {
+  // If structure is large, use parallel chunking for 3x speed
+  if (structureData.sections && structureData.sections.length > 3) {
+    return generateContentInParallel(prompt, intentData, structureData, sourceContent, multimediaContext);
+  }
+
+  const activeSystemPrompt = systemPrompt.replace('{{SOURCE_MATERIAL_PLACEHOLDER}}', (sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.');
 
   const extendedPrompt = `
         Generate the content for the sections defined in the Structure below.
@@ -58,7 +67,7 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
     `;
 
   try {
-    let text = await aiService.generateWithFallback(extendedPrompt, systemPrompt, [], multimediaContext);
+    let text = await aiService.generateWithFallback(extendedPrompt, activeSystemPrompt, [], multimediaContext);
     
     // Cleanup and robust parsing
     const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -88,7 +97,8 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
   }
   const tasks = chunks.map(async (chunk, index) => {
     const chunkStructure = { ...structureData, sections: chunk };
-    const chunkSystemPrompt = `${systemPrompt}\n\nSTRICT: Draft ONLY for the sections provided in the Structure. Focus on depth for Part ${index + 1}.`;
+    const activeSystemPrompt = systemPrompt.replace('{{SOURCE_MATERIAL_PLACEHOLDER}}', (sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.');
+    const chunkSystemPrompt = `${activeSystemPrompt}\n\nSTRICT: Draft ONLY for the sections provided in the Structure. Focus on depth for Part ${index + 1}.`;
     try {
       const response = await aiService.generateWithFallback(`Goal: ${prompt}\nStructure: ${JSON.stringify(chunkStructure)}`, chunkSystemPrompt, [], multimediaContext);
       const match = response.match(/\{[\s\S]*\}/);
@@ -99,7 +109,18 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
     }
   });
   const results = await Promise.all(tasks);
-  return { slides: results.flatMap(r => r.slides || []) };
+  
+  // Robustly extract slides from all results
+  const allSlides = results.flatMap(r => {
+    if (!r) return [];
+    if (Array.isArray(r.slides)) return r.slides;
+    if (Array.isArray(r)) return r; // GPT returned the array directly
+    // Look for any array inside the object if 'slides' is missing
+    const anyArray = Object.values(r).find(val => Array.isArray(val));
+    return anyArray || [];
+  });
+
+  return { slides: allSlides };
 };
 
 module.exports = { generateContent, generateContentInParallel };
