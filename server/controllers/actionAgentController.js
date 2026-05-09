@@ -182,7 +182,7 @@ exports.executeCommand = async (req, res) => {
                 extensionBridge.sendCommandToExtension(userId, { action: 'stop' });
             } else {
                 console.log("RETURNING 400: activeTask exists", activeTask._id, activeTask.status);
-                return res.status(400).json({ success: false, message: "A task is already in progress. Please wait for it to finish or stop it before starting a new one." });
+                return res.status(400).json({ success: false, message: "A task is already in progress. Please wait for it to finish or pause it before starting a new one." });
             }
         }
 
