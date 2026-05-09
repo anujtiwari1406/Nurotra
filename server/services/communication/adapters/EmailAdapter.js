@@ -1,5 +1,6 @@
 const CommunicationAdapter = require("../CommunicationAdapter");
 const { google } = require("googleapis");
+const MailComposer = require("nodemailer/lib/mail-composer");
 const User = require("../../../models/User");
 
 class EmailAdapter extends CommunicationAdapter {
@@ -23,10 +24,9 @@ class EmailAdapter extends CommunicationAdapter {
             `${backendUrl}/api/integrations/gmail/callback`
         );
 
-        // Set credentials using the stored refresh token for THIS specific user
+        // Set credentials using the stored refresh token
         oauth2Client.setCredentials({
             refresh_token: user.gmailRefreshToken,
-            // If we also have an access token, set it to avoid unnecessary refresh calls
             ...(user.gmailAccessToken && { access_token: user.gmailAccessToken })
         });
 
@@ -34,36 +34,10 @@ class EmailAdapter extends CommunicationAdapter {
     }
 
     /**
-     * Converts a utf-8 string to base64url format required by Gmail API.
-     */
-    _encodeMessage(message) {
-        return Buffer.from(message)
-            .toString("base64")
-            .replace(/\+/g, "-")
-            .replace(/\//g, "_")
-            .replace(/=+$/, "");
-    }
-
-    /**
-     * Format the normalized message into a Gmail RFC 2822 standard email.
-     */
-    _createEmailBody(to, subject, bodyLine) {
-        const messageParts = [
-            `To: ${to}`,
-            'Content-Type: text/html; charset=utf-8',
-            'MIME-Version: 1.0',
-            `Subject: =?utf-8?B?${Buffer.from(subject).toString('base64')}?=`,
-            '',
-            bodyLine
-        ];
-        return messageParts.join('\n');
-    }
-
-    /**
-     * Send email via Gmail API
+     * Send email via Gmail API using MailComposer for robust attachment support.
      */
     async sendMessage(userId, data) {
-        const { recipients = [], subject, body } = data;
+        const { recipients = [], subject, body, attachments = [] } = data;
         const gmail = await this._getGmailClient(userId);
 
         const results = [];
@@ -71,21 +45,44 @@ class EmailAdapter extends CommunicationAdapter {
 
         for (const recipient of recipients) {
             try {
-                const rawMessage = this._createEmailBody(
-                    recipient,
-                    subject || "Message from Nurotra",
-                    body
-                );
+                const mailOptions = {
+                    to: recipient,
+                    subject: subject || "Message from Nurotra",
+                    html: body.replace(/\n/g, '<br>'), // Simple text to HTML conversion
+                    attachments: attachments.map(att => ({
+                        filename: att.filename,
+                        content: att.content,
+                        contentType: att.contentType
+                    })),
+                    textEncoding: 'base64'
+                };
 
-                const encodedMessage = this._encodeMessage(rawMessage);
+                console.log(`[EmailAdapter] Preparing to send to ${recipient}. Attachments count: ${attachments.length}`);
+                if (attachments.length > 0) {
+                    console.log(`[EmailAdapter] First attachment: ${attachments[0].filename}, Type: ${attachments[0].contentType}`);
+                }
+
+                const mail = new MailComposer(mailOptions);
+                const message = await mail.compile().build();
+                console.log(`[EmailAdapter] MailComposer built message. Raw buffer size: ${message.length} bytes`);
+
+                
+                // Gmail API requires base64url format
+                const encodedMessage = Buffer.from(message)
+                    .toString("base64")
+                    .replace(/\+/g, "-")
+                    .replace(/\//g, "_")
+                    .replace(/=+$/, "");
 
                 const res = await gmail.users.messages.send({
-                    userId: "me",
+                    userId: "me", // Solves the "Username and Password not accepted" error
                     requestBody: {
                         raw: encodedMessage
                     }
                 });
 
+                console.log(`[EmailAdapter] Message sent to ${recipient}: ${res.data.id}`);
+                
                 results.push({ recipient, status: "sent", messageId: res.data.id });
                 successCount++;
             } catch (error) {
@@ -108,7 +105,6 @@ class EmailAdapter extends CommunicationAdapter {
         const gmail = await this._getGmailClient(userId);
 
         try {
-            // First list the message IDs in the inbox
             const listRes = await gmail.users.messages.list({
                 userId: "me",
                 labelIds: ["INBOX"],
@@ -118,19 +114,11 @@ class EmailAdapter extends CommunicationAdapter {
             const messages = listRes.data.messages || [];
             const normalizedMessages = [];
 
-            // Fetch full details for each message to map it
             for (const msg of messages) {
-                const content = await gmail.users.messages.get({
-                    userId: "me",
-                    id: msg.id,
-                    format: "full"
-                });
-
+                const content = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "full" });
                 const headers = content.data.payload.headers;
                 const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "";
                 const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
-
-                // Get plain text body if possible, or snippet
                 const bodySnippet = content.data.snippet;
 
                 normalizedMessages.push({
@@ -152,3 +140,4 @@ class EmailAdapter extends CommunicationAdapter {
 }
 
 module.exports = EmailAdapter;
+

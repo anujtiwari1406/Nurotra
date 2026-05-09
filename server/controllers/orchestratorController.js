@@ -197,7 +197,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             }
             else if (agent === 'communication_agent') {
                 const enrichedPrompt = buildCommPrompt(prompt, sharedContext);
-                result = await communicationService.processMessage(userId, enrichedPrompt, history, sharedContext);
+                const contextObjects = Object.values(sharedContext.outputs).map(out => ({ result: out }));
+                result = await communicationService.processMessage(userId, enrichedPrompt, "email", history, contextObjects);
                 const commAction = result?.action || {};
                 sendUpdate('comm_result', result?.message || 'Outreach complete.', false, {
                     agent, platform: commAction?.results?.[0]?.platform || 'email',

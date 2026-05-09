@@ -47,9 +47,8 @@ Respond with this exact JSON structure:
     "recipient_alias": "name or role like 'tanuj' or 'boss'",
     "subject": "subject",
     "body": "base message body",
-    "context": "project/task context",
-    "personalize": true
     "context": "description of the document or task being delivered",
+    "personalize": true,
     "platform": "email"
   },
   "response_text": "Your natural language response"
@@ -66,9 +65,15 @@ LONG-TERM PLAN: ${memory.longTermPlan?.mission || "None defined"}
 ACTIVE GOALS: ${memory.longTermPlan?.activeGoals?.join(", ") || "None"}
 ` : "";
 
+        // Filter history to ensure valid format for OpenAI
+        const safeHistory = Array.isArray(history) ? history : [];
+        const validHistory = safeHistory
+            .filter(msg => msg && msg.role && msg.content)
+            .slice(-10);
+
         const messages = [
             { role: "system", content: SYSTEM_PROMPT + (memoryContext ? `\n\nUSER MEMORY CONTEXT:\n${memoryContext}` : "") },
-            ...history.slice(-10), // Last 10 turns for context
+            ...validHistory,
             { role: "user", content: prompt }
         ];
 
@@ -81,7 +86,12 @@ ACTIVE GOALS: ${memory.longTermPlan?.activeGoals?.join(", ") || "None"}
 
         return JSON.parse(response.choices[0].message.content);
     } catch (error) {
-        console.error("[CommService] Intent classification failed:", error.message);
+        console.error("[CommService] Intent classification failed!");
+        console.error("- Error:", error.message);
+        console.error("- Prompt Segment:", prompt.substring(0, 100));
+        if (error.response) {
+            console.error("- OpenAI Error:", error.response.data);
+        }
         return {
             intent: "general_chat",
             needs_clarification: false,
@@ -119,6 +129,14 @@ async function resolveRecipient(userId, alias) {
     if (lowerAlias.includes('@')) {
         contact = await Contact.findOne({ userId, email: lowerAlias });
         if (contact) return contact;
+        
+        // If it's a raw email but not in contacts, return a virtual contact object
+        return {
+            name: lowerAlias.split('@')[0],
+            email: lowerAlias,
+            relationshipRole: 'Recipient',
+            isVirtual: true
+        };
     }
 
     return null;
@@ -137,11 +155,66 @@ async function dispatchOutput(userId, deliveryData) {
 
     console.log(`[CommService] Dispatching output to ${contact.name} via ${platform}`);
 
+    // --- ATTACHMENT RESOLUTION ---
+    const attachments = [];
+    const docIdMatch = fileLink.match(/download\/([a-f\d]{24})/i);
+    if (docIdMatch) {
+        const docId = docIdMatch[1];
+        try {
+            const WorkspaceFile = require("../models/WorkspaceFile");
+            const wsFile = await WorkspaceFile.findOne({ documentId: docId });
+            
+            if (wsFile) {
+                const getMimeType = (ext) => {
+                    const map = {
+                        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                        'pdf': 'application/pdf'
+                    };
+                    return map[ext] || 'application/octet-stream';
+                };
+                
+                attachments.push({
+                    filename: wsFile.fileName,
+                    content: wsFile.fileData,
+                    contentType: getMimeType(wsFile.fileType)
+                });
+                console.log(`[CommService] Attachment loaded from WorkspaceFile: ${wsFile.fileName}, Size: ${wsFile.fileData?.length} bytes`);
+            } else {
+                const Document = require("../models/Document");
+                const cloudExportService = require("./cloudExportService");
+                const doc = await Document.findById(docId);
+                if (doc) {
+                    const formatToUse = doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx';
+                    const { buffer, fileName } = await cloudExportService.generateBuffer({
+                        name: doc.name, type: doc.type, content: doc.content, rawStructure: doc.rawStructure
+                    }, formatToUse);
+                    const mimeMap = {
+                        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'pdf': 'application/pdf'
+                    };
+                    attachments.push({ filename: fileName, content: buffer, contentType: mimeMap[formatToUse] || 'application/octet-stream' });
+                    console.log(`[CommService] Attachment generated via cloudExportService: ${fileName}, Size: ${buffer?.length} bytes`);
+                }
+            }
+        } catch (err) {
+            console.error("[CommService] Could not resolve attachment buffer:", err);
+        }
+    }
+
+    // [NEW] Generate a temporary download token to avoid "Authentication Required" errors when clicking the link in email
+    const jwt = require("jsonwebtoken");
+    const downloadToken = jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    const authenticatedLink = fileLink.includes('?') ? `${fileLink}&token=${downloadToken}` : `${fileLink}?token=${downloadToken}`;
+
     // AI Drafting for the "Last Mile"
     const draftPrompt = `Draft a professional, concise email to ${contact.name} (${contact.relationshipRole || 'Recipient'}).
     The user has just completed this task: "${context}".
     
-    Please include this direct link to the finalized output: ${fileLink}
+    Please include this direct link to the finalized output: ${authenticatedLink}
     
     Write ONLY the body of the email. Keep it professional, helpful, and direct.`;
 
@@ -153,9 +226,18 @@ async function dispatchOutput(userId, deliveryData) {
 
     let body = response.choices[0].message.content;
 
-    // Ensure the link is actually in the body
-    if (fileLink && !body.includes(fileLink)) {
-        body += `\n\nDownload Link: ${fileLink}`;
+    // [CRITICAL FIX] The AI often strips query parameters (like ?token=) to make links look "clean".
+    // We must forcefully inject the token back into any markdown or plaintext links the AI generated.
+    if (fileLink && authenticatedLink) {
+        const escapedFileLink = fileLink.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        // Match the base link, optionally followed by a closing parenthesis (if in markdown)
+        const linkRegex = new RegExp(escapedFileLink, 'g');
+        body = body.replace(linkRegex, authenticatedLink);
+    }
+
+    // Ensure the link is actually in the body if it was omitted entirely
+    if (authenticatedLink && !body.includes(authenticatedLink)) {
+        body += `\n\nDownload Link: ${authenticatedLink}`;
     }
 
     // Final Dispatch
@@ -163,13 +245,14 @@ async function dispatchOutput(userId, deliveryData) {
         recipients: [contact.email],
         subject: `Result: ${context}`,
         body,
-        platform
+        platform,
+        attachments // Pass the resolved attachments
     });
 }
 
 // ─── §2.1 MESSAGE EXECUTION ────────────────────────────────────────────────
 async function executeSendMessage(userId, data) {
-    const { recipients = [], subject, body, platform = "email" } = data;
+    const { recipients = [], subject, body, platform = "email", attachments = [] } = data;
 
     if (!recipients.length || !body) {
         return {
@@ -188,7 +271,8 @@ async function executeSendMessage(userId, data) {
                 const adapterResult = await adapter.sendMessage(userId, {
                     recipients: [recipient],
                     subject: subject || "Message from Nurotra",
-                    body
+                    body,
+                    attachments
                 });
 
                 if (!adapterResult.success) {
@@ -361,9 +445,9 @@ async function draftContextual(userId, data, history = []) {
     const { recipients = [], context = "", body = "" } = data;
 
     try {
-        // Format previous inputs to guide the drafting
-        const historyText = history.length 
-            ? history.slice(-5).map(m => `${m.role}: ${m.content}`).join('\\n') 
+        const safeHistory = Array.isArray(history) ? history : [];
+        const historyText = safeHistory.length 
+            ? safeHistory.slice(-5).map(m => `${m.role}: ${m.content}`).join('\\n') 
             : "";
 
         const draftPrompt = `Draft a professional but warm email leveraging the details discussed below. Make sure to apply any specific tone, instructions, or changes the user requested recently.
@@ -1014,7 +1098,24 @@ async function processMessage(userId, prompt, history = [], context = null) {
     if (context && context.outputs) {
         orchestrationContext = "\n### ORCHESTRATION TEAM OUTPUTS (SHARED CONTEXT):\n";
         Object.entries(context.outputs).forEach(([stepKey, stepData]) => {
-            orchestrationContext += `[TEAM_${stepKey.toUpperCase()} RESULT]:\n${JSON.stringify(stepData)}\n\n`;
+            // Refine stepData to avoid massive context payloads (e.g., full document contents)
+            const summary = {
+                success: stepData?.success,
+                type: stepData?.type,
+                fileName: stepData?.fileName
+            };
+            
+            if (stepData?.document) {
+                summary.document = {
+                    _id: stepData.document._id,
+                    name: stepData.document.name,
+                    type: stepData.document.type,
+                    // Truncate content if present
+                    content: stepData.document.content ? stepData.document.content.substring(0, 500) + "..." : undefined
+                };
+            }
+            
+            orchestrationContext += `[TEAM_${stepKey.toUpperCase()} RESULT]:\n${JSON.stringify(summary)}\n\n`;
         });
     }
 
@@ -1056,6 +1157,14 @@ async function processMessage(userId, prompt, history = [], context = null) {
             message: classification.clarification_question || classification.response_text,
             action: null
         };
+    }
+
+    // [CRITICAL OVERRIDE] If the orchestrator provided a DELIVERABLE CONTEXT (a generated file),
+    // force the intent to dispatch_output. The AI often misclassifies "email this report" as 
+    // a basic text-only "send_message", which bypasses the file attachment logic entirely!
+    if (prompt && prompt.includes("[DELIVERABLE CONTEXT]") && classification.intent !== "dispatch_output") {
+        console.log("[CommService] Override triggered: Forcing dispatch_output intent to attach generated document.");
+        classification.intent = "dispatch_output";
     }
 
     // Step 3: Route to handler
@@ -1141,7 +1250,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
 
             // Priority 3: Fallback to chat history (legacy)
             if (!docLink) {
-                const lastDocResult = [...history].reverse().find(h => 
+                const safeHistory = Array.isArray(history) ? history : [];
+                const lastDocResult = [...safeHistory].reverse().find(h => 
                     h.role === 'system' && h.content?.includes('docs_agent')
                 );
                 if (lastDocResult) {
