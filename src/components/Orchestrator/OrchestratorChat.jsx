@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import { API_BASE_URL } from '../../config';
 import { useAuth } from '../../context/AuthContext';
+import { useSocket } from '../../context/SocketContext';
 import { workspaceService } from '../../services/apiService';
 import LoginModal from '../LoginModal';
 import '../../styles/orchestra_v2.css';
@@ -555,6 +556,7 @@ const AgentResultCard = ({ entry }) => {
 
 const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   const { user } = useAuth();
+  const { socket } = useSocket();
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [stream, setStream] = useState([]); // Unified Stream: { type, content, data }
@@ -735,7 +737,32 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
   // Load history into stream
   useEffect(() => {
-    if (activeChatId) {
+    if (socket && activeChatId) {
+      // Join the chat room to receive autonomous background updates
+      socket.emit('join-room', activeChatId);
+      console.log(`[Socket] Subscribed to chat updates for: ${activeChatId}`);
+
+      const handleSocketUpdate = (data) => {
+        console.log("[Socket] Received Autonomous Update:", data.phase);
+        processDataChunk(data);
+        
+        // If it's a completion or error, ensure we reset the executing state
+        if (data.phase === 'complete' || data.phase === 'error') {
+            setIsExecuting(false);
+            setIsProcessingBuffer(false);
+        }
+      };
+
+      socket.on('orchestra_update', handleSocketUpdate);
+
+      return () => {
+        socket.off('orchestra_update', handleSocketUpdate);
+      };
+    }
+  }, [socket, activeChatId]);
+
+  useEffect(() => {
+    if (activeChatId && user?.token) {
       if (isNewlyCreatedChat.current) {
         isNewlyCreatedChat.current = false;
         return; // Skip fetching history for newly created chat to preserve live agent cards

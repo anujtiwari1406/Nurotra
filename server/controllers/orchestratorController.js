@@ -103,6 +103,12 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         workflowTitle: prompt.substring(0, 50) + "..."
     };
 
+    // CEO SAFETY: Ensure outputs and tasks exist for resumed missions
+    if (!sharedContext.outputs) sharedContext.outputs = {};
+    if (context && context.tasks && !sharedContext.tasks) {
+        sharedContext.tasks = context.tasks;
+    }
+
     // STEP -1: Session Initialization
     sendUpdate('narrative', 'Mission Control initialized. Establishing secure team link', true);
     if (userId) {
@@ -134,9 +140,20 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
     sendUpdate('mapping', tasks, true); // Show the plan immediately
 
-    // --- TEMPORAL GATEKEEPER & DEEP INTENT ---
     const temporalContext = getTemporalContext();
     const analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
+    
+    // CEO REQUIREMENT: Handle Confusion/Vagueness - STOP and ask user
+    if (analyzerResult.is_vague && analyzerResult.clarification_prompt && !sharedContext.isResumed) {
+        sendUpdate('thought', 'Mission parameters are underspecified. Pausing for human intelligence sync.', true);
+        sendUpdate('narrative', analyzerResult.clarification_prompt, false);
+        // Save the clarifying question to chat history
+        if (activeChatId) {
+            await orchestratorChatController.saveMessage(activeChatId, null, analyzerResult.clarification_prompt);
+        }
+        // End execution early to wait for user response
+        return; 
+    }
     
     // Only schedule if we are NOT already being triggered by the worker
     if (analyzerResult.deadline && !sharedContext.isResumed) {
@@ -150,8 +167,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             console.log(`[NOO] Applying safety buffer for 'BY' deadline. New start time: ${scheduledAt.toLocaleTimeString()}`);
         }
 
-        // If the deadline is more than 30 seconds into the future, park the mission
-        if (scheduledAt.getTime() - Date.now() > 30000) {
+        // If the deadline is more than 10 seconds into the future, park the mission
+        if (scheduledAt.getTime() - Date.now() > 10000) {
             const timeAgentService = require('../services/timeAgentService');
             const scheduleResult = await timeAgentService.scheduleMission(user, {
                 prompt, history, context: { ...sharedContext, tasks }, chatId: activeChatId
@@ -206,6 +223,14 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                     message: result?.message
                 });
             }
+            if (result?.needs_clarification || result?.is_vague) {
+                const clarifyMsg = result.clarification_prompt || "I need more details to proceed with this specific task.";
+                sendUpdate('thought', `${agentLabel} requires additional input. Pausing mission.`, true);
+                sendUpdate('narrative', clarifyMsg, false);
+                await orchestratorChatController.saveMessage(activeChatId, null, clarifyMsg);
+                return; // Stop the sequence
+            }
+
             sharedContext.outputs[`step_${task.step}`] = result;
         } catch (err) {
             console.error(`[NOO] Agent ${agent} failed:`, err);

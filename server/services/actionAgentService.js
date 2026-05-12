@@ -186,6 +186,105 @@ RULES:
 };
 
 /**
+ * Entry point for the Orchestrator to run a full action mission.
+ */
+const executeTask = async (prompt, taskData, user, sendLiveLog = null) => {
+    const { history = [], context = {} } = taskData;
+    const ActionWorkflow = require("../models/ActionWorkflow");
+    const actionExecutionService = require("./actionExecutionService");
+    const NuroMemory = require("../models/NuroMemory");
+    const actionAgentService = require("./actionAgentService");
+
+    try {
+        if (sendLiveLog) sendLiveLog("Analyzing action intent and mapping operational parameters...");
+        
+        const memory = await NuroMemory.findOne({ userId: user._id }).lean();
+        const actionIntent = await parseActionIntent(prompt, memory, history);
+
+        if (actionIntent.intent === "CLARIFICATION") {
+            return { 
+                success: false, 
+                needs_clarification: true, 
+                clarification_prompt: actionIntent.question 
+            };
+        }
+
+        if (actionIntent.intent === "WORKFLOW_EXECUTION") {
+            const workflow = actionIntent.workflow;
+            if (sendLiveLog) sendLiveLog(`Initializing mission: ${workflow.title}`);
+
+            // Create persistent workflow for tracking
+            const dbWorkflow = await ActionWorkflow.create({
+                userId: user._id,
+                title: workflow.title,
+                steps: workflow.actions,
+                status: 'running',
+                intentData: actionIntent
+            });
+
+            let sharedContext = { 
+                ...context, 
+                userId: user._id, 
+                workflowId: dbWorkflow._id,
+                workflowTitle: workflow.title 
+            };
+
+            let executionResults = [];
+
+            for (const action of workflow.actions) {
+                if (sendLiveLog) sendLiveLog(`Orchestrating operational step: ${action.label}`);
+                
+                // Update current micro-log in DB
+                await ActionWorkflow.findByIdAndUpdate(dbWorkflow._id, { activeMicroLog: action.label });
+
+                // Stream micro-logs to UI
+                if (action.microLogs) {
+                    for (const l of action.microLogs) {
+                        if (sendLiveLog) sendLiveLog(l);
+                        await new Promise(r => setTimeout(r, 600)); 
+                    }
+                }
+
+                try {
+                    const stepResult = await actionExecutionService.executeStep(action, sharedContext);
+                    executionResults.push({ step: action.label, result: stepResult });
+                    
+                    await ActionWorkflow.updateOne(
+                        { _id: dbWorkflow._id, "steps.id": action.id },
+                        { $set: { "steps.$.status": "completed", "steps.$.resultData": stepResult } }
+                    );
+                } catch (stepErr) {
+                    console.error(`[ActionAgent] Step ${action.label} failed:`, stepErr.message);
+                    if (sendLiveLog) sendLiveLog(`TECHNICAL ANOMALY in ${action.label}: ${stepErr.message}`);
+                    
+                    await ActionWorkflow.updateOne(
+                        { _id: dbWorkflow._id, "steps.id": action.id },
+                        { $set: { "steps.$.status": "failed" } }
+                    );
+                    // Continue to next steps if possible
+                }
+            }
+
+            await ActionWorkflow.findByIdAndUpdate(dbWorkflow._id, { status: 'completed', endTime: new Date() });
+
+            return {
+                success: true,
+                workflowId: dbWorkflow._id,
+                title: workflow.title,
+                results: executionResults,
+                message: `Action mission "${workflow.title}" successfully completed.`
+            };
+        }
+
+        return { success: true, message: "Action analyzed. No operational workflow required." };
+
+    } catch (error) {
+        console.error("[ActionAgent] Execution Failed:", error);
+        throw error;
+    }
+};
+
+/**
  * Generates 3-4 executable "Quick Actions" based on the system's actual capabilities.
  * Ensures nothing is hardcoded and suggestions are always relevant.
  */
@@ -224,5 +323,6 @@ const getDynamicSuggestions = async (userContext = {}) => {
 module.exports = {
     parseActionIntent,
     parseEventRuleIntent,
+    executeTask,
     getDynamicSuggestions
 };

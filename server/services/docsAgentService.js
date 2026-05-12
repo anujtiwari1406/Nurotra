@@ -133,6 +133,15 @@ const docsAgentService = {
             // 2. Stages 1 & 2: Intent & Classification
             if (sendLiveLog) sendLiveLog("Analyzing mission intent and document classification...");
             const intentData = await intentAnalyzer.analyzeIntent(activePrompt, sourceContent, multimediaBrief, temporalContext, memory, relationshipContext);
+            
+            if (intentData.is_vague) {
+                return { 
+                    success: false, 
+                    needs_clarification: true, 
+                    clarification_prompt: intentData.clarification_prompt 
+                };
+            }
+            
             const classification = await classifier.classifyType(activePrompt, intentData, multimediaBrief, temporalContext);
 
             // 3. Stage 2.5: PPT Interception
