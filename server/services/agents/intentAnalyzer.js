@@ -30,7 +30,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         2. If a [TOPIC] was established in previous turns (e.g., "space", "AI trends"), you MUST use it for the current turn if the user is refining the same task.
         3. If [requires_docs] was true previously (e.g., user asked for a "report" or "ppt"), it MUST stay true during refinements/deadline updates.
         4. Persist the [output_format] (e.g., "report", "ppt") from the history unless the user explicitly changes it.
-        5. Persist the [DEADLINE] from the history. If the user previously specified a deadline (e.g. "in 10 sec", "by 5pm"), you MUST include it in the 'deadline' field now, even if the user's latest message doesn't repeat it. This is CRITICAL.
+        5. Persist the [DEADLINE] from the history. If the user previously specified a deadline (e.g. "in 10 sec", "by 5pm"), you MUST include it in the 'deadline' field now, UNLESS the user provides a new deadline or says "now". New deadlines and "now" ALWAYS override history.
         
         CRITICAL RULES:
         1. Contextual Awareness: Check [CONVERSATION HISTORY] first. If a topic or deadline was mentioned earlier, USE IT. Do not ask for it again.
@@ -50,7 +50,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         - complexity: beginner, intermediate, expert.
         - slides: estimated number (default 7).
         - output_format: ppt, website, report, doc.
-        - deadline: Specific time/date. Resolve "now" or "next X min" using [TEMPORAL CONTEXT].
+        - deadline: Specific time/date. Output EXACTLY what the user said if it's a relative time (e.g., "in 2 min", "in 10 sec"). ONLY output "now" if the user explicitly says "now" or "immediately".
         - urgency: low, medium, high, critical. 
         - requires_docs: true if any document/report generation is implied.
         - is_revision: true if modifying existing work.

@@ -29,13 +29,16 @@ const getTemporalContext = () => {
 
     return `
 [TEMPORAL_CONTEXT]
-Current Time: ${humanReadable}
+Current Time (UTC): ${now.toUTCString()}
 Today's Date: ${localIsoDate} (${dayOfWeek})
+User's Local Suggestion: ${humanReadable}
 Yesterday was: ${yesterday.toLocaleDateString('en-CA')}
 Tomorrow is: ${tomorrow.toLocaleDateString('en-CA')}
 Month: ${now.toLocaleString('en-US', { month: 'long' })}
 Year: ${now.getFullYear()}
-    `.trim();
+
+CRITICAL: If the user says "now" or "immediately", set deadline to "now".
+`.trim();
 };
 
 /**
@@ -68,6 +71,11 @@ const resolveSemanticDate = (text) => {
 const parseRelativeTime = (text) => {
     const now = new Date();
     const lower = text.toLowerCase().trim();
+    
+    // 0. Handle "now" or "immediate"
+    if (lower === 'now' || lower === 'immediate' || lower === 'asap') {
+        return now;
+    }
     
     // 1. Handle "X am/pm" or "at X am/pm"
     const amPmMatch = lower.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/);

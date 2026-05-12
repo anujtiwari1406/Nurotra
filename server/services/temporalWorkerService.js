@@ -59,7 +59,7 @@ class TemporalWorkerService {
                 // Note: The UI joins a room named after the chatId
                 const socketIO = require('../socket/socketHandler').getIO(); 
                 if (socketIO) {
-                    socketIO.to(task.chatId).emit('orchestra_update', { phase, content, isThought, data: extra });
+                    socketIO.to(task.chatId.toString()).emit('orchestra_update', { phase, content, isThought, data: extra });
                 }
             };
 

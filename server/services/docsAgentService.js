@@ -132,7 +132,8 @@ const docsAgentService = {
 
             // 2. Stages 1 & 2: Intent & Classification
             if (sendLiveLog) sendLiveLog("Analyzing mission intent and document classification...");
-            const intentData = await intentAnalyzer.analyzeIntent(activePrompt, sourceContent, multimediaBrief, temporalContext, memory, relationshipContext);
+            // Use original prompt for intent analysis to preserve deadline/context that might be missing in 'description'
+            const intentData = await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext);
             
             if (intentData.is_vague) {
                 return { 

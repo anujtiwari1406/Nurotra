@@ -156,15 +156,21 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
     
     // Only schedule if we are NOT already being triggered by the worker
-    if (analyzerResult.deadline && !sharedContext.isResumed) {
+    if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed) {
         let scheduledAt = parseRelativeTime(analyzerResult.deadline);
         
         // CEO REQUIREMENT: "Done by 2pm" not "Start at 2pm"
         // If the user uses "by", we apply a safety buffer (e.g., 10 minutes for execution)
         const isByDeadline = prompt.toLowerCase().includes('by');
         if (isByDeadline) {
-            scheduledAt = new Date(scheduledAt.getTime() - (10 * 60 * 1000)); // 10 min buffer
-            console.log(`[NOO] Applying safety buffer for 'BY' deadline. New start time: ${scheduledAt.toLocaleTimeString()}`);
+            const bufferedTime = scheduledAt.getTime() - (10 * 60 * 1000); // 10 min buffer
+            // Only apply buffer if it doesn't push the start time into the past
+            if (bufferedTime > Date.now()) {
+                scheduledAt = new Date(bufferedTime);
+                console.log(`[NOO] Applying safety buffer for 'BY' deadline. New start time: ${scheduledAt.toLocaleTimeString()}`);
+            } else {
+                console.log(`[NOO] Safety buffer for 'BY' deadline ignored because it would push start time to the past.`);
+            }
         }
 
         // If the deadline is more than 10 seconds into the future, park the mission
@@ -216,12 +222,15 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 const enrichedPrompt = buildCommPrompt(prompt, sharedContext);
                 const contextObjects = Object.values(sharedContext.outputs).map(out => ({ result: out }));
                 result = await communicationService.processMessage(userId, enrichedPrompt, "email", history, contextObjects);
-                const commAction = result?.action || {};
-                sendUpdate('comm_result', result?.message || 'Outreach complete.', false, {
-                    agent, platform: commAction?.results?.[0]?.platform || 'email',
-                    status: commAction?.success ? 'sent' : 'failed',
-                    message: result?.message
-                });
+                
+                if (!result?.needs_clarification && !result?.is_vague) {
+                    const commAction = result?.action || {};
+                    sendUpdate('comm_result', result?.message || 'Outreach complete.', false, {
+                        agent, platform: commAction?.results?.[0]?.platform || 'email',
+                        status: commAction?.success ? 'sent' : 'failed',
+                        message: result?.message
+                    });
+                }
             }
             if (result?.needs_clarification || result?.is_vague) {
                 const clarifyMsg = result.clarification_prompt || "I need more details to proceed with this specific task.";
