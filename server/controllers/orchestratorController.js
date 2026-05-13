@@ -220,8 +220,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             }
             else if (agent === 'communication_agent') {
                 const enrichedPrompt = buildCommPrompt(prompt, sharedContext);
-                const contextObjects = Object.values(sharedContext.outputs).map(out => ({ result: out }));
-                result = await communicationService.processMessage(userId, enrichedPrompt, "email", history, contextObjects);
+                const contextObjects = { outputs: sharedContext.outputs };
+                result = await communicationService.processMessage(userId, enrichedPrompt, history, contextObjects);
                 
                 if (!result?.needs_clarification && !result?.is_vague) {
                     const commAction = result?.action || {};
@@ -233,7 +233,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 }
             }
             if (result?.needs_clarification || result?.is_vague) {
-                const clarifyMsg = result.clarification_prompt || "I need more details to proceed with this specific task.";
+                const clarifyMsg = result.message || result.clarification_prompt || "I need more details to proceed with this specific task.";
                 sendUpdate('thought', `${agentLabel} requires additional input. Pausing mission.`, true);
                 sendUpdate('narrative', clarifyMsg, false);
                 await orchestratorChatController.saveMessage(activeChatId, null, clarifyMsg);

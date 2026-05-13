@@ -1150,6 +1150,32 @@ async function processMessage(userId, prompt, history = [], context = null) {
         }
     }
 
+    // [CRITICAL OVERRIDE] If the orchestrator provided a DELIVERABLE CONTEXT (a generated file),
+    // force the intent to dispatch_output. The AI often misclassifies "email this report" as 
+    // a basic text-only "send_message", which bypasses the file attachment logic entirely!
+    if (prompt && prompt.includes("[DELIVERABLE CONTEXT]")) {
+        if (classification.intent !== "dispatch_output") {
+            console.log("[CommService] Override triggered: Forcing dispatch_output intent to attach generated document.");
+            classification.intent = "dispatch_output";
+        }
+        
+        // Forcefully extract email from prompt if LLM failed to do so
+        const emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/gi;
+        const foundEmails = prompt.match(emailRegex);
+        
+        if (foundEmails && foundEmails.length > 0) {
+            if (!data.recipients) data.recipients = [];
+            if (!data.recipients.includes(foundEmails[0])) {
+                data.recipients.push(foundEmails[0]);
+            }
+        }
+        
+        const hasRecipient = data.recipient_alias || (data.recipients && data.recipients.length > 0);
+        if (hasRecipient) {
+            classification.needs_clarification = false;
+        }
+    }
+
     // Step 3: If clarification needed, return question
     if (classification.needs_clarification) {
         return {
@@ -1157,14 +1183,6 @@ async function processMessage(userId, prompt, history = [], context = null) {
             message: classification.clarification_question || classification.response_text,
             action: null
         };
-    }
-
-    // [CRITICAL OVERRIDE] If the orchestrator provided a DELIVERABLE CONTEXT (a generated file),
-    // force the intent to dispatch_output. The AI often misclassifies "email this report" as 
-    // a basic text-only "send_message", which bypasses the file attachment logic entirely!
-    if (prompt && prompt.includes("[DELIVERABLE CONTEXT]") && classification.intent !== "dispatch_output") {
-        console.log("[CommService] Override triggered: Forcing dispatch_output intent to attach generated document.");
-        classification.intent = "dispatch_output";
     }
 
     // Step 3: Route to handler
@@ -1215,7 +1233,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
             break;
         case "dispatch_output": {
             // ODE Phase 1: Discover recipient
-            const alias = data.recipient_alias || (data.recipients && data.recipients[0]);
+            // Prioritize explicitly matched emails (data.recipients) over LLM-hallucinated text ("recipient")
+            const alias = (data.recipients && data.recipients.length > 0) ? data.recipients[0] : data.recipient_alias;
             const contact = await resolveRecipient(userId, alias);
             
             if (!contact) {
