@@ -8,6 +8,7 @@ const BulkCampaign = require("../models/BulkCampaign");
 const actionService = require("./actionService");
 const User = require("../models/User");
 const NuroMemory = require("../models/NuroMemory");
+const mongoose = require("mongoose");
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -162,7 +163,10 @@ async function dispatchOutput(userId, deliveryData) {
         const docId = docIdMatch[1];
         try {
             const WorkspaceFile = require("../models/WorkspaceFile");
-            const wsFile = await WorkspaceFile.findOne({ documentId: docId });
+            // Cast to ObjectId to ensure Mongoose finds the document across all driver versions
+            const wsFile = await WorkspaceFile.findOne({ 
+                documentId: new mongoose.Types.ObjectId(docId) 
+            });
             
             if (wsFile) {
                 const getMimeType = (ext) => {
@@ -180,7 +184,10 @@ async function dispatchOutput(userId, deliveryData) {
                     content: wsFile.fileData,
                     contentType: getMimeType(wsFile.fileType)
                 });
-                console.log(`[CommService] Attachment loaded from WorkspaceFile: ${wsFile.fileName}, Size: ${wsFile.fileData?.length} bytes`);
+                console.log(`[CommService] Attachment loaded from WorkspaceFile: ${wsFile.fileName}, Size: ${wsFile.fileData?.length} bytes. DocumentId: ${docId}`);
+                if (wsFile.fileData && wsFile.fileData.length < 100000 && wsFile.fileType === 'docx') {
+                    console.warn(`[CommService] WARNING: Document seems small (${wsFile.fileData.length} bytes) for a report. Images might be missing in stored file.`);
+                }
             } else {
                 const Document = require("../models/Document");
                 const cloudExportService = require("./cloudExportService");

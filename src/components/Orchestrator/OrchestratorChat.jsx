@@ -742,20 +742,26 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       socket.emit('join-room', activeChatId);
       console.log(`[Socket] Subscribed to chat updates for: ${activeChatId}`);
 
+      const onConnect = () => {
+        console.log(`[Socket] Re-joining room: ${activeChatId}`);
+        socket.emit('join-room', activeChatId);
+      };
+
       const handleSocketUpdate = (data) => {
         console.log("[Socket] Received Autonomous Update:", data.phase);
         processDataChunk(data);
         
-        // If it's a completion or error, ensure we reset the executing state
         if (data.phase === 'complete' || data.phase === 'error') {
             setIsExecuting(false);
             setIsProcessingBuffer(false);
         }
       };
 
+      socket.on('connect', onConnect);
       socket.on('orchestra_update', handleSocketUpdate);
 
       return () => {
+        socket.off('connect', onConnect);
         socket.off('orchestra_update', handleSocketUpdate);
       };
     }

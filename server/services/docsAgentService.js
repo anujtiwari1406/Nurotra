@@ -255,7 +255,11 @@ const docsAgentService = {
                 },
                 { upsert: true, new: true }
             );
-            log("[DocsAgent] WorkspaceFile Saved", { fileName: finalOutput.fileName, type: safeType });
+            log("[DocsAgent] WorkspaceFile Saved", { 
+                fileName: finalOutput.fileName, 
+                size: finalOutput.buffer.length,
+                isBuffer: Buffer.isBuffer(finalOutput.buffer)
+            });
             }
             
             // 6. Ingest into Resource Engine for cross-agent grounding

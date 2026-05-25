@@ -55,11 +55,13 @@ class TemporalWorkerService {
             // Alternatively, use a helper to get io
             
             const sendUpdate = (phase, content, isThought = false, extra = {}) => {
-                // Emit to the specific chat room
-                // Note: The UI joins a room named after the chatId
                 const socketIO = require('../socket/socketHandler').getIO(); 
                 if (socketIO) {
-                    socketIO.to(task.chatId.toString()).emit('orchestra_update', { phase, content, isThought, data: extra });
+                    const roomId = task.chatId.toString();
+                    socketIO.to(roomId).emit('orchestra_update', { phase, content, isThought, data: extra });
+                    console.log(`[TemporalWorker] Emitted update [${phase}] to room [${roomId}]`);
+                } else {
+                    console.warn('[TemporalWorker] Cannot send update: socketIO is null');
                 }
             };
 

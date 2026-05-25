@@ -33,7 +33,7 @@ export const SocketProvider = ({ children }) => {
             if (!tokenValue) return; // Don't connect without a token
 
             socket.current = io(SOCKET_URL, {
-                transports: ['websocket'],
+                transports: ['websocket', 'polling'],
                 reconnection: true,
                 auth: { token: tokenValue }
             });
