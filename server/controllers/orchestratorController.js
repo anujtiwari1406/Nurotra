@@ -16,7 +16,9 @@ const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper')
 // Keywords that signal the user wants the output communicated/sent
 const COMM_TRIGGER_KEYWORDS = [
     'send', 'email', 'notify', 'share', 'dispatch', 'forward',
-    'deliver', 'whatsapp', 'message', 'tell', 'inform', 'ping'
+    'deliver', 'whatsapp', 'message', 'tell', 'inform', 'ping',
+    'history', 'contacts', 'contact', 'digest', 'follow-up', 'followup',
+    'follow up', 'broadcast', 'campaign', 'draft', 'meeting', 'reminder'
 ];
 
 /**
@@ -55,9 +57,11 @@ const executeTask = async (req, res) => {
     const userId = req.user?._id;
 
     // STEP 0: Guard Layer Validation
-    if (guardDecision && guardDecision.response_strategy === 'ROUTE_TO_SYSTEM') {
-        // Continue to NOO
-    } else if (guardDecision) {
+    // If guardDecision is present and strategy is ROUTE_TO_SYSTEM, continue to NOO.
+    // The /intent endpoint already saved the user message, so we skip saving it again.
+    const guardAlreadySaved = !!(guardDecision && guardDecision.response_strategy === 'ROUTE_TO_SYSTEM');
+
+    if (guardDecision && guardDecision.response_strategy !== 'ROUTE_TO_SYSTEM') {
         return res.status(200).json({ success: true, bypassed: true, message: "Handled by Guard Layer." });
     }
 
@@ -79,7 +83,9 @@ const executeTask = async (req, res) => {
             chatId,
             userId,
             sendUpdate,
-            user: req.user
+            user: req.user,
+            // Skip saving user message if the Guard Layer (/intent) already saved it
+            skipSaveUserMessage: guardAlreadySaved
         });
         res.end();
     } catch (error) {
@@ -93,7 +99,7 @@ const executeTask = async (req, res) => {
  * STANDALONE MISSION RUNNER
  * Can be called by the HTTP controller OR the Temporal Worker.
  */
-const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null }) => {
+const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null, skipSaveUserMessage = false }) => {
     let activeChatId = chatId;
     let sharedContext = context || {
         outputs: {},
@@ -115,7 +121,11 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         const chat = await orchestratorChatController.getOrCreateChat(userId, activeChatId, prompt);
         activeChatId = chat._id;
         sharedContext.workflowId = activeChatId;
-        await orchestratorChatController.saveMessage(activeChatId, userId, prompt, "text");
+        // Only save the user message if the Guard Layer hasn't already done so.
+        // This prevents duplicate messages when /intent is called before /execute.
+        if (!skipSaveUserMessage) {
+            await orchestratorChatController.saveMessage(activeChatId, userId, prompt, "text");
+        }
     }
 
     // STEP 1: Intent Analysis
@@ -141,9 +151,20 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     sendUpdate('mapping', tasks, true); // Show the plan immediately
 
     const temporalContext = getTemporalContext();
-    const analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
+
+    // COMM FAST-PATH: If all tasks are communication_agent tasks, skip the Docs Agent
+    // vagueness check entirely. Comm tasks like "show history", "show contacts",
+    // "give me digest" are perfectly valid with no document topic or deadline.
+    const isCommOnlyMission = tasks.length > 0 && tasks.every(t => t.suggested_agent === 'communication_agent');
+    const hasCommKeyword = hasCommIntent(prompt);
+
+    let analyzerResult = { is_vague: false };
+    if (!isCommOnlyMission && !hasCommKeyword) {
+        analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
+    }
     
     // CEO REQUIREMENT: Handle Confusion/Vagueness - STOP and ask user
+    // (Only applies to non-communication missions)
     if (analyzerResult.is_vague && analyzerResult.clarification_prompt && !sharedContext.isResumed) {
         sendUpdate('thought', 'Mission parameters are underspecified. Pausing for human intelligence sync.', true);
         sendUpdate('narrative', analyzerResult.clarification_prompt, false);

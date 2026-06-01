@@ -840,14 +840,71 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       return;
     }
 
+    const token = user?.token;
+    if (!token) {
+      setStream(prev => [...prev, { type: 'orchestrator', content: 'Authentication error. Please log in again.', isError: true }]);
+      return;
+    }
+
     setPrompt("");
-    
-    // Append the user message to the stream instead of replacing it
-    setStream(prev => [
-      ...prev,
-      { type: 'user', content: payloadPrompt }
-    ]);
+    // Immediately show the user's message in the stream
+    setStream(prev => [...prev, { type: 'user', content: payloadPrompt }]);
     setIsLoading(true);
+
+    // ─────────────────────────────────────────────────────────────────────
+    // STAGE 1: GUARD LAYER — Context-aware intent classification.
+    // This determines WHETHER the prompt is a task or just conversation.
+    // ─────────────────────────────────────────────────────────────────────
+    let guardDecision = null;
+    let currentChatId = activeChatId;
+
+    try {
+      const intentRes = await fetch(`${API_BASE_URL}/api/orchestrator/intent`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          prompt: payloadPrompt,
+          history: stream.slice(-10),
+          chatId: currentChatId
+        })
+      });
+
+      if (intentRes.ok) {
+        guardDecision = await intentRes.json();
+
+        // Sync the chat ID that the Guard Layer created/resolved
+        if (guardDecision.chatId) {
+          currentChatId = guardDecision.chatId;
+          if (!activeChatId) {
+            isNewlyCreatedChat.current = true;
+            setActiveChatId(guardDecision.chatId);
+            if (onChatCreated) onChatCreated();
+          }
+        }
+      }
+    } catch (intentErr) {
+      // Guard Layer failed — fall through to NOO execution gracefully
+      console.warn('[Guard] Intent classification failed, routing directly to NOO:', intentErr.message);
+      guardDecision = null;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // STAGE 2A: DIRECT RESPONSE — Small talk, basic Q&A, or out-of-scope.
+    // Short-circuit here. Do NOT start the execution pipeline.
+    // ─────────────────────────────────────────────────────────────────────
+    if (guardDecision && guardDecision.response_strategy !== 'ROUTE_TO_SYSTEM') {
+      const reply = guardDecision.response || "I'm not sure how to help with that. Try asking me to create a document, manage a workflow, or send a communication.";
+      setStream(prev => [...prev, { type: 'orchestrator', content: reply }]);
+      setIsLoading(false);
+      return; // STOP — no NOO execution, no SSE stream
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // STAGE 2B: ROUTE_TO_SYSTEM — This is an actual task. Start NOO.
+    // ─────────────────────────────────────────────────────────────────────
     setIsExecuting(true);
     setIsProcessingBuffer(true);
     incomingBuffer.current = [];
@@ -863,18 +920,19 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }, 900000);
 
     try {
-      const token = user?.token;
-      if (!token) {
-        throw new Error("No authentication token found. Please log in again.");
-      }
-
       const response = await fetch(`${API_BASE_URL}/api/orchestrator/execute`, {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ prompt: payloadPrompt, history: stream.slice(-10), chatId: activeChatId })
+        body: JSON.stringify({
+          prompt: payloadPrompt,
+          history: stream.slice(-10),
+          chatId: currentChatId,
+          // Pass the guard decision so the backend skips re-saving the user message
+          guardDecision: guardDecision
+        })
       });
 
       if (!response.ok) {
@@ -884,7 +942,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
       setIsLoading(false);
-      
+
       let streamDone = false;
       while (!streamDone) {
         const { done, value } = await reader.read();
@@ -901,13 +959,13 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             try {
               const data = JSON.parse(line.substring(6));
               incomingBuffer.current.push(data);
-              
+
               if (data.phase === 'complete' || data.phase === 'error') {
                 streamDone = true;
                 if (data.phase === 'complete' && data.data?.chatId && !activeChatId) {
-                   isNewlyCreatedChat.current = true;
-                   setActiveChatId(data.data.chatId);
-                   if (onChatCreated) onChatCreated();
+                  isNewlyCreatedChat.current = true;
+                  setActiveChatId(data.data.chatId);
+                  if (onChatCreated) onChatCreated();
                 }
               }
             } catch (e) { /* ignore parse errors */ }
@@ -936,6 +994,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       setIsLoading(false);
     }
   };
+
 
   const handleSend = () => {
     const p = prompt.trim();

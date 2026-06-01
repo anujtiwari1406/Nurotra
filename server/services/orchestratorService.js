@@ -51,6 +51,7 @@ CRITICAL INSTRUCTIONS:
 3. If the user DOES explicitly request a "send" action but forgets to name the RECIPIENT, STILL include the "communication_agent" step. The agent will autonomously ask the user for the missing contact details.
 4. The description for the ODE step must specify the intended recipient (if known) and the content/document to attach.
 5. If search or web navigation is needed, use "action_agent".
+6. CRITICAL: If the user asks for communication history, email summary, contacts, or a daily digest, you MUST create ONLY ONE task assigned to "communication_agent". DO NOT involve "docs_agent". DO NOT create any documents for these requests.
 
 User Prompt: "${prompt}"`;
 
@@ -64,7 +65,23 @@ User Prompt: "${prompt}"`;
         }, { timeout: 30000 });
 
         const parsed = JSON.parse(response.choices[0].message.content);
-        let tasks = parsed.tasks || parsed.steps || parsed.task_breakdown || (Array.isArray(parsed) ? parsed : [parsed]);
+        
+        // Dynamically find the array inside the parsed object
+        let extractedTasks = null;
+        if (parsed.tasks || parsed.steps || parsed.task_breakdown) {
+            extractedTasks = parsed.tasks || parsed.steps || parsed.task_breakdown;
+        } else if (Array.isArray(parsed)) {
+            extractedTasks = parsed;
+        } else {
+            for (const key of Object.keys(parsed)) {
+                if (Array.isArray(parsed[key])) {
+                    extractedTasks = parsed[key];
+                    break;
+                }
+            }
+        }
+        
+        let tasks = extractedTasks || [parsed];
 
         // 🆕 MISSION SAFEGUARD: Deterministic Breakdown Fallback
         const hasSpecialist = tasks.some(t => t.suggested_agent && t.suggested_agent !== 'orchestrator');
@@ -77,26 +94,14 @@ User Prompt: "${prompt}"`;
                     { step: 2, action: "Professional Drafting", description: `Using the research from Step 1, create a comprehensive ${contextIntent.docType || 'document'} on ${prompt}. Ensure high-fidelity content and professional structure.`, suggested_agent: "docs_agent", is_delayed: false },
                     { step: 3, action: "Final Review", description: "Review the generated document for business-grade quality and finalize.", suggested_agent: "orchestrator", is_delayed: false }
                 ];
+            } else {
+                tasks = [
+                    { step: 1, action: "Analyze Request", description: "Process the core request autonomously.", suggested_agent: "communication_agent", is_delayed: false }
+                ];
             }
         }
 
         return tasks;
-        
-        // Dynamically find the array inside the parsed object
-        let extractedTasks = null;
-        if (Array.isArray(parsed)) {
-            extractedTasks = parsed;
-        } else {
-            for (const key of Object.keys(parsed)) {
-                if (Array.isArray(parsed[key])) {
-                    extractedTasks = parsed[key];
-                    break;
-                }
-            }
-        }
-        
-        // If we still didn't find an array, wrap the object itself
-        return extractedTasks || [parsed];
     } catch (error) {
         console.error("[Orchestrator] LLM Breakdown failed:", error);
         return [
