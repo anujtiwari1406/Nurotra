@@ -815,8 +815,8 @@ const generatePPTBuffer = async (data) => {
             objects: [
                 ...(galgotiasLogo ? [{ image: { path: galgotiasLogo, x: 0.2, y: 0.1, w: 2.5, h: 0.7 } }] : []),
                 ...(gscaleLogo ? [{ image: { path: gscaleLogo, x: 8.8, y: 0.1, w: 0.8, h: 0.8 } }] : []),
-                { text: { text: "Galgotias-Student Centered Active Learning Ecosystem & Date " + (data.galgotias_metadata?.date || "19-11-2025"), options: { x: 0.5, y: 7.0, w: 7.0, h: 0.5, fontSize: 12, color: '888888', align: 'center', valign: 'middle' } } },
-                { text: { text: "1", options: { x: 9.0, y: 7.0, w: 0.5, h: 0.5, fontSize: 12, color: '888888', align: 'right', valign: 'middle' } } }
+                { text: { text: "Galgotias-Student Centered Active Learning Ecosystem & Date " + (data.galgotias_metadata?.date || "19-11-2025"), options: { x: 0.5, y: 5.3, w: 8.0, h: 0.3, fontSize: 10, color: '888888', align: 'center', valign: 'middle' } } },
+                { text: { text: "1", options: { x: 9.0, y: 5.3, w: 0.5, h: 0.3, fontSize: 10, color: '888888', align: 'right', valign: 'middle' } } }
             ]
         });
     } else {
@@ -827,7 +827,7 @@ const generatePPTBuffer = async (data) => {
                 : { fill: bg },
             objects: [
                 { rect: { x: 0, y: 0, w: 0.1, h: '100%', fill: { color: accent } } },
-                { text: { text: "Nurotra Intelligence Suite", options: { x: 7.5, y: 7.1, w: 2.0, fontSize: 10, color: accent, italic: true, align: 'right' } } }
+                { text: { text: "Nurotra Intelligence Suite", options: { x: 7.5, y: 5.3, w: 2.0, fontSize: 10, color: accent, italic: true, align: 'right' } } }
             ]
         });
     }
@@ -846,19 +846,12 @@ const generatePPTBuffer = async (data) => {
 
             // 1. HELPERS FOR DYNAMIC COMPONENTS
             const addTitle = (titleText, opts = {}) => {
-                const finalColor = (contrastTextColor === 'FFFFFF' && slideAccent === 'FFFFFF') ? '00D2D3' : safeAccentForLightBg;
                 const textStr = String(titleText || "Slide");
                 slide.addText(textStr, {
                     x: opts.x || SAFE_MARGIN, y: opts.y || 0.4, w: opts.w || '90%', h: opts.h || 0.8,
-                    fontSize: opts.fontSize || 36, bold: true, color: finalColor,
+                    fontSize: opts.fontSize || 36, bold: true, color: '000000',
                     fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top'
                 });
-                if (!opts.noUnderline) {
-                    const underlineWidth = Math.min((textStr.length * 0.15), 5.0); // Dynamic width, max 5 inches
-                    const estimatedLines = Math.ceil(textStr.length / 28); // wrap roughly every 28 chars at 36pt
-                    const underlineY = (opts.y || 0.4) + (estimatedLines * 0.6) + 0.1; 
-                    slide.addShape(pres.ShapeType.rect, { x: opts.x || SAFE_MARGIN, y: underlineY, w: underlineWidth, h: 0.05, fill: { color: finalColor, alpha: 40 } });
-                }
             };
 
             const addText = (textValue, opts = {}) => {
@@ -911,9 +904,9 @@ const generatePPTBuffer = async (data) => {
                 case 'TITLE_COVER':
                     if (data.client_context === 'Galgotias') {
                         slide.addText(String(s.title || "Untitled"), {
-                            x: 0.5, y: 2.2, w: 9.0, h: 1.5,
-                            fontSize: 40, bold: true, color: '000000',
-                            fontFace: font, align: 'left', valign: 'top'
+                            x: 0.5, y: 1.5, w: 9.0, h: 1.5,
+                            fontSize: 44, bold: true, color: '000000',
+                            fontFace: font, align: 'left', valign: 'middle'
                         });
                         
                         const meta = data.galgotias_metadata || {};
@@ -933,9 +926,9 @@ const generatePPTBuffer = async (data) => {
                         ];
                         
                         slide.addText(metaText, {
-                            x: 0.5, y: 4.8, w: 6.0, h: 2.0,
-                            fontSize: 16, color: '000000',
-                            fontFace: font, align: 'left', valign: 'top', lineSpacing: 22
+                            x: 0.5, y: 3.2, w: 6.0, h: 2.0,
+                            fontSize: 14, color: '000000',
+                            fontFace: font, align: 'left', valign: 'top', lineSpacing: 18
                         });
                     } else {
                         slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: '40%', h: '100%', fill: accent });
@@ -952,6 +945,62 @@ const generatePPTBuffer = async (data) => {
                             });
                         }
                     }
+                    break;
+
+                case 'AGENDA':
+                    addTitle(s.title || "key concepts");
+                    if (s.bullets && s.bullets.length > 0) {
+                        const colors = ['F26E2B', '359336', '0FA9DA', '9B3186'];
+                        let startY = 1.8;
+                        s.bullets.slice(0, 8).forEach((b, idx) => {
+                            const yPos = startY + (idx * 0.45);
+                            slide.addText(String(idx + 1 + " " + b), {
+                                x: 1.0, y: yPos, w: 8.0, h: 0.4,
+                                fontSize: 16, color: '000000',
+                                fontFace: font, align: 'left', valign: 'middle'
+                            });
+                            slide.addShape(pres.ShapeType.line, {
+                                x: 1.0, y: yPos + 0.35, w: 7.0, h: 0,
+                                line: { color: colors[idx % colors.length], width: 1.5 }
+                            });
+                        });
+                    }
+                    break;
+
+                case 'LEARNING_OUTCOMES':
+                    addTitle(s.title || "Learning Outcomes");
+                    const lo1 = s.bullets && s.bullets[0] ? s.bullets[0] : "Learning Outcome 1";
+                    const lo2 = s.bullets && s.bullets[1] ? s.bullets[1] : "Learning Outcome 2";
+
+                    slide.addShape(pres.ShapeType.roundRect, { 
+                        x: 0.5, y: 1.5, w: 8.0, h: 1.2, 
+                        fill: 'ED7D31', rectRadius: 0.1 
+                    });
+                    slide.addText(String(lo1), {
+                        x: 0.6, y: 1.6, w: 7.8, h: 1.0,
+                        fontSize: 20, bold: true, color: 'FFFFFF',
+                        fontFace: font, align: 'left', valign: 'middle'
+                    });
+
+                    slide.addShape(pres.ShapeType.downArrow, {
+                        x: 7.5, y: 2.2, w: 0.8, h: 1.2,
+                        fill: 'FADCD1', line: { type: 'none' }
+                    });
+
+                    slide.addShape(pres.ShapeType.roundRect, {
+                        x: 1.5, y: 2.9, w: 8.0, h: 1.2,
+                        fill: '2F7533', rectRadius: 0.1
+                    });
+                    slide.addText(String(lo2), {
+                        x: 1.6, y: 3.0, w: 7.8, h: 1.0,
+                        fontSize: 20, bold: true, color: 'FFFFFF',
+                        fontFace: font, align: 'left', valign: 'middle'
+                    });
+                    break;
+
+                case 'EMPTY_ACTIVITY':
+                case 'EMPTY_REVIEW':
+                    addTitle(s.title || (layout === 'EMPTY_ACTIVITY' ? "Activities (Group Activities)" : "Review and Reflections"));
                     break;
 
                 case 'DIAGONAL_SPLIT':

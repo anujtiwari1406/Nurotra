@@ -63,7 +63,7 @@ PHASE 3 — CONTENT RULES
 GROUNDING:
 - Zero placeholders. "[Character Name]" is a failure. Use the actual name from source.
 - Zero hallucination. If data isn't in the source, omit it.
-- Every bullet ≤ 15 words. No paragraph text on any slide.
+${isAcademic || intentData?.client_context === 'Galgotias' ? '- [EDUCATIONAL DEPTH]: You MUST provide detailed, comprehensive explanations. Bullets can be up to 40-50 words. Do NOT be brief. Students need deep explanations.' : '- Every bullet ≤ 15 words. No paragraph text on any slide.'}
 ${isAcademic ? '- [PROFESSOR MODE]: You MUST GENERATE REAL-WORLD EXAMPLES for the specific topic: ' + (intentData.subject_domain || intentData.topic || 'the topic') + '.' : ''}
 ${intentData?.client_context === 'Galgotias' ? '- [GALGOTIAS MODE]: Activity and Review slides MUST include a "qr_url" field using one of the Wooclap links provided in the metadata: ' + JSON.stringify(intentData.galgotias_metadata?.wooclap_links || []) : ''}
 
