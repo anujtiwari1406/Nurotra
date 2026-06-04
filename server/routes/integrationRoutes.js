@@ -26,4 +26,8 @@ router.get("/sync/activity", protect, syncController.getSyncActivity);
 router.get("/sync/mappings", protect, syncController.getMappings);
 router.post("/sync/verify", protect, syncController.verifyMapping);
 
+// --- SLACK OAUTH ROUTES ---
+router.get("/slack/auth", protect, integrationController.authSlack);
+router.get("/slack/callback", integrationController.callbackSlack);
+
 module.exports = router;

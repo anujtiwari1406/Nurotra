@@ -563,6 +563,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   const [lineup, setLineup] = useState([]); // [{ agent, status }]
   const [isLoading, setIsLoading] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [attachments, setAttachments] = useState([]);
+  const fileInputRef = useRef(null);
   const isNewlyCreatedChat = useRef(false);
   
   const incomingBuffer = useRef([]);
@@ -868,13 +870,24 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         throw new Error("No authentication token found. Please log in again.");
       }
 
+      const formData = new FormData();
+      formData.append('prompt', payloadPrompt);
+      formData.append('history', JSON.stringify(stream.slice(-10)));
+      if (activeChatId) formData.append('chatId', activeChatId);
+      
+      attachments.forEach(file => {
+        formData.append('files', file);
+      });
+
+      // Clear attachments immediately after preparing request
+      setAttachments([]);
+
       const response = await fetch(`${API_BASE_URL}/api/orchestrator/execute`, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ prompt: payloadPrompt, history: stream.slice(-10), chatId: activeChatId })
+        body: formData
       });
 
       if (!response.ok) {
@@ -955,12 +968,12 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       <div className="chat-history-scroll-area unified-orchestra-stream" ref={scrollRef} style={{ flexGrow: 1, overflowY: 'auto' }}>
         
         {stream.length === 0 && !isLoading && (
-           <div className="orchestrator-empty-state" style={{ margin: 'auto', textAlign: 'left', maxWidth: '800px', padding: '40px' }}>
+           <div className="orchestrator-empty-state" style={{ margin: 'auto', textAlign: 'left', maxWidth: '1000px', width: '100%', padding: '40px 0' }}>
               <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.6 }}>
-                <h1 className="hero-greeting" style={{ fontSize: '2.5rem', fontWeight: '400', marginBottom: '10px', color: 'white' }}>
-                  Hey {user?.name || 'there'},
+                <h1 className="hero-greeting" style={{ fontSize: '2.5rem', fontWeight: '400', marginBottom: '10px', color: 'white', textAlign: 'center' }}>
+                  Hey {user?.name ? user.name.split(' ')[0] : 'there'},
                 </h1>
-                <h2 className="hero-sub" style={{ fontSize: '3.5rem', fontWeight: '800', marginBottom: '40px', letterSpacing: '-1.5px', background: 'linear-gradient(to right, #a855f7, #3b82f6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                <h2 className="hero-sub" style={{ fontSize: '3.5rem', fontWeight: '800', marginBottom: '80px', letterSpacing: '-1.5px', background: 'linear-gradient(to right, #a855f7, #3b82f6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', textAlign: 'center' }}>
                   Ready to Lock In!
                 </h2>
                 
@@ -972,8 +985,12 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     { label: "Draft a professional email/outreach to my team.", prompt: "Draft a professional email to my team" },
                     { label: "Automate my daily task list and tracking.", prompt: "Automate my daily task list and tracking" }
                   ].map((feature, i) => (
-                    <li 
+                    <motion.li 
                       key={i} 
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.6 + i * 0.15, duration: 0.4 }}
+                      whileHover={{ scale: 1.03, x: 10, color: '#fff', textShadow: '0 0 10px rgba(255,255,255,0.5)' }}
                       onClick={() => {
                         executePrompt(feature.prompt);
                       }}
@@ -982,7 +999,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     >
                       <span style={{ color: '#a855f7', fontWeight: 'bold' }}>→</span>
                       {feature.label}
-                    </li>
+                    </motion.li>
                   ))}
                 </ul>
               </motion.div>
@@ -1235,6 +1252,27 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       <div className="master-input-wrapper" style={{ padding: '20px', background: 'transparent' }}>
         <div className="master-input-container" style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '24px', boxShadow: '0 20px 50px rgba(0,0,0,0.5)', backdropFilter: 'blur(20px)' }}>
           <div className="master-input-inner" style={{ padding: '12px 20px' }}>
+            {attachments.length > 0 && (
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', paddingBottom: '10px', marginBottom: '10px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                {attachments.map((file, i) => (
+                  <div key={i} style={{ position: 'relative', background: 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                    {file.type.startsWith('image/') ? (
+                      <img src={URL.createObjectURL(file)} alt="preview" style={{ width: '24px', height: '24px', objectFit: 'cover', borderRadius: '4px' }} />
+                    ) : (
+                      <FileText size={16} color="#a855f7" />
+                    )}
+                    <span style={{ fontSize: '0.8rem', color: '#e5e7eb', maxWidth: '100px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
+                    <button 
+                      onClick={() => setAttachments(prev => prev.filter((_, idx) => idx !== i))}
+                      style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <textarea
               className="master-textarea"
               placeholder="What are we Executing today with Nurotra..."
@@ -1247,10 +1285,29 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
             <div className="master-input-actions">
               <div className="action-row-left">
-                <button className="icon-btn" title="Attach Resources" disabled={isLoading || isExecuting}><Plus size={20} /></button>
-                <button className="intent-btn" onClick={() => handleIntentClick('Create')} disabled={isLoading || isExecuting}>Create</button>
-                <button className="intent-btn" onClick={() => handleIntentClick('Manage')} disabled={isLoading || isExecuting}>Manage</button>
-                <button className="intent-btn" onClick={() => handleIntentClick('Communicate')} disabled={isLoading || isExecuting}>Communicate</button>
+                <input 
+                  type="file" 
+                  ref={fileInputRef} 
+                  style={{ display: 'none' }} 
+                  multiple 
+                  accept="image/*,.pdf,.docx,.xlsx" 
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      const selectedFiles = Array.from(e.target.files);
+                      setAttachments(prev => [...prev, ...selectedFiles]);
+                      
+                      // Clear the input value asynchronously so the same file can be selected again
+                      // without corrupting the current File references in Chrome/Edge
+                      setTimeout(() => { e.target.value = null; }, 0);
+                    }
+                  }} 
+                />
+                <button type="button" className="icon-btn" title="Attach Resources" disabled={isLoading || isExecuting} onClick={() => fileInputRef.current?.click()}>
+                  <Plus size={20} />
+                </button>
+                <button type="button" className="intent-btn" onClick={() => handleIntentClick('Create')} disabled={isLoading || isExecuting}>Create</button>
+                <button type="button" className="intent-btn" onClick={() => handleIntentClick('Manage')} disabled={isLoading || isExecuting}>Manage</button>
+                <button type="button" className="intent-btn" onClick={() => handleIntentClick('Communicate')} disabled={isLoading || isExecuting}>Communicate</button>
                 {user?.gmailEmail ? (
                   <button className="intent-btn" style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', border: '1px solid rgba(16, 227, 178, 0.3)', cursor: 'default' }}>
                     Linked: {user.gmailEmail}

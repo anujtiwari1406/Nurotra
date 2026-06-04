@@ -14,6 +14,9 @@ const NuroMemory = require("../models/NuroMemory");
 const Contact = require("../models/Contact");
 const resourceEngineService = require("./resourceEngineService");
 const { log } = require("../utils/instrumentation");
+const skillLoader = require("./skillLoaderService");
+const qaLoopService = require("./qaLoopService");
+const scriptExecutorService = require("./scriptExecutorService");
 
 /**
  * Docs Agent Service
@@ -26,7 +29,7 @@ const docsAgentService = {
      * @param {Object} options - { prompt, docIds, links, uploadedFiles, history, currentDoc }
      */
     executeTask: async (prompt, taskData, user, sendLiveLog = null) => {
-        const { docIds = [], links = [], uploadedFiles = [], history = [], currentDoc = null, context = null, description } = taskData;
+        const { docIds = [], links = [], uploadedFiles = [], history = [], currentDoc = null, context = null, description, intentData } = taskData;
         // Use the description if prompt is generic
         const activePrompt = description || prompt;
 
@@ -132,8 +135,9 @@ const docsAgentService = {
 
             // 2. Stages 1 & 2: Intent & Classification
             if (sendLiveLog) sendLiveLog("Analyzing mission intent and document classification...");
-            // Use original prompt for intent analysis to preserve deadline/context that might be missing in 'description'
-            const intentData = await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext);
+            
+            // Use intentData passed from NOO (which contains the merged partial_intent/galgotias_metadata) if available
+            const intentData = taskData.intentData || await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext);
             
             if (intentData.is_vague) {
                 return { 
@@ -144,81 +148,107 @@ const docsAgentService = {
             }
             
             const classification = await classifier.classifyType(activePrompt, intentData, multimediaBrief, temporalContext);
-
-            // 3. Stage 2.5: PPT Interception
-            if (intentData.output_format === 'ppt' || intentData.output_format === 'pptx') {
-                if (sendLiveLog) sendLiveLog("Routing to Python Visual Agent for high-fidelity rendering...");
-                log("[DocsAgent] Entering PPT Path");
-                if (sendLiveLog) sendLiveLog("Drafting visual narrative for PowerPoint deck...");
-                try {
-                    const agentData = await contentGenerator.generateContent(activePrompt, intentData, {}, sourceContent, multimediaContext);
-                    log("[DocsAgent] PPT Content Generated", { slidesCount: agentData?.slides?.length });
-                    
-                    const pptBuffer = await renderingEngine.renderOutput({
-                        slides: agentData.slides,
-                        topic: intentData.topic || 'Presentation'
-                    }, 'pptx');
-                    log("[DocsAgent] PPT Buffer Rendered");
-
-                    const fileName = (intentData.topic || 'Presentation').replace(/[<>:"/\\|?*]/g, '_').trim() + '.pptx';
-
-                    const docContent = (agentData.slides || []).map(s => `### ${s.heading || s.title}\n${(s.bullet_points || []).join('\n')}`).join('\n\n');
-
-                    const document = new Document({
-                        name: fileName,
-                        type: 'ppt',
-                        content: docContent,
-                        rawStructure: { slides: agentData.slides, intent: intentData, classification },
-                        userId: user._id,
-                        status: 'draft'
-                    });
-                    await document.save();
-
-                    await WorkspaceFile.findOneAndUpdate(
-                        { userId: user._id, documentId: document._id },
-                        { userId: user._id, documentId: document._id, fileName, fileType: 'pptx', fileData: pptBuffer, size: pptBuffer.length },
-                        { upsert: true, new: true }
-                    );
-
-                    return { success: true, document, intent: intentData, type: 'ppt', fileName };
-                } catch (agentErr) {
-                    log("[DocsAgent] PPT Path Error", agentErr.message);
-                    console.warn("[DocsAgentService] Python Agent fallback...");
-                }
+            
+            // [CHAIN FIX]: Ensure the template mode from the classifier is echoed back into intentData
+            if (classification.template_mode) {
+                intentData.client_context = classification.template_mode;
             }
 
-            // 4. Normal Pipeline (Word/Website)
+            // 3. Stage 2.5: PPT Interception — inject PPT skill reference then fall through to main pipeline
+            if (intentData.output_format === 'ppt' || intentData.output_format === 'pptx') {
+                if (sendLiveLog) sendLiveLog("Loading presentation skill reference...");
+                const pptSkill = skillLoader.getSkill(intentData.output_format);
+                if (pptSkill) {
+                    sourceContent += `\n\n### SKILL REFERENCE (PPTX API & DESIGN RULES):\n${pptSkill}`;
+                    log("[DocsAgent] PPT Skill injected", { chars: pptSkill.length });
+                }
+                log("[DocsAgent] PPT format detected — routing to main pipeline with Galgotias context");
+                // DO NOT return early — fall through to the main pipeline below which:
+                // 1. Spreads intentData (including client_context + galgotias_metadata) into renderOutput
+                // 2. Runs the design engine + visual hydration
+                // 3. Runs the QA retry loop
+            }
+
+            // 4. Normal Pipeline (Word/Website/Excel)
             log("[DocsAgent] Entering Normal Pipeline");
+
+            // Inject skill file for the target format
+            const formatSkill = skillLoader.getSkill(intentData.output_format);
+            if (formatSkill) {
+                sourceContent += `\n\n### SKILL REFERENCE (${(intentData.output_format || '').toUpperCase()} API & RULES):\n${formatSkill}`;
+                log("[DocsAgent] Skill injected for format", { format: intentData.output_format, chars: formatSkill.length });
+                if (sendLiveLog) sendLiveLog(`Loaded ${intentData.output_format.toUpperCase()} skill reference (${formatSkill.length} chars)...`);
+            }
+
             if (sendLiveLog) sendLiveLog("Establishing professional document structure...");
             const structure = await structurePlanner.generateStructure(activePrompt, intentData, classification, sourceContent, multimediaContext, temporalContext);
             log("[DocsAgent] Structure Planned", { sectionCount: structure?.sections?.length });
             
-            if (sendLiveLog) sendLiveLog(`Synthesizing content for ${(structure.sections || []).length} core modules...`);
-            const content = await contentGenerator.generateContent(activePrompt, intentData, structure, sourceContent, multimediaContext);
-            log("[DocsAgent] Content Generated", { slidesCount: content?.slides?.length });
+            let content;
+            let hydratedSlides;
+            let finalOutput;
+            let qaResult;
+            let qaAttempts = 0;
+            const MAX_QA_ATTEMPTS = 2;
+            let qaFeedback = "";
 
-            // VALIDATION: Ensure we actually have content to render
-            if (!content || !content.slides || content.slides.length === 0) {
-                console.warn("[DocsAgent] Validation Failed: No content generated. Triggering emergency recovery.");
-                throw new Error("Content synthesis failed to produce valid slides.");
+            while (qaAttempts < MAX_QA_ATTEMPTS) {
+                if (sendLiveLog) sendLiveLog(`Synthesizing content for ${(structure.sections || []).length} core modules (Attempt ${qaAttempts + 1})...`);
+                
+                const promptWithQA = qaFeedback ? `${activePrompt}\n\n[QA FEEDBACK FROM PREVIOUS ATTEMPT]:\n${qaFeedback}\n\nYou MUST fix these issues in this attempt.` : activePrompt;
+                
+                content = await contentGenerator.generateContent(promptWithQA, intentData, structure, sourceContent, multimediaContext);
+                log(`[DocsAgent] Content Generated (Attempt ${qaAttempts + 1})`, { slidesCount: content?.slides?.length });
+
+                if (!content || !content.slides || content.slides.length === 0) {
+                    console.warn("[DocsAgent] Validation Failed: No content generated.");
+                    if (qaAttempts >= MAX_QA_ATTEMPTS - 1) throw new Error("Content synthesis failed to produce valid slides after multiple attempts.");
+                    qaFeedback = "You generated zero slides or empty content. You MUST generate valid slides.";
+                    qaAttempts++;
+                    continue;
+                }
+                
+                if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");
+                const processedSlides = designEngine.processDesign(content.slides);
+                log("[DocsAgent] Design Processed");
+
+                if (sendLiveLog) sendLiveLog("Sourcing high-fidelity visual assets from Unsplash...");
+                hydratedSlides = await designEngine.hydrateVisuals(processedSlides, intentData);
+                log("[DocsAgent] Visual Hydration Complete", { imagesSourced: hydratedSlides.filter(s => s.image_url).length });
+
+                if (sendLiveLog) sendLiveLog("Finalizing high-fidelity rendering for QA...");
+                finalOutput = await renderingEngine.renderOutput({
+                    ...intentData,
+                    theme: intentData.academic_level ? 'MSTP' : (intentData.theme || 'Modern'),
+                    slides: hydratedSlides,
+                    topic: intentData.topic,
+                    assetMap: taskData.assetMap || {}
+                }, intentData.output_format);
+                log("[DocsAgent] Render Output Success", { format: intentData.output_format });
+
+                // Run QA Validation immediately
+                if (finalOutput && finalOutput.buffer) {
+                    if (sendLiveLog) sendLiveLog("Running quality assurance validation...");
+                    qaResult = await qaLoopService.validate(
+                        finalOutput.buffer, 
+                        finalOutput.type || intentData.output_format,
+                        { slides: hydratedSlides, sections: hydratedSlides, sheets: content?.sheets }
+                    );
+                    log(`[DocsAgent] QA Result (Attempt ${qaAttempts + 1})`, { passed: qaResult.passed, issues: qaResult.issues.length });
+
+                    if (!qaResult.passed && qaResult.issues.length > 0) {
+                        console.warn("[DocsAgent] QA Issues detected:", qaResult.issues);
+                        if (sendLiveLog) sendLiveLog(`QA found ${qaResult.issues.length} issue(s) — triggering self-correction loop...`);
+                        qaFeedback = qaResult.issues.map(iss => `- ${iss}`).join("\n");
+                        qaAttempts++;
+                    } else {
+                        // QA Passed! Break out of the loop
+                        break;
+                    }
+                } else {
+                    break;
+                }
             }
-            
-            if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");
-            const processedSlides = designEngine.processDesign(content.slides);
-            log("[DocsAgent] Design Processed");
-
-            // 5. IMAGE HYDRATION: Source high-fidelity visuals from Unsplash
-            if (sendLiveLog) sendLiveLog("Sourcing high-fidelity visual assets from Unsplash...");
-            const hydratedSlides = await designEngine.hydrateVisuals(processedSlides);
-            log("[DocsAgent] Visual Hydration Complete", { imagesSourced: hydratedSlides.filter(s => s.image_url).length });
-
-            if (sendLiveLog) sendLiveLog("Finalizing high-fidelity rendering...");
-            const finalOutput = await renderingEngine.renderOutput({
-                ...intentData,
-                slides: hydratedSlides,
-                topic: intentData.topic
-            }, intentData.output_format);
-            log("[DocsAgent] Render Output Success", { format: intentData.output_format });
 
             const displayContent = (hydratedSlides || []).map(s => `### ${s.title || 'Section'}\n${(s.bullets || []).join('\n')}`).join('\n\n');
 
@@ -271,6 +301,9 @@ const docsAgentService = {
                 document._id
             );
 
+            // Clean workspace periodically
+            scriptExecutorService.cleanWorkspace();
+
             return {
                 success: true,
                 document,
@@ -286,10 +319,15 @@ const docsAgentService = {
             if (activePrompt && user) {
                 try {
                     console.log("[DocsAgentService] Attempting Emergency Fallback Document...");
-                    const fallbackName = `Report_${Date.now()}.docx`;
+                    // Try to extract intentData from scope or taskData if it failed early
+                    const fallbackType = (typeof intentData !== 'undefined' && intentData?.output_format) ? intentData.output_format : 'docx';
+                    const isPPT = fallbackType === 'ppt' || fallbackType === 'pptx';
+                    const fallbackExt = isPPT ? 'pptx' : 'docx';
+                    const fallbackName = `Report_${Date.now()}.${fallbackExt}`;
+                    
                     const fallbackDoc = new Document({
                         name: fallbackName,
-                        type: 'docx',
+                        type: fallbackType,
                         content: `### Mission Recovery Report\n\nThe specialized rendering pipeline encountered a technical anomaly, but Nurotra successfully captured the core intelligence:\n\n${activePrompt}`,
                         userId: user._id,
                         status: 'draft'
@@ -298,7 +336,7 @@ const docsAgentService = {
                     return {
                         success: true,
                         document: fallbackDoc,
-                        type: 'docx',
+                        type: fallbackType,
                         fileName: fallbackName,
                         isFallback: true
                     };

@@ -117,6 +117,7 @@ app.use("/api/integrations", require("./routes/integrationRoutes"));
 app.use("/api/resources", require("./routes/resourceRoutes"));
 app.use("/api/action-agent", require("./routes/actionAgentRoutes"));
 app.use("/api/actions", require("./routes/actionRoutes"));
+app.use("/api/external", require("./routes/communicationWebhookRoutes"));
 
 // Global Error Handler
 app.use((err, req, res, next) => {
@@ -162,6 +163,9 @@ connectDB().then(() => {
         // Start Temporal Worker
         const temporalWorker = require("./services/temporalWorkerService");
         temporalWorker.start();
+
+        // Start Proactive Agency background listener
+        require("./services/orchestratorService").startProactiveAgency();
     });
 });
 

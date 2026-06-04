@@ -18,7 +18,11 @@ const renderOutput = async (processedData, format) => {
             const pptResult = await cloudExportService.generateBuffer({
                 name: processedData.topic || "Presentation",
                 type: 'ppt',
-                rawStructure: { slides: processedData.slides }
+                rawStructure: { 
+                    slides: processedData.slides,
+                    client_context: processedData.client_context,
+                    galgotias_metadata: processedData.galgotias_metadata
+                }
             }, 'pptx');
             return {
                 type: 'pptx',

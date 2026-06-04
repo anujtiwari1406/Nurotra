@@ -9,6 +9,12 @@ const intentAnalyzer = require('../services/agents/intentAnalyzer');
 const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper');
 
 /**
+ * GLOBAL IN-MEMORY ASSET STORE FOR MULTI-TURN SESSIONS
+ * Persists file Buffers across clarification turns for a specific chat.
+ */
+const globalSessionAssets = {};
+
+/**
  * CORE EXECUTION ENGINE: NUROTRA ORCHESTRATION ORCHESTRA (NOO)
  * Orchestrates multi-agent sequential execution with shared state.
  */
@@ -53,6 +59,7 @@ const buildCommPrompt = (originalPrompt, sharedContext) => {
 const executeTask = async (req, res) => {
     let { prompt, guardDecision, history = [], chatId = null } = req.body;
     const userId = req.user?._id;
+    const uploadedFiles = req.files || []; // Files from multer
 
     // STEP 0: Guard Layer Validation
     if (guardDecision && guardDecision.response_strategy === 'ROUTE_TO_SYSTEM') {
@@ -78,6 +85,7 @@ const executeTask = async (req, res) => {
             history,
             chatId,
             userId,
+            uploadedFiles,
             sendUpdate,
             user: req.user
         });
@@ -93,7 +101,7 @@ const executeTask = async (req, res) => {
  * STANDALONE MISSION RUNNER
  * Can be called by the HTTP controller OR the Temporal Worker.
  */
-const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null }) => {
+const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null, uploadedFiles = [] }) => {
     let activeChatId = chatId;
     let sharedContext = context || {
         outputs: {},
@@ -115,7 +123,25 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         const chat = await orchestratorChatController.getOrCreateChat(userId, activeChatId, prompt);
         activeChatId = chat._id;
         sharedContext.workflowId = activeChatId;
+        const attachedFilenames = uploadedFiles.map(f => f.originalname);
         await orchestratorChatController.saveMessage(activeChatId, userId, prompt, "text");
+        
+        // Announce uploaded files in the stream so the UI can display them
+        if (attachedFilenames.length > 0) {
+            sendUpdate('narrative', `📎 Received ${attachedFilenames.length} file(s): ${attachedFilenames.join(', ')}`, false);
+        }
+    }
+
+    // Initialize Global Asset Store for this Chat
+    if (activeChatId && !globalSessionAssets[activeChatId]) {
+        globalSessionAssets[activeChatId] = {};
+    }
+
+    // In-memory asset store for this mission: filename -> Buffer
+    // Includes files from current turn AND any referenced from a previous partial_intent turn
+    const assetMap = activeChatId ? globalSessionAssets[activeChatId] : {};
+    for (const f of uploadedFiles) {
+        assetMap[f.originalname] = f.buffer;
     }
 
     // STEP 1: Intent Analysis
@@ -133,27 +159,112 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     sendUpdate('intent', 'Intent fully mapped.', true, consolidatedIntent);
 
-    // STEP 2: Task Breakdown (Move before scheduling so user sees the plan)
-    let tasks = sharedContext.tasks;
-    if (!tasks) {
-        tasks = await orchestratorService.breakDownTask(prompt, consolidatedIntent);
-    }
-    sendUpdate('mapping', tasks, true); // Show the plan immediately
+    // STEP 2: Task Breakdown was moved below to use fully merged intent
 
     const temporalContext = getTemporalContext();
     const analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
     
-    // CEO REQUIREMENT: Handle Confusion/Vagueness - STOP and ask user
-    if (analyzerResult.is_vague && analyzerResult.clarification_prompt && !sharedContext.isResumed) {
-        sendUpdate('thought', 'Mission parameters are underspecified. Pausing for human intelligence sync.', true);
-        sendUpdate('narrative', analyzerResult.clarification_prompt, false);
-        // Save the clarifying question to chat history
-        if (activeChatId) {
-            await orchestratorChatController.saveMessage(activeChatId, null, analyzerResult.clarification_prompt);
+    // ── PARTIAL INTENT MERGE: Check if we have a previous clarification state in history ──
+    let mergedIntentData = analyzerResult;
+    const previousPartial = activeChatId ? await orchestratorChatController.getLastPartialIntent(activeChatId) : null;
+    if (previousPartial?.partial_intent) {
+        const prev = previousPartial.partial_intent;
+        // Deep merge: new data overrides old, but old fields are preserved if new is falsy
+        mergedIntentData = {
+            ...prev,
+            ...analyzerResult,
+            topic: analyzerResult.topic || prev.topic,
+            output_format: analyzerResult.output_format || prev.output_format,
+            audience: analyzerResult.audience || prev.audience,
+            purpose: analyzerResult.purpose || prev.purpose,
+            // Merge galgotias_metadata specifically, preventing nulls from overriding existing values
+            galgotias_metadata: {
+                course_code: analyzerResult.galgotias_metadata?.course_code || prev.galgotias_metadata?.course_code,
+                instructor: analyzerResult.galgotias_metadata?.instructor || prev.galgotias_metadata?.instructor,
+                date: analyzerResult.galgotias_metadata?.date || prev.galgotias_metadata?.date,
+                wooclap_links: (analyzerResult.galgotias_metadata?.wooclap_links && analyzerResult.galgotias_metadata.wooclap_links.length > 0)
+                                ? analyzerResult.galgotias_metadata.wooclap_links
+                                : (prev.galgotias_metadata?.wooclap_links || [])
+            },
+            // If the user provided metadata in the new turn, it's no longer vague
+            is_vague: analyzerResult.is_vague,
+            client_context: analyzerResult.client_context || prev.client_context,
+            clarification_prompt: analyzerResult.clarification_prompt || prev.clarification_prompt,
+        };
+        // Also re-run general vagueness check: if topic was restored and there is no missing deadline, it's not vague
+        if (mergedIntentData.topic && mergedIntentData.topic.length >= 3 && mergedIntentData.clarification_prompt?.includes('task be about')) {
+            mergedIntentData.is_vague = false;
+            mergedIntentData.clarification_prompt = null;
         }
+
+        // Also re-run the vagueness check: if galgotias_metadata is now complete, clear vagueness
+        if (mergedIntentData.client_context === 'Galgotias') {
+            const gm = mergedIntentData.galgotias_metadata || {};
+            const hasWooclap = gm.wooclap_links && gm.wooclap_links.length > 0;
+            const hasUploads = Object.keys(assetMap).length > 0;
+            
+            console.log('[DEBUG-GALGOTIAS]', {
+                course_code: gm.course_code,
+                instructor: gm.instructor,
+                hasWooclap,
+                hasUploads,
+                assetMapKeys: Object.keys(assetMap),
+                is_vague_before: mergedIntentData.is_vague
+            });
+            
+            if (gm.course_code && gm.instructor && (hasWooclap || hasUploads)) {
+                mergedIntentData.is_vague = false;
+                mergedIntentData.clarification_prompt = null;
+            } else {
+                const missing = [];
+                if (!gm.course_code || gm.course_code === "null") missing.push("Course Code");
+                if (!gm.instructor || gm.instructor === "null") missing.push("Instructor Name");
+                if (!hasWooclap && !hasUploads) missing.push("Wooclap event code (or simply attach your QR screenshots using the + button)");
+                
+                if (missing.length > 0) {
+                    mergedIntentData.is_vague = true;
+                    mergedIntentData.clarification_prompt = `I need a few more details for the Galgotias Lecture. Please provide: ${missing.join(", ")}.`;
+                }
+            }
+        }
+        console.log('[NOO] Merged partial_intent from history:', JSON.stringify(mergedIntentData.galgotias_metadata));
+    }
+
+    // CEO REQUIREMENT: Handle Confusion/Vagueness - STOP and ask user
+    if (mergedIntentData.is_vague && mergedIntentData.clarification_prompt && !sharedContext.isResumed) {
+        sendUpdate('thought', 'Mission parameters are underspecified. Pausing for human intelligence sync.', true);
+        sendUpdate('narrative', mergedIntentData.clarification_prompt, false);
+        // Save the clarifying question WITH the partial_intent so next turn can resume
+        if (activeChatId) {
+            const attachedFilenames = uploadedFiles.map(f => f.originalname);
+            await orchestratorChatController.saveMessageWithIntent(
+                activeChatId, null,
+                mergedIntentData.clarification_prompt,
+                mergedIntentData,      // <── This is the partial_intent being saved
+                attachedFilenames
+            );
+        }
+        // CRITICAL: Send the chatId back so the frontend can attach it to the next turn.
+        // Without this, the frontend creates a new chat on every follow-up, losing all memory.
+        sendUpdate('complete', 'Awaiting clarification.', false, { chatId: activeChatId });
         // End execution early to wait for user response
         return; 
     }
+    
+    // STEP 2: Task Breakdown (Moved here to use the FULLY MERGED intent, avoiding hallucinated plans on short replies)
+    let tasks = sharedContext.tasks;
+    if (!tasks) {
+        // If it's explicitly a document generation, force deterministic routing to prevent LLM hallucinations
+        if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format)) {
+            tasks = [
+                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${mergedIntentData.topic || prompt}.`, suggested_agent: "docs_agent", is_delayed: false }
+            ];
+        } else {
+            const missionPrompt = mergedIntentData.topic || prompt;
+            tasks = await orchestratorService.breakDownTask(missionPrompt, mergedIntentData);
+        }
+    }
+    sendUpdate('mapping', tasks, true); // Show the plan immediately
     
     // Only schedule if we are NOT already being triggered by the worker
     if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed) {
@@ -208,7 +319,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         let result = null;
         try {
             if (agent === 'docs_agent') {
-                result = await docsAgentService.executeTask(prompt, { ...task, context: sharedContext }, user, (log) => {
+                result = await docsAgentService.executeTask(prompt, {
+                    ...task,
+                    context: sharedContext,
+                    uploadedFiles,          // Pass Multer file buffers
+                    assetMap,               // Pass the named asset map for image binding
+                    intentData: mergedIntentData  // Pass merged intent with Galgotias metadata
+                }, user, (log) => {
                     sendUpdate('execution', log, false);
                 });
                 if (result && result.document) {
@@ -250,6 +367,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     const finalSummary = await orchestratorService.synthesizeFinalResult(prompt, sharedContext.outputs);
     if (userId && finalSummary) {
         await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
+        // Clear any partial_intent — mission is resolved
+        await orchestratorChatController.clearPartialIntent(activeChatId);
     }
 
     sendUpdate('complete', finalSummary, true, { 

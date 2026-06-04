@@ -20,13 +20,31 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
         STRICT RULES:
         1. NO BRACKETS: Never output titles like "[Novel Name]" or "Analysis of [Character]". Use the actual names from the book.
         2. NO GENERIC TITLES: Do not use "Introduction", "Character List", or "Synopsis". Use specific titles like "The Fate of Arjun in Meerut", "Riya's Ambitions and Sacrifices", etc.
-        3. HIGH VOLUME: The user wants a "7-page" document. You MUST generate at least 15-20 distinct, detailed sections to support this length.
+        3. DYNAMIC VOLUME: Analyze the [USER PROMPT] for any explicit length constraints (e.g., "10 slides", "5 pages", "short presentation"). You MUST strictly obey this constraint. If no constraint is given, default to 6-8 distinct sections.
+        4. [PROFESSOR/EDUCATIONAL MODE]: If the user intent implies education, teaching, or audience is students, you MUST include dedicated sections for "Interactive Activities", "Q&A", and "Case Studies".
+        ${intentData?.academic_level ? `5. [ACADEMIC DEPTH = COMPREHENSIVE]: Because this is an academic presentation (${intentData.academic_level} level in ${intentData.subject_domain || 'general subject'}), you MUST cover every small detail. Generate significantly more slides with deeper coverage per topic section.` : `5. [PROFESSIONAL/CLIENT MODE]: If the user intent implies corporate, client-facing, or professional context, rigorously structure the document to align with stakeholder needs.`}
         
         [USER PROMPT]:
         ${prompt}
         
+        [LAYOUT DICTIONARY - FOR PRESENTATIONS ONLY]:
+        If the document type is a presentation, assign a specific layoutType to each section:
+        TITLE_COVER    → Opening slide.
+        SECTION_DIVIDER→ Chapter break.
+        THREE_COLUMNS  → Compare 3 items.
+        DIAGONAL_SPLIT → One big claim + supporting visual side.
+        BIG_FACT       → Single shocking stat.
+        PROCESS_FLOW   → Sequential steps.
+        DATA_GRID      → Structured comparison.
+        QUADRANT       → 2×2 matrix.
+        TIMELINE       → Chronological events.
+        DASHBOARD      → Multi-metric overview.
+        QUOTE          → Pull quote.
+        BULLETS        → Supporting detail (DEFAULT).
+        IMAGE_FULL     → Visual impact.
+        
         Respond ONLY with a JSON object containing a "sections" array.
-        Example: { "sections": [{ "title": "Arjun's Early Struggles in the Novel", "objective": "Detail his background and arrival..." }] }
+        Example: { "sections": [{ "title": "Arjun's Early Struggles in the Novel", "objective": "Detail his background and arrival...", "layoutType": "BULLETS", "imageQuery": "Arjun arriving in Meerut" }] }
     `;
 
   const extendedPrompt = `

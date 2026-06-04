@@ -1,46 +1,53 @@
+const { Worker, Queue } = require('bullmq');
 const OrchestraSchedule = require('../models/OrchestraSchedule');
 const orchestratorController = require('../controllers/orchestratorController');
 
+const connection = {
+    host: process.env.REDIS_HOST || '127.0.0.1',
+    port: process.env.REDIS_PORT || 6379,
+    password: process.env.REDIS_PASSWORD || undefined,
+    tls: process.env.REDIS_HOST && process.env.REDIS_HOST.includes('upstash.io') ? {} : undefined
+};
+
 /**
- * Temporal Worker Service
- * Polls the OrchestraSchedule collection and triggers due tasks.
+ * Temporal Worker Service (Powered by BullMQ)
+ * Listens to Redis Queue and triggers due tasks.
  */
 class TemporalWorkerService {
     constructor() {
-        this.interval = null;
-        this.isProcessing = false;
+        this.worker = null;
+        this.queue = new Queue('temporal-tasks', { connection });
     }
 
     start() {
-        console.log('🕒 Temporal Worker Service started.');
-        // Poll every 10 seconds for due tasks
-        this.interval = setInterval(() => this.processDueTasks(), 10000);
+        console.log('🕒 Temporal Worker Service started (BullMQ).');
+        
+        this.worker = new Worker('temporal-tasks', async (job) => {
+            await this.processJob(job.data.taskId);
+        }, { connection, concurrency: 5 });
+
+        this.worker.on('failed', (job, err) => {
+            console.error(`[TemporalWorker] Job failed:`, err);
+        });
+        
+        this.worker.on('completed', (job) => {
+            console.log(`[TemporalWorker] Job ${job.id} completed.`);
+        });
     }
 
-    async processDueTasks() {
-        if (this.isProcessing) return;
-        this.isProcessing = true;
+    async scheduleTask(taskId, delay = 0) {
+        await this.queue.add('execute-orchestrator-task', { taskId }, { delay });
+        console.log(`[TemporalWorker] Enqueued task ${taskId} in BullMQ`);
+    }
 
-        try {
-            const now = new Date();
-            // Find all tasks that are scheduled for now or earlier and are still 'scheduled'
-            const dueTasks = await OrchestraSchedule.find({
-                status: 'scheduled',
-                scheduledAt: { $lte: now }
-            });
-
-            if (dueTasks.length > 0) {
-                console.log(`[TemporalWorker] Found ${dueTasks.length} due tasks.`);
-            }
-
-            for (const task of dueTasks) {
-                await this.executeTask(task);
-            }
-        } catch (error) {
-            console.error('[TemporalWorker] Error processing tasks:', error);
-        } finally {
-            this.isProcessing = false;
+    async processJob(taskId) {
+        const task = await OrchestraSchedule.findById(taskId);
+        if (!task || task.status !== 'scheduled') {
+            console.warn(`[TemporalWorker] Task ${taskId} not valid for execution.`);
+            return;
         }
+
+        await this.executeTask(task);
     }
 
     async executeTask(task) {
@@ -51,9 +58,6 @@ class TemporalWorkerService {
             await task.save();
 
             // Bridge updates to the user via Socket.io
-            const io = require('../server').io; // Assuming io is exported or accessible
-            // Alternatively, use a helper to get io
-            
             const sendUpdate = (phase, content, isThought = false, extra = {}) => {
                 const socketIO = require('../socket/socketHandler').getIO(); 
                 if (socketIO) {
@@ -84,12 +88,13 @@ class TemporalWorkerService {
             task.status = 'failed';
             task.metadata = { error: error.message };
             await task.save();
+            throw error; // Rethrow to trigger BullMQ retry logic
         }
     }
 
     stop() {
-        if (this.interval) {
-            clearInterval(this.interval);
+        if (this.worker) {
+            this.worker.close();
         }
     }
 }

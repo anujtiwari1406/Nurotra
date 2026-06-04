@@ -1,9 +1,13 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const OpenAI = require('openai');
 const orchestratorController = require('../controllers/orchestratorController');
 const orchestratorChatController = require('../controllers/orchestratorChatController');
 const { protect } = require('../middleware/authMiddleware');
+
+// In-memory storage — supports images + documents from the chat input
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } }); // 50MB max
 
 const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY
@@ -97,7 +101,7 @@ router.get('/history', protect, orchestratorChatController.getChats);
 router.get('/chat/:id', protect, orchestratorChatController.getChatMessages);
 router.delete('/chat/:id', protect, orchestratorChatController.deleteChat);
 
-// Main execution endpoint (Server-Sent Events)
-router.post('/execute', protect, orchestratorController.executeTask);
+// Main execution endpoint (Server-Sent Events) — accepts text + optional file uploads
+router.post('/execute', protect, upload.array('files', 10), orchestratorController.executeTask);
 
 module.exports = router;

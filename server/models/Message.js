@@ -8,6 +8,8 @@ const MessageSchema = new mongoose.Schema(
         readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
         attachments: [{ type: String }], // Array of URLs
         type: { type: String, default: "text" }, // text, image, file, system
+        partial_intent: { type: mongoose.Schema.Types.Mixed, default: null }, // Stores pending intent state (e.g., Galgotias metadata awaiting user input)
+        attached_filenames: [{ type: String }], // Original filenames of uploaded assets in this turn
     },
     { timestamps: true }
 );

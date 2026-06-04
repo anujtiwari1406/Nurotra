@@ -187,13 +187,13 @@ RULES:
 
 /**
  * Entry point for the Orchestrator to run a full action mission.
+ * Serializes the intent and dispatches it to BullMQ for background processing.
  */
 const executeTask = async (prompt, taskData, user, sendLiveLog = null) => {
     const { history = [], context = {} } = taskData;
     const ActionWorkflow = require("../models/ActionWorkflow");
-    const actionExecutionService = require("./actionExecutionService");
     const NuroMemory = require("../models/NuroMemory");
-    const actionAgentService = require("./actionAgentService");
+    const { Queue } = require('bullmq');
 
     try {
         if (sendLiveLog) sendLiveLog("Analyzing action intent and mapping operational parameters...");
@@ -222,67 +222,85 @@ const executeTask = async (prompt, taskData, user, sendLiveLog = null) => {
                 intentData: actionIntent
             });
 
-            let sharedContext = { 
-                ...context, 
-                userId: user._id, 
+            // Dispatch to BullMQ
+            const connection = { host: process.env.REDIS_HOST || '127.0.0.1', port: process.env.REDIS_PORT || 6379, password: process.env.REDIS_PASSWORD || undefined, tls: process.env.REDIS_HOST && process.env.REDIS_HOST.includes('upstash.io') ? {} : undefined };
+            const actionQueue = new Queue('action-workflow-queue', { connection });
+            
+            await actionQueue.add('execute-workflow', {
                 workflowId: dbWorkflow._id,
-                workflowTitle: workflow.title 
-            };
+                userId: user._id,
+                context,
+                workflowData: workflow
+            });
 
-            let executionResults = [];
-
-            for (const action of workflow.actions) {
-                if (sendLiveLog) sendLiveLog(`Orchestrating operational step: ${action.label}`);
-                
-                // Update current micro-log in DB
-                await ActionWorkflow.findByIdAndUpdate(dbWorkflow._id, { activeMicroLog: action.label });
-
-                // Stream micro-logs to UI
-                if (action.microLogs) {
-                    for (const l of action.microLogs) {
-                        if (sendLiveLog) sendLiveLog(l);
-                        await new Promise(r => setTimeout(r, 600)); 
-                    }
-                }
-
-                try {
-                    const stepResult = await actionExecutionService.executeStep(action, sharedContext);
-                    executionResults.push({ step: action.label, result: stepResult });
-                    
-                    await ActionWorkflow.updateOne(
-                        { _id: dbWorkflow._id, "steps.id": action.id },
-                        { $set: { "steps.$.status": "completed", "steps.$.resultData": stepResult } }
-                    );
-                } catch (stepErr) {
-                    console.error(`[ActionAgent] Step ${action.label} failed:`, stepErr.message);
-                    if (sendLiveLog) sendLiveLog(`TECHNICAL ANOMALY in ${action.label}: ${stepErr.message}`);
-                    
-                    await ActionWorkflow.updateOne(
-                        { _id: dbWorkflow._id, "steps.id": action.id },
-                        { $set: { "steps.$.status": "failed" } }
-                    );
-                    // Continue to next steps if possible
-                }
-            }
-
-            await ActionWorkflow.findByIdAndUpdate(dbWorkflow._id, { status: 'completed', endTime: new Date() });
+            if (sendLiveLog) sendLiveLog(`Mission "${workflow.title}" dispatched to background queue.`);
 
             return {
                 success: true,
                 workflowId: dbWorkflow._id,
                 title: workflow.title,
-                results: executionResults,
-                message: `Action mission "${workflow.title}" successfully completed.`
+                message: `Action mission "${workflow.title}" successfully dispatched for background execution.`
             };
         }
 
         return { success: true, message: "Action analyzed. No operational workflow required." };
 
     } catch (error) {
-        console.error("[ActionAgent] Execution Failed:", error);
+        console.error("[ActionAgent] Dispatch Failed:", error);
         throw error;
     }
 };
+
+/**
+ * BullMQ Worker: Processes workflows asynchronously in the background.
+ */
+const { Worker } = require('bullmq');
+const connection = { host: process.env.REDIS_HOST || '127.0.0.1', port: process.env.REDIS_PORT || 6379, password: process.env.REDIS_PASSWORD || undefined, tls: process.env.REDIS_HOST && process.env.REDIS_HOST.includes('upstash.io') ? {} : undefined };
+
+const actionWorker = new Worker('action-workflow-queue', async (job) => {
+    const { workflowId, userId, context, workflowData } = job.data;
+    const ActionWorkflow = require("../models/ActionWorkflow");
+    const actionExecutionService = require("./actionExecutionService");
+
+    console.log(`[ActionWorker] Processing Workflow ${workflowId}`);
+    const dbWorkflow = await ActionWorkflow.findById(workflowId);
+    if (!dbWorkflow) return;
+
+    let sharedContext = { 
+        ...context, 
+        userId, 
+        workflowId,
+        workflowTitle: workflowData.title 
+    };
+
+    let executionResults = [];
+
+    for (const action of workflowData.actions) {
+        await ActionWorkflow.findByIdAndUpdate(dbWorkflow._id, { activeMicroLog: action.label });
+        try {
+            const stepResult = await actionExecutionService.executeStep(action, sharedContext);
+            executionResults.push({ step: action.label, result: stepResult });
+            
+            await ActionWorkflow.updateOne(
+                { _id: dbWorkflow._id, "steps.id": action.id },
+                { $set: { "steps.$.status": "completed", "steps.$.resultData": stepResult } }
+            );
+        } catch (stepErr) {
+            console.error(`[ActionWorker] Step ${action.label} failed:`, stepErr.message);
+            await ActionWorkflow.updateOne(
+                { _id: dbWorkflow._id, "steps.id": action.id },
+                { $set: { "steps.$.status": "failed" } }
+            );
+        }
+    }
+
+    await ActionWorkflow.findByIdAndUpdate(dbWorkflow._id, { status: 'completed', endTime: new Date() });
+    console.log(`[ActionWorker] Workflow ${workflowId} Completed.`);
+}, { connection, concurrency: 5 });
+
+actionWorker.on('failed', (job, err) => {
+    console.error(`[ActionWorker] Job ${job?.id} failed:`, err.message);
+});
 
 /**
  * Generates 3-4 executable "Quick Actions" based on the system's actual capabilities.

@@ -49,6 +49,45 @@ exports.saveMessage = async (chatId, senderId, content, type = "text") => {
 };
 
 /**
+ * Save a message that carries a partial_intent state for multi-turn clarification
+ */
+exports.saveMessageWithIntent = async (chatId, senderId, content, partialIntent, attachedFilenames = []) => {
+    if (!chatId) return null;
+    return await Message.create({
+        chat: chatId,
+        sender: senderId,
+        content: content,
+        type: 'system',
+        partial_intent: partialIntent,
+        attached_filenames: attachedFilenames
+    });
+};
+
+/**
+ * Retrieve the most recent partial_intent from the chat history (if any)
+ * Returns { partial_intent, attached_filenames } or null
+ */
+exports.getLastPartialIntent = async (chatId) => {
+    if (!chatId) return null;
+    try {
+        const msg = await Message.findOne({ chat: chatId, partial_intent: { $ne: null } }).sort({ createdAt: -1 });
+        if (msg) return { partial_intent: msg.partial_intent, attached_filenames: msg.attached_filenames || [] };
+        return null;
+    } catch (e) {
+        console.error('[ChatController] getLastPartialIntent failed:', e);
+        return null;
+    }
+};
+
+/**
+ * Clear partial_intent for a chat once the mission has been completed/resolved
+ */
+exports.clearPartialIntent = async (chatId) => {
+    if (!chatId) return;
+    await Message.updateMany({ chat: chatId, partial_intent: { $ne: null } }, { $set: { partial_intent: null } });
+};
+
+/**
  * Get all Orchestrator chats for the current user
  * GET /api/orchestrator/history
  */

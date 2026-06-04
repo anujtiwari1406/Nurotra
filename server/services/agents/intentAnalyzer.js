@@ -37,6 +37,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         2. Minimal Friction: If the user provides a topic and a deadline (e.g., "Report on Indian Constitution in 2 min"), is_vague MUST be false.
         3. Implicit Inference: If the user mentions "report", "article", or "constitution", output_format is "docx".
         4. TOPIC EXTRACTION: Be specific. Do not use generic terms like "Research Topic". Extract the actual subject (e.g., "Indian Constitution").
+        5. GALGOTIAS INFERENCE: If the user mentions words like "lecture", "teach", "class", "professor", or "students", you MUST infer this is for Galgotias University, and set client_context to "Galgotias".
         
         [TEMPORAL CONTEXT]:
         ${temporalContext || "No specific temporal context provided."}
@@ -55,15 +56,20 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         - requires_docs: true if any document/report generation is implied.
         - is_revision: true if modifying existing work.
         - agents: Array of agents needed. Possible: ["time", "docs"].
-        - is_vague: true ONLY if history AND current prompt lack a Topic AND a Deadline.
+        - is_vague: true ONLY if history AND current prompt lack a Topic AND a Deadline, OR if it is a Galgotias lecture missing required metadata.
         - clarification_prompt: A concise question to ask for the MISSING information. null if not vague.
+        - client_context: Any specific standard, format, or client constraint explicitly requested (e.g., "Galgotias", "MSTP standard", "Ayushi's formatting"). Leave null if none.
+        - galgotias_metadata: ONLY for Galgotias context. An object containing {"course_code": "", "instructor": "", "date": "", "wooclap_links": []}. If any of these are missing from the prompt/history, set them to null.
+        - academic_level: Academic context if detected (e.g., "High School", "University", "PhD"). null if not academic.
+        - subject_domain: Broad subject category (e.g., "Computer Science", "History", "Business"). null if unknown.
 
         Output STRICT JSON:
         {
           "topic": "...", "audience": "...", "purpose": "...", "tone": "...",
-          "content_density": "...", "complexity": "...", "slides": 7, "output_format": "doc",
+          "content_density": "...", "complexity": "...", "slides": 7, "output_format": null,
           "deadline": null, "urgency": "...", "requires_docs": false, "is_revision": false, 
-          "agents": ["time"], "is_vague": false, "clarification_prompt": null
+          "agents": ["time"], "is_vague": false, "clarification_prompt": null, "client_context": null,
+          "academic_level": null, "subject_domain": null, "galgotias_metadata": null
         }
     `;
 
@@ -84,10 +90,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         const promptHasDeadline = hasDeadlineRegex.test(lowerPrompt);
 
         // 2. STERN VAGUENESS FILTER
-        // If the AI already extracted a topic and a deadline, trust it.
-        if (parsed.is_vague === false && parsed.topic && parsed.deadline) {
-            return parsed;
-        }
+        // We no longer return early here, so that output format and Galgotias rules can apply.
 
         // 3. Fallback logic for extraction misses
         if (!parsed.topic || parsed.topic.toLowerCase().includes('research topic') || (parsed.topic.length < 3 && !parsed.is_revision)) {
@@ -99,6 +102,39 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         } else if (parsed.is_vague && (promptHasDeadline || historyHasDeadline)) {
             // If we have a deadline but AI marked as vague, it's likely just missing a specific topic
             if (parsed.topic && !parsed.topic.toLowerCase().includes('topic')) {
+                parsed.is_vague = false;
+                parsed.clarification_prompt = null;
+            }
+        }
+
+        // 4. Fallback for output format (weaker LLMs copy the 'doc' template)
+        if (/\b(ppt|pptx|presentation|slides?|deck)\b/i.test(lowerPrompt)) {
+            parsed.output_format = 'ppt';
+        } else if (/\b(doc|docx|report|article|word)\b/i.test(lowerPrompt)) {
+            parsed.output_format = 'docx';
+        } else {
+            parsed.output_format = null;
+        }
+
+        // 5. Galgotias Metadata Intercept
+        const galgotiasKeywords = ['galgotias', 'lecture', 'teach', 'class', 'student', 'professor', 'university', 'faculty', 'syllabus', 'course', 'semester', 'academic'];
+        const isGalgotias = parsed.client_context?.toLowerCase().includes('galgotias') || 
+                            galgotiasKeywords.some(kw => lowerPrompt.includes(kw));
+
+        if (isGalgotias) {
+            parsed.client_context = 'Galgotias';
+            const gm = parsed.galgotias_metadata || {};
+            const missing = [];
+            
+            if (!gm.course_code || gm.course_code === "null") missing.push("Course Code");
+            if (!gm.instructor || gm.instructor === "null") missing.push("Instructor Name");
+            if (!gm.wooclap_links || gm.wooclap_links.length === 0) missing.push("Wooclap event code (or simply attach your QR screenshots using the + button)");
+            
+            if (missing.length > 0) {
+                parsed.is_vague = true;
+                parsed.clarification_prompt = `I need a few more details for the Galgotias Lecture. Please provide: ${missing.join(", ")}.`;
+            } else if (parsed.is_vague && parsed.clarification_prompt && parsed.clarification_prompt.includes('Galgotias')) {
+                // If it was vague solely because of Galgotias metadata, but it's now resolved
                 parsed.is_vague = false;
                 parsed.clarification_prompt = null;
             }

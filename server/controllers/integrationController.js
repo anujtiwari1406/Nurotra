@@ -202,3 +202,89 @@ exports.callbackGoogleAgent = async (req, res) => {
         res.status(500).send("Agent sync failed.");
     }
 };
+
+/**
+ * Slack OAuth - Step 1: Redirect user to Slack consent screen
+ * GET /api/integrations/slack/auth
+ */
+exports.authSlack = async (req, res) => {
+    try {
+        const userId = req.user._id;
+        const backendUrl = getBackendUrl();
+        const redirectUri = `${backendUrl}/api/integrations/slack/callback`;
+
+        const slackAuthUrl = new URL("https://slack.com/oauth/v2/authorize");
+        slackAuthUrl.searchParams.set("client_id", process.env.SLACK_CLIENT_ID);
+        slackAuthUrl.searchParams.set("scope", "chat:write,im:write,users:read");
+        slackAuthUrl.searchParams.set("user_scope", "identify");
+        slackAuthUrl.searchParams.set("redirect_uri", redirectUri);
+        slackAuthUrl.searchParams.set("state", userId.toString());
+
+        console.log(`[SlackAuth] Redirecting user ${userId} to Slack OAuth...`);
+        res.json({ url: slackAuthUrl.toString() });
+    } catch (error) {
+        console.error("Slack Auth Error:", error);
+        res.status(500).json({ success: false, message: "Failed to generate Slack auth URL." });
+    }
+};
+
+/**
+ * Slack OAuth - Step 2: Handle redirect from Slack, save tokens to user profile
+ * GET /api/integrations/slack/callback
+ */
+exports.callbackSlack = async (req, res) => {
+    const { code, state: userId, error: slackError } = req.query;
+
+    if (slackError) {
+        console.error(`[SlackCallback] Slack denied access: ${slackError}`);
+        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        return res.redirect(`${clientUrl}/dashboard?slack_error=${slackError}`);
+    }
+
+    if (!code || !userId) {
+        return res.status(400).send("Missing code or state parameter.");
+    }
+
+    try {
+        const axios = require("axios");
+        const backendUrl = getBackendUrl();
+        const redirectUri = `${backendUrl}/api/integrations/slack/callback`;
+
+        // Exchange the temporary code for a persistent access token
+        const response = await axios.post("https://slack.com/api/oauth.v2.access", null, {
+            params: {
+                client_id: process.env.SLACK_CLIENT_ID,
+                client_secret: process.env.SLACK_CLIENT_SECRET,
+                code,
+                redirect_uri: redirectUri
+            },
+            headers: { "Content-Type": "application/x-www-form-urlencoded" }
+        });
+
+        const data = response.data;
+
+        if (!data.ok) {
+            console.error("[SlackCallback] Token exchange failed:", data.error);
+            return res.status(500).send(`Slack auth failed: ${data.error}`);
+        }
+
+        // data.authed_user.id = Slack member ID of the user who installed the app
+        // data.access_token = Bot token for the workspace
+        const slackUserId = data.authed_user?.id;
+        const slackBotAccessToken = data.access_token;
+
+        console.log(`[SlackCallback] Slack connected for user ${userId}. Slack UID: ${slackUserId}`);
+
+        // Save to the user's profile in MongoDB
+        await User.findByIdAndUpdate(userId, {
+            slackBotAccessToken,
+            slackUserId
+        });
+
+        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        res.redirect(`${clientUrl}/dashboard?slack_connected=true`);
+    } catch (error) {
+        console.error("[SlackCallback] Error:", error.message);
+        res.status(500).send("Slack authentication failed. Please try again.");
+    }
+};

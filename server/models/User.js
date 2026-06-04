@@ -64,7 +64,11 @@ const UserSchema = new mongoose.Schema({
         of: String,
         default: {}
     },
-    extensionToken: { type: String }
+    extensionToken: { type: String },
+
+    // Slack Multi-Tenant OAuth Fields
+    slackBotAccessToken: { type: String },  // User-specific bot token from their Slack workspace
+    slackUserId: { type: String }           // The Slack member ID (e.g. U12345) of this user
 });
 
 // Encrypt password before save
