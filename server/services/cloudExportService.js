@@ -25,25 +25,18 @@ const path = require('path');
  * Robustly fetches an image and returns it as a Base64 string for embedding.
  * Fixes the "Red X" remote path issue in Node.js.
  */
-const fetchImageAsBase64 = (url) => {
-    return new Promise((resolve, reject) => {
-        const client = url.startsWith('https') ? https : http;
-        client.get(url, (res) => {
-            if (res.statusCode !== 200) {
-                res.resume();
-                return resolve(null);
-            }
-            const data = [];
-            res.on('data', (chunk) => data.push(chunk));
-            res.on('end', () => {
-                const buffer = Buffer.concat(data);
-                resolve(`data:${res.headers['content-type']};base64,${buffer.toString('base64')}`);
-            });
-        }).on('error', (err) => {
-            console.error("Cloud Image Fetch Failure:", err.message);
-            resolve(null);
-        });
-    });
+const fetchImageAsBase64 = async (url) => {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        return `data:${contentType};base64,${buffer.toString('base64')}`;
+    } catch (err) {
+        console.error("Cloud Image Fetch Failure:", err.message);
+        return null;
+    }
 };
 // dashboardExportService is now required inside generateBuffer to avoid circular dependency
 // const dashboardExportService = require('./dashboardExportService');
@@ -317,7 +310,9 @@ const rescueToFormat = (docData, ext) => {
         // image-less documents during communication fallbacks.
         if (rescued.slides && (Array.isArray(rescued.slides) && rescued.slides.length > 0)) {
             rescued.sections = rescued.slides.map(s => {
-                const blocks = (s.bullets || s.bullet_points || []).map(b => ({ type: 'paragraph', text: String(b) }));
+                const rawTextSources = s.paragraphs || s.bullets || s.bullet_points || s.content || s.text || [];
+                const textArray = Array.isArray(rawTextSources) ? rawTextSources : [rawTextSources];
+                const blocks = textArray.filter(b => typeof b === 'string' && b.trim().length > 0).map(b => ({ type: 'paragraph', text: String(b) }));
                 
                 // Use the hydrated Unsplash image_url if available
                 const imageUrl = s.image_url || null;
@@ -847,16 +842,25 @@ const generatePPTBuffer = async (data) => {
             // 1. HELPERS FOR DYNAMIC COMPONENTS
             const addTitle = (titleText, opts = {}) => {
                 const textStr = String(titleText || "Slide");
+                const isGalgotias = data.client_context === 'Galgotias';
                 slide.addText(textStr, {
-                    x: opts.x || SAFE_MARGIN, y: opts.y || 0.4, w: opts.w || '90%', h: opts.h || 0.8,
-                    fontSize: opts.fontSize || 36, bold: true, color: '000000',
-                    fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top'
+                    x: opts.x || (isGalgotias ? 2.8 : SAFE_MARGIN), 
+                    y: opts.y || (isGalgotias ? 0.2 : 0.4), 
+                    w: opts.w || (isGalgotias ? 5.9 : '90%'), 
+                    h: opts.h || (isGalgotias ? 0.6 : 0.8),
+                    fontSize: opts.fontSize || (isGalgotias ? 32 : 36), 
+                    bold: true, color: '000000',
+                    fontFace: theme.headingFont, 
+                    align: opts.align || (isGalgotias ? 'center' : 'left'), 
+                    valign: 'middle',
+                    wrap: true, shrinkText: true
                 });
             };
 
             const addText = (textValue, opts = {}) => {
+                const isGalgotias = data.client_context === 'Galgotias';
                 const options = {
-                    x: opts.x || SAFE_MARGIN, y: opts.y || 1.5, w: opts.w || '90%', h: opts.h || 5.0,
+                    x: opts.x || SAFE_MARGIN, y: opts.y || (isGalgotias ? 1.4 : 1.5), w: opts.w || '90%', h: opts.h || (isGalgotias ? 5.6 : 5.0),
                     fontSize: opts.fontSize || 18, color: contrastTextColor,
                     fontFace: theme.bodyFont, lineSpacing: 32, valign: 'top',
                     ...opts.animation ? { animate: opts.animation } : {}
@@ -868,18 +872,38 @@ const generatePPTBuffer = async (data) => {
                 }
             };
 
-            // 2. LIVE IMAGE FETCHING (Integrated with Base64 Fallback)
-            const imgQuery = s.imageQuery || s.imageHint || "";
+            // 2. LIVE IMAGE FETCHING (Unsplash + AI Fallback)
+            const isExplicitImage = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'].includes(layout);
+            const imgQuery = s.image_query || s.imageQuery || s.imageHint || (isExplicitImage ? s.title : "");
+            let slideBase64Image = null;
             if (imgQuery) {
-                const stockUrl = `https://loremflickr.com/1280/720/${encodeURIComponent(imgQuery.split(' ')[0])}`;
+                let stockUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(imgQuery)}?width=1280&height=720&nologo=true`;
                 try {
-                    const base64Data = await fetchImageAsBase64(stockUrl);
-                    if (base64Data) {
-                        slide.addImage({ data: base64Data, x: 0, y: 0, w: '100%', h: '100%', opacity: 15 });
+                    const accessKey = process.env.UNSPLASH_ACCESS_KEY;
+                    if (accessKey) {
+                        const unsplashRes = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(imgQuery)}&per_page=1&orientation=landscape`, {
+                            headers: { Authorization: `Client-ID ${accessKey}` }
+                        });
+                        const data = await unsplashRes.json();
+                        if (data?.results?.[0]?.urls?.regular) {
+                            stockUrl = data.results[0].urls.regular;
+                        }
                     }
+                } catch (e) {
+                    console.log("Unsplash fetch missed, using AI fallback...");
+                }
+
+                try {
+                    slideBase64Image = await fetchImageAsBase64(stockUrl);
                 } catch (e) {
                     console.error("Cloud Async Image Fetch Error:", e.message);
                 }
+            }
+
+            // Apply watermark if layout isn't explicitly handling the image
+            const explicitImageLayouts = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'];
+            if (slideBase64Image && !explicitImageLayouts.includes(layout)) {
+                slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%', transparency: 85 });
             }
 
             // 3. NATIVE CHART ENGINE (Standardized)
@@ -1135,8 +1159,9 @@ const generatePPTBuffer = async (data) => {
                     slide.addShape(pres.ShapeType.line, { x: SAFE_MARGIN, y: 4.0, w: 9.0, h: 0, line: { color: accent, width: 3 } });
                     steps.slice(0, 5).forEach((step, idx) => {
                         const x = SAFE_MARGIN + (idx * 1.8);
+                        const stepStr = typeof step === 'object' ? `${step.date || step.label || ''}\n${step.detail || step.title || step.text || ''}`.trim() : String(step);
                         slide.addShape(pres.ShapeType.ellipse, { x: x + 0.7, y: 3.8, w: 0.4, h: 0.4, fill: accent });
-                        slide.addText(String(step), { x: x, y: idx % 2 === 0 ? 3.0 : 4.5, w: 1.8, fontSize: 12, color: contrastTextColor, align: 'center', fontFace: theme.bodyFont });
+                        slide.addText(stepStr, { x: x, y: idx % 2 === 0 ? 3.0 : 4.5, w: 1.8, fontSize: 12, color: contrastTextColor, align: 'center', fontFace: theme.bodyFont });
                     });
                     break;
                 }
@@ -1188,7 +1213,25 @@ const generatePPTBuffer = async (data) => {
                     break;
                 }
 
+                case 'IMAGE_SPLIT': {
+                    const splitPos = s.splitRatio || 50; // percentage
+                    const imgOnLeft = s.imageSide !== 'right';
+                    const textX = imgOnLeft ? (splitPos + 5) + '%' : '5%';
+                    const textW = (100 - splitPos - 10) + '%';
+                    const imgX = imgOnLeft ? '0%' : (100 - splitPos) + '%';
+
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: imgX, y: 0, w: splitPos + '%', h: '100%' });
+                    }
+                    slide.addText(String(s.title || ""), { x: textX, y: '20%', w: textW, fontSize: 32, bold: true, color: accent, fontFace: theme.headingFont });
+                    addText(s.bullets || s.text || "", { x: textX, y: '35%', w: textW });
+                    break;
+                }
+
                 case 'IMAGE_FULL':
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%' });
+                    }
                     slide.addText(String(s.title || ""), {
                         x: 0, y: '80%', w: '100%', h: 1.0,
                         fontSize: 40, bold: true, color: 'FFFFFF',
@@ -1196,13 +1239,47 @@ const generatePPTBuffer = async (data) => {
                     });
                     break;
 
+                case 'PROCESS_FLOW':
+                case 'CONCEPT_MAP': {
+                    addTitle(s.title);
+                    if (s.subtitle) addText(s.subtitle, { y: '20%', fontSize: 20 });
+                    
+                    const flowSteps = s.visual_instruction || s.bullets || [];
+                    if (flowSteps.length > 0) {
+                        const stepWidth = 80 / flowSteps.length;
+                        flowSteps.forEach((step, idx) => {
+                            const xPos = 10 + (idx * stepWidth);
+                            slide.addShape(pres.ShapeType.rect, { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fill: accent, 
+                                line: { color: 'FFFFFF', width: 2 } 
+                            });
+                            slide.addText(String(step), { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' 
+                            });
+                            
+                            // Draw connecting arrow if not last step
+                            if (idx < flowSteps.length - 1) {
+                                slide.addShape(pres.ShapeType.rightArrow, {
+                                    x: `${xPos + stepWidth - 2.5}%`, y: '48%', w: '3%', h: '8%',
+                                    fill: 'AAAAAA', line: { color: 'AAAAAA' }
+                                });
+                            }
+                        });
+                    }
+                    break;
+                }
+
                 case 'BULLETS':
                 default: {
                     addTitle(s.title);
                     const hasCodeBlock = s.code_snippet && typeof s.code_snippet === 'string' && s.code_snippet.trim();
                     const hasSlideTable = s.table && s.table.headers && s.table.rows;
                     const bulletHeight = (hasCodeBlock || hasSlideTable) ? 2.3 : 5.0;
-                    addText(s.bullets || s.text || "", { h: bulletHeight });
+                    
+                    let b = s.bullets || s.text || s.content || s.description || s.details || [];
+                    addText(b, { h: bulletHeight });
                     break;
                 }
             }
@@ -1318,6 +1395,15 @@ const generatePPTBuffer = async (data) => {
                     }
                 } catch (qrErr) {
                     console.warn(`[PPTX] Failed to render QR/uploaded image`, qrErr.message);
+                }
+            }
+
+            // 8. ADD SPEAKER NOTES (For Engaging Lectures)
+            if (s.speaker_notes) {
+                try {
+                    slide.addNotes(String(s.speaker_notes));
+                } catch (notesErr) {
+                    console.warn(`[PPTX] Failed to add speaker notes`, notesErr.message);
                 }
             }
         }

@@ -20,6 +20,8 @@ const UserSchema = new mongoose.Schema({
     googleRefreshToken: { type: String },
     zoomAccessToken: { type: String },
     zoomRefreshToken: { type: String },
+    microsoftAccessToken: { type: String },
+    microsoftRefreshToken: { type: String },
     seenMatches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
     // Admin Control Room Fields

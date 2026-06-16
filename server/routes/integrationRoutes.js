@@ -17,6 +17,12 @@ router.get("/zoom/auth", protect, integrationController.authZoom);
 // /api/integrations/zoom/callback - redirect from Zoom
 router.get("/zoom/callback", integrationController.callbackZoom);
 
+// /api/integrations/microsoft/auth - requires user to be logged in
+router.get("/microsoft/auth", protect, integrationController.authMicrosoft);
+
+// /api/integrations/microsoft/callback - redirect from Microsoft
+router.get("/microsoft/callback", integrationController.callbackMicrosoft);
+
 // --- AGENT IDENTITY ROUTES (New: Dedicated for Action Agent) ---
 router.get("/agent/google/auth", protect, integrationController.authGoogleAgent);
 router.get("/agent/google/callback", integrationController.callbackGoogleAgent);

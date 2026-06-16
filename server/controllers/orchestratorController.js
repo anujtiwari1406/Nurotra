@@ -173,10 +173,10 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         mergedIntentData = {
             ...prev,
             ...analyzerResult,
-            topic: analyzerResult.topic || prev.topic,
-            output_format: analyzerResult.output_format || prev.output_format,
-            audience: analyzerResult.audience || prev.audience,
-            purpose: analyzerResult.purpose || prev.purpose,
+            topic: prev.topic || analyzerResult.topic,
+            output_format: prev.output_format || analyzerResult.output_format,
+            audience: prev.audience || analyzerResult.audience,
+            purpose: prev.purpose || analyzerResult.purpose,
             // Merge galgotias_metadata specifically, preventing nulls from overriding existing values
             galgotias_metadata: {
                 course_code: analyzerResult.galgotias_metadata?.course_code || prev.galgotias_metadata?.course_code,
@@ -213,8 +213,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             });
             
             if (gm.course_code && gm.instructor && (hasWooclap || hasUploads)) {
-                mergedIntentData.is_vague = false;
-                mergedIntentData.clarification_prompt = null;
+                if (!mergedIntentData.topic) {
+                    mergedIntentData.is_vague = true;
+                    mergedIntentData.clarification_prompt = "Thanks! Lastly, what specifically should the presentation be about?";
+                } else {
+                    mergedIntentData.is_vague = false;
+                    mergedIntentData.clarification_prompt = null;
+                }
             } else {
                 const missing = [];
                 if (!gm.course_code || gm.course_code === "null") missing.push("Course Code");

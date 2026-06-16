@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const Project = require("../models/Project");
 const Document = require("../models/Document");
 const WorkspaceFile = require("../models/WorkspaceFile");
@@ -8,6 +10,8 @@ const structurePlanner = require("./agents/structurePlanner");
 const contentGenerator = require("./agents/contentGenerator");
 const designEngine = require("./agents/designEngine");
 const renderingEngine = require("./agents/renderingEngine");
+const pedagogyEngine = require("./agents/pedagogyEngine");
+const educationalReviewer = require("./agents/educationalReviewer");
 const { getTemporalContext } = require("../utils/timeHelper");
 const { runDocumentAnalysis } = require("./documentAnalysisService");
 const NuroMemory = require("../models/NuroMemory");
@@ -98,16 +102,6 @@ const docsAgentService = {
                     fileName: f.originalname
                 }));
 
-            // [NEW] Extract Previous Document State from history for Revisions
-            let previousState = "";
-            if (Array.isArray(history)) {
-                const lastDocMsg = [...history].reverse().find(m => m.document || m.content?.includes('###'));
-                if (lastDocMsg) {
-                    previousState = `\n\n### [CURRENT DOCUMENT STATE - FOR REVISION]:\n${lastDocMsg.text || lastDocMsg.content || ""}`;
-                }
-            }
-            sourceContent += previousState;
-
             const multimediaBrief = multimediaContext.map(mm => ({
                 fileName: mm.fileName,
                 mimeType: mm.mimeType,
@@ -149,9 +143,26 @@ const docsAgentService = {
             
             const classification = await classifier.classifyType(activePrompt, intentData, multimediaBrief, temporalContext);
             
+            // [NEW] Stage 2.5: Pedagogy Engine for Educational Contexts
+            let domainRules = null;
+            if (intentData.output_format === 'ppt' || intentData.output_format === 'pptx' || intentData.academic_level || intentData.client_context === 'Galgotias') {
+                if (sendLiveLog) sendLiveLog("Initializing Pedagogy Engine for domain-specific instructional design...");
+                domainRules = await pedagogyEngine.getDomainTemplate(intentData.topic || activePrompt, intentData);
+                intentData.domainRules = domainRules;
+                log("[DocsAgent] Pedagogy Rules Applied", { domain: domainRules.domain });
+            }
+
             // [CHAIN FIX]: Ensure the template mode from the classifier is echoed back into intentData
             if (classification.template_mode) {
                 intentData.client_context = classification.template_mode;
+            }
+
+            // [NEW] Extract Previous Document State from history for Revisions (moved here to avoid TDZ)
+            if (Array.isArray(history) && intentData.is_revision) {
+                const lastDocMsg = [...history].reverse().find(m => m.document || m.content?.includes('###'));
+                if (lastDocMsg) {
+                    sourceContent += `\n\n### [CURRENT DOCUMENT STATE - FOR REVISION]:\n${lastDocMsg.text || lastDocMsg.content || ""}`;
+                }
             }
 
             // 3. Stage 2.5: PPT Interception — inject PPT skill reference then fall through to main pipeline
@@ -184,6 +195,14 @@ const docsAgentService = {
             const structure = await structurePlanner.generateStructure(activePrompt, intentData, classification, sourceContent, multimediaContext, temporalContext);
             log("[DocsAgent] Structure Planned", { sectionCount: structure?.sections?.length });
             
+            // [DEBUG MODE] Dump the structure planner output
+            try {
+                fs.writeFileSync(path.join(__dirname, '..', '..', 'debug_structurePlanner.json'), JSON.stringify(structure, null, 2));
+                console.log("[DEBUG] Successfully wrote debug_structurePlanner.json");
+            } catch (err) {
+                console.error("[DEBUG] Failed to write debug_structurePlanner.json", err);
+            }
+
             let content;
             let hydratedSlides;
             let finalOutput;
@@ -200,12 +219,71 @@ const docsAgentService = {
                 content = await contentGenerator.generateContent(promptWithQA, intentData, structure, sourceContent, multimediaContext);
                 log(`[DocsAgent] Content Generated (Attempt ${qaAttempts + 1})`, { slidesCount: content?.slides?.length });
 
+                // [DEBUG MODE] Dump the content generator output
+                try {
+                    fs.writeFileSync(path.join(__dirname, '..', '..', `debug_contentGenerator_attempt_${qaAttempts + 1}.json`), JSON.stringify(content, null, 2));
+                    console.log(`[DEBUG] Successfully wrote debug_contentGenerator_attempt_${qaAttempts + 1}.json`);
+                } catch (err) {
+                    console.error(`[DEBUG] Failed to write debug_contentGenerator_attempt_${qaAttempts + 1}.json`, err);
+                }
+
                 if (!content || !content.slides || content.slides.length === 0) {
                     console.warn("[DocsAgent] Validation Failed: No content generated.");
                     if (qaAttempts >= MAX_QA_ATTEMPTS - 1) throw new Error("Content synthesis failed to produce valid slides after multiple attempts.");
                     qaFeedback = "You generated zero slides or empty content. You MUST generate valid slides.";
                     qaAttempts++;
                     continue;
+                }
+
+                // [NEW] Structural Integrity Validation (Assert Content Generator didn't alter Structure Planner)
+                let structuralMismatch = null;
+                if (structure.sections && content.slides.length !== structure.sections.length) {
+                    structuralMismatch = `You generated ${content.slides.length} slides, but the STRUCTURE required exactly ${structure.sections.length} slides. You MUST NOT add or remove slides.`;
+                } else if (structure.sections) {
+                    for (let i = 0; i < structure.sections.length; i++) {
+                        const planner = structure.sections[i];
+                        const generated = content.slides[i];
+                        if (generated.title !== planner.title) {
+                            structuralMismatch = `Slide ${i+1} title mismatch. Expected "${planner.title}", got "${generated.title}". You MUST preserve titles exactly.`;
+                            break;
+                        }
+                        if (generated.layoutType !== planner.layoutType) {
+                            structuralMismatch = `Slide ${i+1} layout mismatch. Expected "${planner.layoutType}", got "${generated.layoutType}". You MUST preserve layouts exactly.`;
+                            break;
+                        }
+                    }
+                }
+
+                if (structuralMismatch) {
+                    console.warn("[DocsAgent] Structural Integrity Failed:", structuralMismatch);
+                    if (qaAttempts >= MAX_QA_ATTEMPTS - 1) {
+                        console.warn("Max QA attempts reached on Structural Mismatch, proceeding with best effort.");
+                    } else {
+                        qaFeedback = `[CRITICAL STRUCTURAL ERROR]: ${structuralMismatch}\nYou are a content filler, not a planner. You MUST perfectly preserve the titles and layoutTypes provided in the [STRUCTURE] array without changing them.`;
+                        if (sendLiveLog) sendLiveLog(`Structural mismatch detected. Regenerating to enforce exact slide titles and layouts...`);
+                        qaAttempts++;
+                        continue;
+                    }
+                }
+
+                // [NEW] Educational Reviewer
+                if (intentData.domainRules && content.slides.length > 0) {
+                    if (sendLiveLog) sendLiveLog("Running Educational Reviewer (Clarity, Engagement, Pedagogy)...");
+                    const eduReview = await educationalReviewer.evaluateSlides(content.slides, intentData.topic || activePrompt);
+                    if (!eduReview.passed) {
+                        log(`[DocsAgent] Educational Review Failed (Attempt ${qaAttempts + 1})`, { score: eduReview.average_score });
+                        console.warn("[DocsAgent] EduReview Issues:", eduReview.issues);
+                        if (qaAttempts >= MAX_QA_ATTEMPTS - 1) {
+                            console.warn("Max QA attempts reached on EduReview, proceeding with best effort.");
+                        } else {
+                            qaFeedback = `[PEDAGOGY AUDIT FAILED] Score: ${eduReview.average_score}/10. Issues to fix:\n` + eduReview.issues.map(iss => `- ${iss}`).join("\n");
+                            if (sendLiveLog) sendLiveLog(`Pedagogy review failed. Regenerating to improve educational quality...`);
+                            qaAttempts++;
+                            continue;
+                        }
+                    } else {
+                        log(`[DocsAgent] Educational Review Passed`, { score: eduReview.average_score });
+                    }
                 }
                 
                 if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");

@@ -19,25 +19,18 @@ const { exec } = require('child_process');
  * Robustly fetches an image and returns it as a Base64 string for embedding.
  * Fixes the "Red X" remote path issue in Node.js.
  */
-const fetchImageAsBase64 = (url) => {
-    return new Promise((resolve, reject) => {
-        const client = url.startsWith('https') ? https : http;
-        client.get(url, (res) => {
-            if (res.statusCode !== 200) {
-                res.resume();
-                return resolve(null);
-            }
-            const data = [];
-            res.on('data', (chunk) => data.push(chunk));
-            res.on('end', () => {
-                const buffer = Buffer.concat(data);
-                resolve(`data:${res.headers['content-type']};base64,${buffer.toString('base64')}`);
-            });
-        }).on('error', (err) => {
-            console.error("Image Fetch Failure:", err.message);
-            resolve(null);
-        });
-    });
+const fetchImageAsBase64 = async (url) => {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        return `data:${contentType};base64,${buffer.toString('base64')}`;
+    } catch (err) {
+        console.error("Image Fetch Failure:", err.message);
+        return null;
+    }
 };
 
 // Use a dynamic base path relative to the project root
@@ -320,18 +313,38 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 }
             };
 
-            // 2. LIVE IMAGE FETCHING (Integrated with Base64 Fallback)
-            const imgQuery = s.imageQuery || s.imageHint || "";
+            // 2. LIVE IMAGE FETCHING (Unsplash + AI Fallback)
+            const isExplicitImage = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'].includes(layout);
+            const imgQuery = s.image_query || s.imageQuery || s.imageHint || (isExplicitImage ? s.title : "");
+            let slideBase64Image = null;
             if (imgQuery) {
-                const stockUrl = `https://loremflickr.com/1280/720/${encodeURIComponent(imgQuery.split(' ')[0])}`;
+                let stockUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(imgQuery)}?width=1280&height=720&nologo=true`;
                 try {
-                    const base64Data = await fetchImageAsBase64(stockUrl);
-                    if (base64Data) {
-                        slide.addImage({ data: base64Data, x: 0, y: 0, w: '100%', h: '100%', opacity: 15 });
+                    const accessKey = process.env.UNSPLASH_ACCESS_KEY;
+                    if (accessKey) {
+                        const unsplashRes = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(imgQuery)}&per_page=1&orientation=landscape`, {
+                            headers: { Authorization: `Client-ID ${accessKey}` }
+                        });
+                        const data = await unsplashRes.json();
+                        if (data?.results?.[0]?.urls?.regular) {
+                            stockUrl = data.results[0].urls.regular;
+                        }
                     }
+                } catch (e) {
+                    console.log("Unsplash fetch missed, using AI fallback...");
+                }
+
+                try {
+                    slideBase64Image = await fetchImageAsBase64(stockUrl);
                 } catch (e) {
                     console.error("Async Image Fetch Error:", e.message);
                 }
+            }
+
+            // Apply watermark if layout isn't explicitly handling the image
+            const explicitImageLayouts = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'];
+            if (slideBase64Image && !explicitImageLayouts.includes(layout)) {
+                slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%', transparency: 85 });
             }
 
             // 3. NATIVE CHART ENGINE (Flexible Integration)
@@ -437,24 +450,28 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 case 'IMAGE_SPLIT': {
                     const splitPos = s.splitRatio || 50; // percentage
                     const imgOnLeft = s.imageSide !== 'right';
-                    const textX = imgOnLeft ? (splitPos + 5) / 10 + '%' : '5%';
+                    const textX = imgOnLeft ? (splitPos + 5) + '%' : '5%';
                     const textW = (100 - splitPos - 10) + '%';
-                    const imgX = imgOnLeft ? 0 : (100 - splitPos) / 10;
+                    const imgX = imgOnLeft ? '0%' : (100 - splitPos) + '%';
 
-                    if (s.image_url) {
-                        try {
-                            const base64Data = await fetchImageAsBase64(s.image_url);
-                            if (base64Data) {
-                                slide.addImage({ data: base64Data, x: imgX, y: 0, w: splitPos / 10, h: '100%' });
-                            }
-                        } catch (e) {
-                            console.error("Async Image Split Error:", e.message);
-                        }
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: imgX, y: 0, w: splitPos + '%', h: '100%' });
                     }
                     slide.addText(String(s.title || ""), { x: textX, y: '20%', w: textW, fontSize: 32, bold: true, color: accent, fontFace: theme.headingFont });
                     addText(s.bullets || s.text || "", { x: textX, y: '35%', w: textW });
                     break;
                 }
+
+                case 'IMAGE_FULL':
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%' });
+                    }
+                    slide.addText(String(s.title || ""), {
+                        x: 0, y: '80%', w: '100%', h: 1.0,
+                        fontSize: 40, bold: true, color: 'FFFFFF',
+                        fontFace: font, align: 'center', fill: { color: '000000', transparency: 60 }
+                    });
+                    break;
 
                 case 'SWOT': {
                     addTitle("SWOT Analysis", { align: 'center' });
@@ -469,6 +486,36 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                             addText(s.bullets[i], { x: x + 0.2, y: y + 0.6, w: 3.9, fontSize: 14 });
                         }
                     });
+                    break;
+                case 'PROCESS_FLOW':
+                case 'CONCEPT_MAP': {
+                    addTitle(s.title);
+                    if (s.subtitle) addText(s.subtitle, { y: '20%', fontSize: 20 });
+                    
+                    const flowSteps = s.visual_instruction || s.bullets || [];
+                    if (flowSteps.length > 0) {
+                        const stepWidth = 80 / flowSteps.length;
+                        flowSteps.forEach((step, idx) => {
+                            const xPos = 10 + (idx * stepWidth);
+                            slide.addShape(pres.ShapeType.rect, { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fill: accent, 
+                                line: { color: 'FFFFFF', width: 2 } 
+                            });
+                            slide.addText(String(step), { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' 
+                            });
+                            
+                            // Draw connecting arrow if not last step
+                            if (idx < flowSteps.length - 1) {
+                                slide.addShape(pres.ShapeType.rightArrow, {
+                                    x: `${xPos + stepWidth - 2.5}%`, y: '48%', w: '3%', h: '8%',
+                                    fill: 'AAAAAA', line: { color: 'AAAAAA' }
+                                });
+                            }
+                        });
+                    }
                     break;
                 }
 

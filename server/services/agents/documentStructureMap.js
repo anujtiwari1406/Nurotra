@@ -8,58 +8,58 @@ const DOCUMENT_STRUCTURES = {
     pitch_deck: {
         description: "A startup or product pitch deck to investors or clients.",
         slide_sequence: [
-            "title — dark bg, large centered text, tagline",
-            "problem — stat callout left, description right",
-            "solution — 3-icon grid with labels",
-            "market_size — large number callout, TAM/SAM/SOM",
-            "product — screenshot left, 3 bullet features right",
-            "traction — timeline or chart",
-            "team — photo grid with names/roles",
-            "ask — dark bg, single centered CTA"
+            "Slide 1: TITLE_COVER — dark bg, large centered text, tagline",
+            "Slide 2: IMAGE_SPLIT — problem stat callout left, image right",
+            "Slide 3: THREE_COLUMNS — solution 3-icon grid with labels",
+            "Slide 4: BIG_FACT — large number callout, TAM/SAM/SOM",
+            "Slide 5: IMAGE_SPLIT — product features left, image right",
+            "Slide 6: DATA_GRID — traction timeline or chart",
+            "Slide 7: IMAGE_SPLIT — team photo grid with names/roles",
+            "Slide 8: TITLE_COVER — dark bg, single centered CTA ask"
         ]
     },
     status_report: {
         description: "A professional project or team status report.",
         slide_sequence: [
-            "title — date and project name",
-            "executive_summary — 3 KPI callouts",
-            "progress — horizontal timeline",
-            "risks — two-column table",
-            "next_steps — numbered list with owners"
+            "Slide 1: TITLE_COVER — date and project name",
+            "Slide 2: BULLETS — executive summary 3 KPI callouts",
+            "Slide 3: PROCESS_FLOW — horizontal timeline",
+            "Slide 4: IMAGE_SPLIT — risks two-column text with image",
+            "Slide 5: BULLETS — next steps numbered list with owners"
         ]
     },
     training_deck: {
         description: "An educational presentation or workshop material.",
         slide_sequence: [
-            "title — dark bg, bold title",
-            "agenda — simple bulleted list",
-            "concept_intro — definition left, graphic right",
-            "example — real-world scenario (two-column)",
-            "practice — activity or quiz layout",
-            "summary — key takeaways checklist"
+            "Slide 1: TITLE_COVER — dark bg, bold title",
+            "Slide 2: BULLETS — agenda simple bulleted list",
+            "Slide 3: IMAGE_SPLIT — concept intro left, image right",
+            "Slide 4: IMAGE_SPLIT — real-world example left, image right",
+            "Slide 5: IMAGE_FULL — practice activity or quiz layout",
+            "Slide 6: BULLETS — summary key takeaways checklist"
         ]
     },
     technical_architecture: {
         description: "A presentation explaining software systems, code, or engineering.",
         slide_sequence: [
-            "title — dark bg, system name",
-            "overview — high-level bullet summary",
-            "architecture_diagram — full-bleed image",
-            "core_components — 3-column feature grid",
-            "code_example — ide-style dark code block",
-            "performance — data table or chart",
-            "next_steps — bulleted list"
+            "Slide 1: TITLE_COVER — dark bg, system name",
+            "Slide 2: BULLETS — high-level bullet summary",
+            "Slide 3: IMAGE_FULL — architecture diagram full-bleed",
+            "Slide 4: THREE_COLUMNS — 3-column feature grid",
+            "Slide 5: BULLETS — ide-style dark code block",
+            "Slide 6: DATA_GRID — performance data table or chart",
+            "Slide 7: BULLETS — next steps bulleted list"
         ]
     },
     default_presentation: {
         description: "A standard professional presentation.",
         slide_sequence: [
-            "title — dark bg, large centered text",
-            "executive_summary — stat callout and bullets",
-            "key_points — two-column comparison or list",
-            "deep_dive — detailed text with image",
-            "data_insight — chart or data table",
-            "conclusion — dark bg, summary bullets"
+            "Slide 1: TITLE_COVER — dark bg, large centered text",
+            "Slide 2: BIG_FACT — stat callout and bullets",
+            "Slide 3: IMAGE_SPLIT — key points text left, image right",
+            "Slide 4: IMAGE_SPLIT — deep dive text left, image right",
+            "Slide 5: DATA_GRID — chart or data table",
+            "Slide 6: TITLE_COVER — dark bg, summary bullets"
         ]
     },
     galgotias_lecture: {
@@ -68,8 +68,8 @@ const DOCUMENT_STRUCTURES = {
             "Slide 1: TITLE_COVER — Course, Session, Instructor info",
             "Slide 2: BULLETS — Session Outline",
             "Slide 3: BULLETS — Learning Outcomes (LO 1 and LO 2)",
-            "Slide 4: THREE_COLUMNS — Core Concepts",
-            "Slide 5: DIAGONAL_SPLIT — Detailed Explanation",
+            "Slide 4: IMAGE_SPLIT — Core Concepts (Text on left, relevant Image on right)",
+            "Slide 5: IMAGE_SPLIT — Detailed Explanation (Text on left, relevant Image on right)",
             "Slide 6: IMAGE_FULL — Learning Activity 1 (Requires QR Code)",
             "Slide 7: IMAGE_FULL — Learning Activity 2 (Requires QR Code)",
             "Slide 8: IMAGE_FULL — Review and Reflection (Requires QR Code)"

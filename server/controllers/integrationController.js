@@ -139,6 +139,67 @@ exports.callbackZoom = async (req, res) => {
 };
 
 /**
+ * Microsoft 365 Integration Logic
+ */
+exports.authMicrosoft = (req, res) => {
+    const userId = req.user._id;
+    const redirectUri = `${getBackendUrl()}/api/integrations/microsoft/callback`;
+    // We request scopes for OneDrive (Files.ReadWrite.All) and Outlook (Mail.Send)
+    const scope = "User.Read Files.ReadWrite.All Mail.Send offline_access";
+    
+    const url = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize` +
+        `?client_id=${process.env.MICROSOFT_CLIENT_ID}` +
+        `&response_type=code` +
+        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+        `&response_mode=query` +
+        `&scope=${encodeURIComponent(scope)}` +
+        `&state=${userId}`;
+        
+    res.redirect(url);
+};
+
+exports.callbackMicrosoft = async (req, res) => {
+    const { code, state: userId, error: msError } = req.query;
+    
+    if (msError) {
+        console.error(`[MicrosoftCallback] Error: ${msError}`);
+        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        return res.redirect(`${clientUrl}/dashboard?microsoft_error=${msError}`);
+    }
+    if (!code || !userId) return res.status(400).send("No code provided.");
+
+    try {
+        const redirectUri = `${getBackendUrl()}/api/integrations/microsoft/callback`;
+        const axios = require("axios"); 
+        
+        const params = new URLSearchParams();
+        params.append('client_id', process.env.MICROSOFT_CLIENT_ID);
+        params.append('scope', 'User.Read Files.ReadWrite.All Mail.Send offline_access');
+        params.append('code', code);
+        params.append('redirect_uri', redirectUri);
+        params.append('grant_type', 'authorization_code');
+        params.append('client_secret', process.env.MICROSOFT_CLIENT_SECRET);
+
+        const response = await axios.post('https://login.microsoftonline.com/common/oauth2/v2.0/token', params, {
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            }
+        });
+
+        await User.findByIdAndUpdate(userId, {
+            microsoftAccessToken: response.data.access_token,
+            microsoftRefreshToken: response.data.refresh_token
+        });
+
+        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        res.redirect(`${clientUrl}/dashboard?microsoft_connected=true`);
+    } catch (error) {
+        console.error("Microsoft Callback Error:", error.response?.data || error.message);
+        res.status(500).send("Microsoft Authentication failed.");
+    }
+};
+
+/**
  * Action Agent: Google Auth
  * Specialized flow to secure a Refresh Token for the Browser Agent.
  */

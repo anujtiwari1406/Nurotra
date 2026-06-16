@@ -38,7 +38,9 @@ const renderOutput = async (processedData, format) => {
             // Map 'slides' from content generator to 'sections' for the Word engine
             if (processedData.slides && !processedData.sections) {
                 processedData.sections = processedData.slides.map(s => {
-                    const blocks = (s.bullets || []).map(b => ({ type: 'paragraph', text: b }));
+                    const rawTextSources = s.paragraphs || s.bullets || s.content || s.text || [];
+                    const textArray = Array.isArray(rawTextSources) ? rawTextSources : [rawTextSources];
+                    const blocks = textArray.filter(b => typeof b === 'string' && b.trim().length > 0).map(b => ({ type: 'paragraph', text: b }));
 
                     // Inject a table block if present
                     if (s.table && s.table.headers && s.table.rows) {

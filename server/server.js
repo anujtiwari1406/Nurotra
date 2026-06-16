@@ -154,10 +154,11 @@ connectDB().then(() => {
     }).catch(err => console.error("[RECOVERY] Failed to reset tasks:", err.message));
 
     server.listen(PORT, () => {
+
         console.log(`\n================================================`);
-        console.log(`🚀 NUROTRA BACKEND ACTIVE ON PORT ${PORT}`);
-        console.log(`🕒 System Time: ${new Date().toISOString()}`);
-        console.log(`📡 OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
+        console.log(` NUROTRA BACKEND ACTIVE ON PORT ${PORT}`);
+        console.log(` System Time: ${new Date().toISOString()}`);
+        console.log(` OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
         console.log(`================================================\n`);
 
         // Start Temporal Worker

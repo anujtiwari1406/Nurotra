@@ -7,7 +7,13 @@ const aiService = require("../aiService");
 const analyzeIntent = async (prompt, history = [], multimediaContext = [], temporalContext = "", userMemory = null, relationshipContext = "") => {
     // Format history for the LLM
     const historyString = Array.isArray(history)
-        ? history.map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text || m.content}`).join("\n")
+        ? history.map(m => {
+              let c = m.text || m.content || "";
+              if (c.length > 500 && m.role !== 'user') {
+                  c = c.substring(0, 500) + "... [CONTENT TRUNCATED FOR LENGTH]";
+              }
+              return `${m.role === 'user' ? 'User' : 'Assistant'}: ${c}`;
+          }).join("\n")
         : "No previous history.";
 
     // Contextual Injection
@@ -36,8 +42,8 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         1. Contextual Awareness: Check [CONVERSATION HISTORY] first. If a topic or deadline was mentioned earlier, USE IT. Do not ask for it again.
         2. Minimal Friction: If the user provides a topic and a deadline (e.g., "Report on Indian Constitution in 2 min"), is_vague MUST be false.
         3. Implicit Inference: If the user mentions "report", "article", or "constitution", output_format is "docx".
-        4. TOPIC EXTRACTION: Be specific. Do not use generic terms like "Research Topic". Extract the actual subject (e.g., "Indian Constitution").
-        5. GALGOTIAS INFERENCE: If the user mentions words like "lecture", "teach", "class", "professor", or "students", you MUST infer this is for Galgotias University, and set client_context to "Galgotias".
+        4. TOPIC EXTRACTION: Be specific. Extract the actual subject (e.g., "Indian Constitution"). If the user is merely answering a clarification question about metadata (e.g., providing an instructor name or course code like "Smith, CS101"), DO NOT extract that as the topic. Leave topic as null unless they explicitly state a subject.
+        5. GALGOTIAS INFERENCE: If the user explicitly mentions words like "galgotias", "lecture", "teaching", "teach", or "classroom", you MUST infer this is for Galgotias University, and set client_context to "Galgotias". Do NOT infer Galgotias for general academic terms like "faculty", "university", or "project" unless explicitly instructed.
         
         [TEMPORAL CONTEXT]:
         ${temporalContext || "No specific temporal context provided."}
@@ -93,9 +99,12 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         // We no longer return early here, so that output format and Galgotias rules can apply.
 
         // 3. Fallback logic for extraction misses
-        if (!parsed.topic || parsed.topic.toLowerCase().includes('research topic') || (parsed.topic.length < 3 && !parsed.is_revision)) {
+        const weakTopics = ['topic', 'research topic', 'lecture', 'presentation', 'ppt', 'deck', 'slides', 'document', 'report', 'lecture ppt', 'the lecture ppt', 'a lecture ppt'];
+        const isWeakTopic = !parsed.topic || parsed.topic.length < 3 || weakTopics.includes(parsed.topic.toLowerCase().trim());
+        if (isWeakTopic && !parsed.is_revision) {
             parsed.is_vague = true;
-            parsed.clarification_prompt = "What specifically should the task be about?";
+            parsed.clarification_prompt = "What specifically should the presentation or document be about?";
+            parsed.topic = null;
         } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline) {
             parsed.is_vague = true;
             parsed.clarification_prompt = "When do you need this completed?";
@@ -117,9 +126,9 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         }
 
         // 5. Galgotias Metadata Intercept
-        const galgotiasKeywords = ['galgotias', 'lecture', 'teach', 'class', 'student', 'professor', 'university', 'faculty', 'syllabus', 'course', 'semester', 'academic'];
+        const galgotiasKeywords = ['galgotias', 'lecture', 'teaching', 'teach', 'classroom'];
         const isGalgotias = parsed.client_context?.toLowerCase().includes('galgotias') || 
-                            galgotiasKeywords.some(kw => lowerPrompt.includes(kw));
+                            galgotiasKeywords.some(kw => new RegExp(`\\b${kw}\\b`, 'i').test(lowerPrompt));
 
         if (isGalgotias) {
             parsed.client_context = 'Galgotias';
@@ -132,8 +141,12 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
             
             if (missing.length > 0) {
                 parsed.is_vague = true;
-                parsed.clarification_prompt = `I need a few more details for the Galgotias Lecture. Please provide: ${missing.join(", ")}.`;
-            } else if (parsed.is_vague && parsed.clarification_prompt && parsed.clarification_prompt.includes('Galgotias')) {
+                if (parsed.clarification_prompt && parsed.topic === null) {
+                    parsed.clarification_prompt = `${parsed.clarification_prompt}\n\nAdditionally, I need a few details for the Galgotias Lecture: ${missing.join(", ")}.`;
+                } else {
+                    parsed.clarification_prompt = `I need a few more details for the Galgotias Lecture. Please provide: ${missing.join(", ")}.`;
+                }
+            } else if (parsed.is_vague && parsed.clarification_prompt && parsed.clarification_prompt.includes('Galgotias') && parsed.topic) {
                 // If it was vague solely because of Galgotias metadata, but it's now resolved
                 parsed.is_vague = false;
                 parsed.clarification_prompt = null;
