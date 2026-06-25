@@ -14,6 +14,7 @@ const ExcelJS = require('exceljs');
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
+const imageService = require('./imageService');
 
 /**
  * Robustly fetches an image and returns it as a Base64 string for embedding.
@@ -286,7 +287,7 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 slide.addText(String(titleText || "Slide"), {
                     x: opts.x || SAFE_MARGIN, y: opts.y || 0.4, w: opts.w || '90%', h: opts.h || 0.8,
                     fontSize: opts.fontSize || 36, bold: true, color: finalColor,
-                    fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top'
+                    fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top', autoFit: true
                 });
                 if (!opts.noUnderline) {
                     slide.addShape(pres.ShapeType.rect, {
@@ -303,7 +304,7 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 const options = {
                     x: opts.x || SAFE_MARGIN, y: opts.y || 1.5, w: opts.w || '90%', h: opts.h || 5.0,
                     fontSize: opts.fontSize || 18, color: finalTextColor,
-                    fontFace: theme.bodyFont, lineSpacing: 32, valign: 'top',
+                    fontFace: theme.bodyFont, lineSpacing: 32, valign: 'top', autoFit: true, breakLine: true,
                     ...opts.animation ? { animate: opts.animation } : {}
                 };
                 if (Array.isArray(textValue)) {
@@ -313,28 +314,18 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 }
             };
 
-            // 2. LIVE IMAGE FETCHING (Unsplash + AI Fallback)
+            // 2. LIVE IMAGE FETCHING (Intelligent Routing)
             const isExplicitImage = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'].includes(layout);
             const imgQuery = s.image_query || s.imageQuery || s.imageHint || (isExplicitImage ? s.title : "");
             let slideBase64Image = null;
+            let imageSourceInfo = null;
             if (imgQuery) {
-                let stockUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(imgQuery)}?width=1280&height=720&nologo=true`;
                 try {
-                    const accessKey = process.env.UNSPLASH_ACCESS_KEY;
-                    if (accessKey) {
-                        const unsplashRes = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(imgQuery)}&per_page=1&orientation=landscape`, {
-                            headers: { Authorization: `Client-ID ${accessKey}` }
-                        });
-                        const data = await unsplashRes.json();
-                        if (data?.results?.[0]?.urls?.regular) {
-                            stockUrl = data.results[0].urls.regular;
-                        }
+                    const imgResult = await imageService.getIntelligentImage(imgQuery);
+                    let stockUrl = imgResult ? imgResult.url : `https://image.pollinations.ai/prompt/${encodeURIComponent(imgQuery)}?width=1280&height=720&nologo=true`;
+                    if (imgResult) {
+                        imageSourceInfo = imgResult;
                     }
-                } catch (e) {
-                    console.log("Unsplash fetch missed, using AI fallback...");
-                }
-
-                try {
                     slideBase64Image = await fetchImageAsBase64(stockUrl);
                 } catch (e) {
                     console.error("Async Image Fetch Error:", e.message);
@@ -519,6 +510,18 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                     break;
                 }
 
+            }
+
+            // 5. ADD IMAGE SOURCE ATTRIBUTION
+            if (imageSourceInfo) {
+                try {
+                    const attributionText = `Image Source: ${imageSourceInfo.provider} | License: ${imageSourceInfo.license}`;
+                    slide.addText(attributionText, {
+                        x: 0.1, y: 7.2, w: 7.0, fontSize: 8, color: '888888', fontFace: theme.bodyFont, align: 'left'
+                    });
+                } catch (attrErr) {
+                    console.warn(`[PPTX] Failed to add image attribution`, attrErr.message);
+                }
             }
         }
     }

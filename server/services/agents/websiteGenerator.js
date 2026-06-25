@@ -3,7 +3,18 @@
  * Generates modern, responsive HTML code with Tailwind and Framer Motion.
  */
 
+const imageService = require('../imageService');
+
 const generateWebsite = async (data) => {
+    // Resolve images sequentially or concurrently
+    for (const slide of data.slides) {
+        if (!slide.resolved_image_url) {
+            const query = slide.image_query || slide.title || 'technology';
+            const imgResult = await imageService.getIntelligentImage(query);
+            slide.resolved_image_url = imgResult ? imgResult.url : `https://image.pollinations.ai/prompt/${encodeURIComponent(query)}?width=1280&height=720&nologo=true`;
+        }
+    }
+
     // This is a high-level generator. In a real system, this would be an LLM-powered template synthesizer.
     const sections = data.slides.map((slide, index) => `
         <section class="min-h-screen flex items-center justify-center p-12" id="section-${index}">
@@ -20,7 +31,7 @@ const generateWebsite = async (data) => {
                     </ul>
                 </div>
                 <div class="rounded-2xl overflow-hidden shadow-2xl bg-gray-100 aspect-video flex items-center justify-center">
-                    <img src="https://source.unsplash.com/featured/?${slide.image_query || 'technology'}" alt="${slide.title}" class="w-full h-full object-cover">
+                    <img src="${slide.resolved_image_url}" alt="${slide.title}" class="w-full h-full object-cover">
                 </div>
             </div>
         </section>

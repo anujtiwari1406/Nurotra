@@ -94,6 +94,13 @@ const hydrateVisuals = async (slides, intentData = {}) => {
     const hydrated = [];
 
     for (const slide of slides) {
+        // [NEW] Respect structural visual routing
+        if (slide.visual && slide.visual.type && slide.visual.type !== 'illustration') {
+            console.log(`[DesignEngine] Skipping hydration for "${slide.title}" (visual type: ${slide.visual.type})`);
+            hydrated.push(slide);
+            continue;
+        }
+
         const rawQuery = slide.image_query || slide.design?.image_query;
         const titleQuery = slide.title;
 

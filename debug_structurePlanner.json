@@ -1,117 +1,121 @@
 {
   "sections": [
     {
-      "title": "Types of Machine Learning",
-      "objective": "Explore the various types of machine learning and their applications.",
+      "title": "network protocols",
+      "objective": "Cover Page",
       "layoutType": "TITLE_COVER"
     },
     {
-      "title": "Key Concepts of Session No. 1",
-      "objective": "Outline the main topics to be covered in this session.",
-      "layoutType": "AGENDA",
-      "bullets": [
-        "Introduction to Machine Learning",
-        "Supervised Learning",
-        "Common Misconceptions in Supervised Learning",
-        "Unsupervised Learning",
-        "Common Misconceptions in Unsupervised Learning",
-        "Reinforcement Learning",
-        "Common Misconceptions in Reinforcement Learning",
-        "Activities (Group Activities)",
-        "Review and Reflections"
-      ]
+      "title": "Session Agenda",
+      "objective": "Session Outline",
+      "layoutType": "AGENDA"
     },
     {
       "title": "Learning Outcomes",
-      "objective": "Define what students will learn by the end of this session.",
-      "layoutType": "LEARNING_OUTCOMES",
-      "bullets": [
-        "Understand the different types of machine learning.",
-        "Identify real-world applications of each type."
-      ]
+      "objective": "Expected Outcomes",
+      "layoutType": "LEARNING_OUTCOMES"
     },
     {
-      "title": "Introduction to Machine Learning",
-      "objective": "Define machine learning and its significance.",
+      "title": "Key Concepts of Session No. 1: Definition",
+      "objective": "Define network protocols and their role in communication.",
       "layoutType": "BULLETS",
-      "bullets": [
-        "Machine learning is a subset of artificial intelligence.",
-        "It enables systems to learn from data and improve over time.",
-        "Applications include image recognition, natural language processing, and more."
-      ]
+      "imageQuery": ""
     },
     {
-      "title": "Supervised Learning",
-      "objective": "Explain the concept of supervised learning.",
+      "title": "Key Concepts of Session No. 1: Importance",
+      "objective": "Explain why network protocols are essential for data exchange.",
       "layoutType": "BULLETS",
-      "bullets": [
-        "Involves training a model on labeled data.",
-        "Common algorithms include linear regression, decision trees, and support vector machines.",
-        "Used for classification and regression tasks."
-      ]
+      "imageQuery": ""
     },
     {
-      "title": "Common Misconceptions in Supervised Learning",
-      "objective": "Address common misunderstandings about supervised learning.",
-      "layoutType": "BULLETS",
-      "bullets": [
-        "Misconception: More data always leads to better models.",
-        "Reality: Quality of data is more important than quantity.",
-        "Misconception: Supervised learning can solve all problems.",
-        "Reality: It requires labeled data, which may not always be available."
-      ]
+      "title": "Key Concepts of Session No. 1: Types",
+      "objective": "Introduce the various types of network protocols.",
+      "layoutType": "SECTION_DIVIDER",
+      "imageQuery": ""
     },
     {
-      "title": "Unsupervised Learning",
-      "objective": "Define unsupervised learning and its applications.",
+      "title": "Key Concepts of Session No. 1: Types - TCP/IP",
+      "objective": "Describe the TCP/IP protocol suite and its significance.",
       "layoutType": "BULLETS",
-      "bullets": [
-        "Involves training a model on unlabeled data.",
-        "Common algorithms include k-means clustering and hierarchical clustering.",
-        "Used for anomaly detection, market segmentation, and more."
-      ]
+      "imageQuery": ""
     },
     {
-      "title": "Common Misconceptions in Unsupervised Learning",
-      "objective": "Clarify misunderstandings about unsupervised learning.",
+      "title": "Key Concepts of Session No. 1: Types - HTTP",
+      "objective": "Explain the Hypertext Transfer Protocol (HTTP) and its use in web communication.",
       "layoutType": "BULLETS",
-      "bullets": [
-        "Misconception: Unsupervised learning is easier than supervised learning.",
-        "Reality: It can be more complex due to lack of labels.",
-        "Misconception: Results are always interpretable.",
-        "Reality: Clusters may not always have clear meanings."
-      ]
+      "imageQuery": ""
     },
     {
-      "title": "Reinforcement Learning",
-      "objective": "Explain the concept of reinforcement learning.",
+      "title": "Key Concepts of Session No. 1: Types - FTP",
+      "objective": "Discuss the File Transfer Protocol (FTP) and its applications.",
       "layoutType": "BULLETS",
-      "bullets": [
-        "Involves training an agent to make decisions through trial and error.",
-        "Commonly used in robotics, gaming, and autonomous systems.",
-        "The agent learns by receiving rewards or penalties."
-      ]
+      "imageQuery": ""
     },
     {
-      "title": "Common Misconceptions in Reinforcement Learning",
-      "objective": "Address common misunderstandings about reinforcement learning.",
+      "title": "Key Concepts of Session No. 1: Types - SMTP",
+      "objective": "Outline the Simple Mail Transfer Protocol (SMTP) and its function in email transmission.",
       "layoutType": "BULLETS",
-      "bullets": [
-        "Misconception: Reinforcement learning is the same as supervised learning.",
-        "Reality: It focuses on learning from interactions rather than labeled data.",
-        "Misconception: It requires a lot of data.",
-        "Reality: It learns from experiences, which can be simulated."
-      ]
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Types - DNS",
+      "objective": "Explain the Domain Name System (DNS) and its role in resolving domain names.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Comparison",
+      "objective": "Compare TCP/IP, HTTP, FTP, SMTP, and DNS protocols.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Protocols Overview",
+      "objective": "Summarize the key features of various network protocols.",
+      "layoutType": "SECTION_DIVIDER",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Protocols Overview - TCP/IP",
+      "objective": "Highlight the key features and functionalities of TCP/IP.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Protocols Overview - HTTP",
+      "objective": "Discuss the key features of HTTP.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Protocols Overview - FTP",
+      "objective": "Outline the main features of FTP.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Protocols Overview - SMTP",
+      "objective": "Describe the key functionalities of SMTP.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Protocols Overview - DNS",
+      "objective": "Summarize the main features of DNS.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
     },
     {
       "title": "Activities (Group Activities)",
-      "objective": "Engage students in group activities related to machine learning.",
-      "layoutType": "EMPTY_ACTIVITY"
+      "objective": "",
+      "layoutType": "EMPTY_ACTIVITY",
+      "imageQuery": ""
     },
     {
       "title": "Review and Reflections",
-      "objective": "Summarize the key points discussed in the session.",
-      "layoutType": "EMPTY_REVIEW"
+      "objective": "",
+      "layoutType": "EMPTY_REVIEW",
+      "imageQuery": ""
     }
   ]
 }

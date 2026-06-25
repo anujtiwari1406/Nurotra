@@ -695,14 +695,18 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }
     else if (data.phase === 'complete') {
       setIsExecuting(false);
-      setStream(prev => [...prev, { 
-        type: 'completion', 
-        content: 'Mission Successful', 
-        summary: data.content,
-        isScheduled: data.data?.isScheduled,
-        deliverables: data.data?.deliverables || [],
-        result: { message: data.content }
-      }]);
+      if (data.data?.isChat) {
+        setStream(prev => [...prev, { type: 'orchestrator', content: data.content }]);
+      } else {
+        setStream(prev => [...prev, { 
+          type: 'completion', 
+          content: 'Mission Successful', 
+          summary: data.content,
+          isScheduled: data.data?.isScheduled,
+          deliverables: data.data?.deliverables || [],
+          result: { message: data.content }
+        }]);
+      }
     }
   };
   // Multi-agent results array — each entry: { agent, task, result }

@@ -91,9 +91,10 @@ const validatePPTX = async (buffer, expectedData = {}) => {
             const hasBigFact = slide.bigFact || slide.stat_value || slide.stat_label;
             const hasProcess = slide.processFlow || slide.steps;
             const hasQuote = slide.quote_text;
-            const isSectionDivider = slide.layoutType === 'SECTION_DIVIDER' || slide.layoutType === 'TITLE_COVER' || slide.layoutType === 'IMAGE_FULL';
+            const hasCoreExplanation = (slide.core_explanation && String(slide.core_explanation).trim()) || (slide.structured_notes && String(slide.structured_notes).trim());
+            const isSectionDivider = slide.layoutType === 'SECTION_DIVIDER' || slide.layoutType === 'TITLE_COVER' || slide.layoutType === 'IMAGE_FULL' || slide.layoutType === 'EMPTY_ACTIVITY' || slide.layoutType === 'EMPTY_REVIEW';
             
-            if (!hasBullets && !hasCode && !hasTable && !hasText && !hasThreeCols && !hasDataGrid && !hasBigFact && !hasProcess && !hasQuote && !isSectionDivider) {
+            if (!hasBullets && !hasCode && !hasTable && !hasText && !hasThreeCols && !hasDataGrid && !hasBigFact && !hasProcess && !hasQuote && !hasCoreExplanation && !isSectionDivider) {
                 missingContentSlides++;
             }
 
@@ -193,7 +194,8 @@ const validateDOCX = async (buffer, expectedData = {}) => {
         // Empty section check
         const blocks = section.blocks || [];
         const bullets = section.bullets || [];
-        if (blocks.length === 0 && bullets.length === 0 && !section.content) {
+        const paragraphs = section.paragraphs || [];
+        if (blocks.length === 0 && bullets.length === 0 && paragraphs.length === 0 && !section.content) {
             emptySections++;
         }
     }

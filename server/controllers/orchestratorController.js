@@ -118,7 +118,6 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
 
     // STEP -1: Session Initialization
-    sendUpdate('narrative', 'Mission Control initialized. Establishing secure team link', true);
     if (userId) {
         const chat = await orchestratorChatController.getOrCreateChat(userId, activeChatId, prompt);
         activeChatId = chat._id;
@@ -233,6 +232,32 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             }
         }
         console.log('[NOO] Merged partial_intent from history:', JSON.stringify(mergedIntentData.galgotias_metadata));
+    }
+    
+    // CEO REQUIREMENT: Handle Conversational Intent
+    if (mergedIntentData.is_conversational && !sharedContext.isResumed && !mergedIntentData.topic && !mergedIntentData.clarification_prompt) {
+        const aiService = require('../services/aiService');
+        const historyString = Array.isArray(history) 
+            ? history.map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text || m.content || ""}`).join("\\n")
+            : "";
+        const systemPrompt = `You are Nurotra Orchestrator, an advanced AI executive assistant. The user is greeting you or making small talk. Reply politely, naturally, and briefly (1-2 sentences). Maintain a professional but human vibe. Offer your help with their work or tasks if appropriate, but do NOT repetitively use the exact phrase "assist you with a mission today". Keep the conversation fluid and natural.\\n\\n[CONVERSATION HISTORY]:\\n${historyString}`;
+        
+        const chatResponse = await aiService.generateWithFallback(
+            prompt, 
+            systemPrompt, 
+            [],
+            [],
+            { forceJson: false }
+        );
+        if (activeChatId) {
+            await orchestratorChatController.saveMessage(activeChatId, null, chatResponse);
+        }
+        sendUpdate('complete', chatResponse, false, { chatId: activeChatId, isChat: true });
+        return;
+    }
+    
+    if (!sharedContext.isResumed) {
+        sendUpdate('narrative', 'Mission Control initialized. Establishing secure team link', true);
     }
 
     // CEO REQUIREMENT: Handle Confusion/Vagueness - STOP and ask user

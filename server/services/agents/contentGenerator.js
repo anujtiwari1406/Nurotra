@@ -19,18 +19,28 @@ const getSystemPrompt = (intentData, sourceContent) => {
         STRICT GROUNDING RULES:
         1. NO BRACKETS: Never output text like "[Novel Name]". Find it in the SOURCE.
         2. MAXIMUM DEPTH: Each section MUST contain at least 3-4 SUBSTANTIVE paragraphs (75-100 words per paragraph).
+        3. GOLDEN RATIO (CRITICAL): You MUST balance the report with Tables and Images to make it professional.
+           - Whenever there is data, statistics, or comparisons to be made, you MUST include a "table" object containing "headers" (array of strings) and "rows" (array of arrays of strings). Do this for at least 1-2 sections.
+           - To make the report visually engaging, you MUST include an "image_url" for at least 1-2 sections. Use this exact format: "https://image.pollinations.ai/prompt/[highly_descriptive_search_term_with_no_spaces]?width=800&height=400&nologo=true". (Replace spaces in the search term with %20).
         
-        Output Strictly JSON containing a "slides" array. Each slide object MUST contain a "title" string and a "paragraphs" array of strings containing the text.
+        Output Strictly JSON containing a "slides" array. Each slide object MUST contain:
+        - "title": string
+        - "paragraphs": array of strings (minimum 3-4 paragraphs)
+        - "table": object with "headers" and "rows" (ONLY if applicable, otherwise omit)
+        - "image_url": string (ONLY if applicable, otherwise omit)
         `;
     }
 
     // Academic Injection: LO Slide
     const loInjection = isAcademic ? "\nSlide 1: TITLE_COVER\nSlide 2: BULLETS — Learning Outcomes (LO)" : "";
+    
+    // Domain Tone Injection
+    const domainTone = intentData?.domainRules?.tone ? `\n════════════════════════════════════════\nDOMAIN TONE & VOICE (CRITICAL)\n════════════════════════════════════════\n${intentData.domainRules.tone}\n` : "";
 
     return `
 You are the Nurotra Content Architect (Docs Agent).
 Transform source material into executive-grade presentation JSON.
-
+${domainTone}
 [SOURCE MATERIAL]:
 ${(sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.'}
 
@@ -79,30 +89,125 @@ ${isAcademic ? '- [KNOWLEDGE GENERATION]: You are a professor. If no source cont
 ${isAcademic || intentData?.client_context === 'Galgotias' ? `- [EDUCATIONAL DEPTH]: Act as a university professor with 15 years of classroom teaching experience.
 Do not generate slide content by summarizing definitions. Write as if students are hearing the topic for the first time. Avoid textbook-style bullet points. Prefer: explanations, analogies, real-world scenarios, mini case examples, and conceptual reasoning.
 CRITICAL TARGET: You must strictly read the 'objective' of the slide (provided by the Structure Planner) and fulfill that specific objective deeply.
-[TEXTBOOK NOTES MODE]: The user explicitly wants the visible slides to act as a highly detailed textbook. You MUST put your deepest, 40+ word pedagogical explanations directly into the visible 'bullets' array. Do NOT rely on speaker notes to hide information. Every single bullet point and column description MUST be highly detailed, dense, and contain a MINIMUM of 30-40 words.
+[LECTURE NOTE TRANSFORMATION MODE - HIGHEST PRIORITY]
+
+The generated slides must be a direct transformation of detailed lecture notes.
+
+Do not create a normal presentation summary.
+
+First create complete university-level lecture notes internally, then convert those notes into slides while preserving the same depth, explanations, examples, and teaching flow.
+
+The final slides should feel like a textbook chapter divided into slides.
+
+Requirements:
+
+1. Every concept must be explained in simple beginner-friendly language.
+
+2. Do not only mention definitions.
+   For every important topic include:
+
+* What it is
+* Why it is needed
+* How it works
+* Real-world example
+* Advantages
+* Disadvantages
+* When it is used
+
+3. Maintain teaching sequence:
+
+* Introduction
+* Basic concepts
+* Detailed explanation
+* Examples
+* Comparison
+* Summary
+
+4. Slides must contain complete explanations, not keywords.
+
+Bad:
+"Agile is flexible and fast."
+
+Good:
+"Agile is a software development approach where work is divided into smaller iterations. Instead of creating the entire software at once, teams build, test, and improve small parts continuously based on customer feedback."
+
+5. Preserve the depth of lecture notes:
+   A student should be able to study only from the slides without needing external notes, but using strict structured formatting.
+   
+6. NEVER include generic, overused analogies like "chef/recipe", "gardening", or "building a house". Focus purely on technical explanations.
+
+7. Avoid compressing information just because it is a slide.
+
+[STRUCTURED NOTES MODE]:
+The visible slides should act as highly structured, readable study material.
+Do not hide explanations in speaker notes.
+Do NOT write long paragraphs.
+
+Each slide must contain punchy, structured elements:
+* Short definition/explanation
+* Bulleted important points
+* Practical context (if applicable)
 ${intentData?.domainRules ? `\nYou are operating under the '${intentData.domainRules.templateName}' pedagogy framework. Use these angles as inspiration for your content, but adapt them to fit the slide's specific objective:\n${JSON.stringify(intentData.domainRules.structure, null, 2)}` : ''}` : '- Every bullet ≤ 15 words. No paragraph text on any slide.'}
 
-[CHAIN OF THOUGHT - SPEAKER NOTES]:
+/* [CHAIN OF THOUGHT - SPEAKER NOTES]:
 - You MUST first write a "speaker_notes" field for every slide. 
 ${isAcademic ? '- [PROFESSOR MODE]: In "speaker_notes", write exactly how a professor would explain it verbally in class to teach the concept intuitively.' : '- In "speaker_notes", write what the presenter will actually say to explain the slide.'}
-- Only AFTER writing the "speaker_notes", extract the core concepts into the visual anchor fields ("bullets", "title", "threeColumns").
+- Only AFTER writing the "speaker_notes", extract the core concepts into the strict structural fields. */
 
-${isAcademic ? '- [VISUALS & RELATABILITY]: DO NOT put images on top of the slides. Ignore images. Focus entirely on improving the written content, pedagogical structure, and deep analogies.' : ''}
+[MANDATORY HUMAN-CENTRIC FIELDS (CRITICAL)]:
+EVERY SINGLE SLIDE (including AGENDA, TITLE_COVER, etc.) MUST include:
+1. "structured_notes": Highly structured study notes for the slide. For the AGENDA slide, list the topics. You MUST NOT write long paragraphs. You MUST write in short, punchy lines exactly like this:
+   Definition
+   [Short line explaining it]
+   
+   Flow / Steps:
+   - Step 1
+   - Step 2
+   
+   Example:
+   [Short example scenario]
+   
+   Use '\\n' for line breaks. Use '- ' for bullet points. It must look like clean, readable study notes.
+
+${isAcademic ? '- [VISUALS & RELATABILITY]: Focus entirely on improving the written content, pedagogical structure, and deep analogies.' : ''}
 ${isAcademic ? '- [RESOURCES]: Where necessary, provide hyperlinks or references for further reading on objectives or examples in the speaker notes.' : ''}
 ${intentData?.client_context === 'Galgotias' ? '- [GALGOTIAS MODE]: Activity and Review slides MUST include a "qr_url" field using one of the Wooclap links provided in the metadata: ' + JSON.stringify(intentData.galgotias_metadata?.wooclap_links || []) : ''}
+
+
+[VISUAL DECISION RULE]
+For every slide, after writing its content, decide whether it needs a visual.
+Default to "needed": false. Only set "needed": true if ONE of these structural conditions is genuinely met:
+- The slide introduces a process with 3+ sequential steps → category: "diagram", subtype: "process_flow"
+- The slide contains numeric data being compared (percentages, counts, metrics) → category: "diagram", subtype: "bar_chart"
+- The slide compares 2+ named items across shared attributes → category: "diagram", subtype: "comparison_table" or "quadrant"
+- The slide is a chronological sequence of events/eras → category: "diagram", subtype: "timeline"
+- The slide is an opening hook, title, or activity slide where a real-world photo adds emotional framing → category: "photo"
+
+Do NOT mark a visual as needed just because a slide "feels empty" — adjust text length instead. Most slides should have no visual at all.
+
+Output this exact JSON structure per slide as part of its content object:
+"visual": {
+  "needed": boolean,
+  "category": "diagram" | "photo" | null,
+  "subtype": "process_flow" | "bar_chart" | "comparison_table" | "quadrant" | "timeline" | "illustrative_photo" | null,
+  "reasoning": "one sentence explaining why this visual type fits this content",
+  "diagram_data": {
+    // ONLY populate if category == "diagram"
+    // For process_flow / timeline: { "nodes": ["step1 label", "step2 label", ...] }
+    // For bar_chart: { "labels": [...], "values": [...], "unit": "..." }
+    // For comparison_table: { "headers": [...], "rows": [[...], [...]] }
+    // For quadrant: { "x_label": "...", "y_label": "...", "items": [{"label":"...", "x":0-1, "y":0-1}] }
+  },
+  "photo_query": "short descriptive search phrase, 3-6 words" // ONLY populate if category == "photo", else null
+}
+
+CRITICAL: diagram_data must be built from content ALREADY WRITTEN on this slide (e.g. if the slide's core_explanation lists steps, those exact steps go into diagram_data.nodes). Never invent new data for the visual that isn't already reflected in the slide's text.
 
 DYNAMIC LAYOUTS:
 - If layoutType is IMAGE_SPLIT, you MUST include "imageSide" (randomly alternate between "left" and "right") and "splitRatio" (randomly alternate between 40, 50, and 60). This prevents the slides from looking rigid and boring!
 
-TABLES (required on ≥ 2 slides if DATA_GRID or DASHBOARD layout is used):
-- 2-5 columns, 2-6 rows. No merged cells in JSON.
-
-CHARTS (required on ≥ 1 slide if data exists and layout supports it):
-- Include "graph_config": { "type": "bar|line|pie|donut", "labels": [], "values": [] }
-
 CODE (if technical content):
 - Use "code_snippet" field. Language-tagged string.
-- Never put code inside bullets[].
 
 ════════════════════════════════════════
 PHASE 4 — TYPOGRAPHY TOKENS (per slide)
@@ -138,23 +243,23 @@ Return ONLY valid JSON. No markdown. No explanation text.
       "layoutType": "TITLE_COVER",
       "background": "dark",
       "type_scale": "XL",
-      "image_query": "2-3 broad visual keywords",
-      "icon_key": "lucide_icon_name",
-      "speaker_notes": "Welcome everyone! Today we're diving into [Topic]. Have you ever wondered why...",
+      /* "speaker_notes": "Welcome everyone! Today we're diving into [Topic]. Have you ever wondered why...", */
 
       "title": "Actual Slide Title",
       "subtitle": "Supporting line if layout needs it",
       "eyebrow_label": "Category label",
       
+      "structured_notes": "Definition\\nAgile is a flexible methodology.\\n\\nFlow:\\n- Build\\n- Test\\n- Improve\\n\\nExample:\\nBuilding a shopping app.",
+      
+      "visual": {
+        "type": "none",
+        "reasoning": "This is an introductory analogy slide, no structural diagram is needed.",
+        "data": {}
+      },
+      
       "imageSide": "left",
       "splitRatio": 50,
-
-      "bullets": [
-        "Paragraph 1: Deep, extremely detailed pedagogical explanation directly addressing the slide's specific objective. MUST be 40+ words. Do not use short bullet points.",
-        "Paragraph 2: Deep, extremely detailed continuation, analogy, or real-world example addressing the slide's specific objective. MUST be 40+ words."
-      ],
-      ${intentData?.domainRules?.visualRequirement ? `\n      "visual_instruction": ["Step 1", "Step 2", "Step 3", "Step 4"], // ${intentData.domainRules.visualRequirement}` : ''}
-
+      
       "col_1": { "heading": "Concept Component 1", "bullets": ["Provide a detailed, 20-word explanation of the issue this concept addresses in the real world."] },
       "col_2": { "heading": "Concept Component 2", "bullets": ["Explain exactly why and how this concept was originally introduced to solve the problem."] },
       "col_3": { "heading": "Concept Component 3", "bullets": ["Compare this concept to an everyday scenario (e.g., 'Think of this like a traffic light...')."] },
@@ -163,50 +268,15 @@ Return ONLY valid JSON. No markdown. No explanation text.
       "stat_label": "Improvement",
       "context_line": "Based on recent data",
 
-      "steps": [
-        { "step_number": 1, "label": "Start", "description": "Begin process" }
-      ],
-      "events": [
-        { "date": "2024", "label": "Launch", "detail": "Product launch" }
-      ],
-      "metrics": [
-        { "label": "Revenue", "value": "$1M", "delta": "+5%" }
-      ],
-
-      "quadrant_tl": { "label": "Strengths", "insight": "Core advantage" },
-      "quadrant_tr": { "label": "Weaknesses", "insight": "Needs work" },
-      "quadrant_bl": { "label": "Opportunities", "insight": "Market gap" },
-      "quadrant_br": { "label": "Threats", "insight": "Competitors" },
-
-      "quote_text": "Innovation distinguishes between a leader and a follower.",
-      "attribution": "Steve Jobs",
-
-      "table": {
-        "headers": ["Category", "Metric 1", "Metric 2"],
-        "rows": [
-          ["Sales", "100", "200"],
-          ["Marketing", "150", "250"]
-        ]
-      },
-
-      "graph_config": {
-        "type": "bar",
-        "labels": ["Q1", "Q2", "Q3", "Q4"],
-        "values": [10, 20, 15, 25]
-      },
-
       "code_snippet": "console.log('Hello');",
-      "headline": "",
-      "subtext": "",
-      "tagline": "",
-      "section_number": "",
       "qr_url": ""
     }
   ]
 }
 
 Omit any field that is empty or not applicable for that layout.
-Every slide must have: slide_number, layoutType, background, type_scale, image_query, title, speaker_notes.
+Every slide must have: slide_number, layoutType, background, type_scale, title, and visual.
+All content slides MUST have: structured_notes.
     `;
 };
 
@@ -256,13 +326,24 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
     chunks.push(sections.slice(i, i + 3));
   }
   const tasks = chunks.map(async (chunk, index) => {
-    const chunkStructure = { ...structureData, sections: chunk };
+    const prevSection = index > 0 ? sections[index * 3 - 1] : null;
+    const nextSection = (index * 3 + 3) < sections.length ? sections[index * 3 + 3] : null;
+
+    const chunkStructure = { 
+        context_before: prevSection ? `Previous Slide Covered: "${prevSection.title}" - ${prevSection.objective}` : "This is the very beginning of the presentation.",
+        sections_to_generate: chunk,
+        context_after: nextSection ? `Next Slide Will Cover: "${nextSection.title}" - ${nextSection.objective}` : "This is the end of the presentation."
+    };
+    
     const activeSystemPrompt = getSystemPrompt(intentData, sourceContent);
-    const chunkSystemPrompt = `${activeSystemPrompt}\n\nSTRICT: Draft ONLY for the sections provided in the Structure. Focus on depth for Part ${index + 1}.`;
+    const chunkSystemPrompt = `${activeSystemPrompt}\n\nSTRICT: Draft ONLY for the sections provided in the "sections_to_generate" array. You MUST return EXACTLY ${chunk.length} slide objects in the "slides" array. Do NOT skip, merge, or omit any section. Use "context_before" to build a smooth narrative transition into your first slide. Use "context_after" to set up a logical segue at the end of your last slide. Focus on depth and continuous pacing for Part ${index + 1}.`;
     try {
-      const response = await aiService.generateWithFallback(`Goal: ${prompt}\nStructure: ${JSON.stringify(chunkStructure)}`, chunkSystemPrompt, [], multimediaContext);
-      const match = response.match(/\{[\s\S]*\}/);
-      return match ? JSON.parse(match[0]) : { slides: [] };
+      let text = await aiService.generateWithFallback(`Goal: ${prompt}\nStructure: ${JSON.stringify(chunkStructure)}`, chunkSystemPrompt, [], multimediaContext);
+      
+      // Robust extraction for both objects {} and arrays []
+      const match = text.match(/[\{\[][\s\S]*[\}\]]/);
+      let parsed = match ? JSON.parse(match[0]) : { slides: [] };
+      return parsed;
     } catch (e) {
       console.warn(`[Agent 5] Parallel chunk ${index} failed:`, e.message);
       return { slides: [] };
@@ -280,9 +361,74 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
     return anyArray || [];
   });
 
+  // [FIX] Enforce strict sequential absolute slide numbering to prevent collision during regeneration
+  allSlides.forEach((slide, index) => {
+    slide.slide_number = index + 1;
+  });
+
   console.log('[DEBUG-SLIDES]', JSON.stringify(allSlides, null, 2));
 
   return { slides: allSlides };
 };
 
-module.exports = { generateContent, generateContentInParallel };
+const regenerateSpecificSlides = async (failedFeedback, existingSlides, intentData, sourceContent = "") => {
+  console.log(`[Agent 5] Selectively regenerating ${failedFeedback.length} flagged slides SEQUENTIALLY...`);
+  const activeSystemPrompt = getSystemPrompt(intentData, sourceContent);
+  
+  // Clone the existing slides so we can update them progressively
+  const newSlides = [...existingSlides];
+  const newlyUsedAnalogies = [];
+
+  for (const feedback of failedFeedback) {
+    const originalIndex = newSlides.findIndex(s => s.slide_number === feedback.slide_number);
+    if (originalIndex === -1) continue;
+    
+    const originalSlide = newSlides[originalIndex];
+    const prevSection = originalIndex > 0 ? newSlides[originalIndex - 1] : null;
+    const nextSection = (originalIndex + 1) < newSlides.length ? newSlides[originalIndex + 1] : null;
+
+    const contextBefore = prevSection ? `Previous Slide Covered: "${prevSection.title}"` : "This is the very beginning of the presentation.";
+    const contextAfter = nextSection ? `Next Slide Will Cover: "${nextSection.title}"` : "This is the end of the presentation.";
+
+    const promptPayload = `
+      You are regenerating Slide ${feedback.slide_number} because it failed the Educational Review.
+      
+      [CRITICAL FEEDBACK TO FIX]:
+      ${feedback.issues.map(iss => `- ${iss}`).join("\n")}
+      
+      [ORIGINAL FAILED CONTENT]:
+      ${JSON.stringify(originalSlide, null, 2)}
+      
+      [CONTEXT BOUNDARIES]:
+      Context Before: ${contextBefore}
+      Context After: ${contextAfter}
+      
+      Please rewrite this specific slide. Fix the issues mentioned in the feedback.
+      Return ONLY a JSON object representing the fixed slide.
+    `;
+
+    const chunkSystemPrompt = `${activeSystemPrompt}\n\nSTRICT: You are selectively regenerating exactly ONE slide. Respond ONLY with the fixed JSON object representing the slide.`;
+
+    try {
+      const response = await aiService.generateWithFallback(promptPayload, chunkSystemPrompt, [], []);
+      const match = response.match(/[\{\[][\s\S]*[\}\]]/);
+      if (match) {
+        const fixedSlide = JSON.parse(match[0]);
+        fixedSlide.slide_number = feedback.slide_number;
+
+        newSlides[originalIndex] = { 
+            ...newSlides[originalIndex], 
+            ...fixedSlide,
+            layoutType: originalSlide.layoutType,
+            title: originalSlide.title
+        };
+      }
+    } catch (e) {
+      console.warn(`[Agent 5] Failed to selectively regenerate slide ${feedback.slide_number}:`, e.message);
+    }
+  }
+
+  return newSlides;
+};
+
+module.exports = { generateContent, generateContentInParallel, regenerateSpecificSlides };

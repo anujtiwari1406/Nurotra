@@ -25,7 +25,7 @@ const getDomainTemplate = async (topic, intentData) => {
         Respond ONLY with the exact domain key (e.g. "CS_DATA_SCIENCE"). Nothing else.
         `;
 
-        const domainRaw = await aiService.generateContent(systemPrompt);
+        const domainRaw = await aiService.generateWithFallback("Please classify the domain based on the instructions.", systemPrompt, [], []);
         const domain = domainRaw.trim().toUpperCase();
 
         const templates = {
@@ -42,7 +42,12 @@ const getDomainTemplate = async (topic, intentData) => {
                     "Limitation: [A technical drawback]",
                     "Common Student Mistake: [What students confuse this with]"
                 ],
-                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a PROCESS_FLOW diagram (e.g. ['Input', 'Training', 'Model', 'Prediction']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps (e.g., 5, 7, or 9 steps) required for 100% technical accuracy."
+                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a PROCESS_FLOW diagram (e.g. ['Input', 'Training', 'Model', 'Prediction']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps (e.g., 5, 7, or 9 steps) required for 100% technical accuracy.",
+                tone: "Analytical, precise, and highly objective. Emphasize algorithmic efficiency, computational constraints, and exact technical definitions. Avoid fluffy marketing speak.",
+                reviewQuestions: [
+                    "Are the technical mechanisms explicitly described step-by-step, or vaguely hand-waved?",
+                    "Does the limitation cover actual computational/edge-cases rather than just generic 'it takes time'?"
+                ]
             },
             "ENGINEERING": {
                 name: "Engineering & Hard Sciences",
@@ -56,7 +61,12 @@ const getDomainTemplate = async (topic, intentData) => {
                     "Limitations: [Physical constraints or drawbacks]",
                     "Practical Application: [Where is it used?]"
                 ],
-                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a SYSTEM_DIAGRAM (e.g. ['Energy Source', 'Turbine', 'Generator', 'Grid']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy."
+                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a SYSTEM_DIAGRAM (e.g. ['Energy Source', 'Turbine', 'Generator', 'Grid']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy.",
+                tone: "Rigorous, systematic, and grounded in physical reality. Emphasize forces, constraints, safety factors, and mathematical principles.",
+                reviewQuestions: [
+                    "Is the underlying physics/math principle explicitly connected to how the mechanism operates?",
+                    "Are the limitations framed around realistic physical constraints (e.g., thermodynamics, material strength)?"
+                ]
             },
             "BUSINESS": {
                 name: "Business & Management",
@@ -69,7 +79,12 @@ const getDomainTemplate = async (topic, intentData) => {
                     "Risks: [What could go wrong]",
                     "Key Takeaway: [Core lesson for managers]"
                 ],
-                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a CONCEPT_MAP (e.g. ['Problem', 'Strategy', 'Execution', 'ROI']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy."
+                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a CONCEPT_MAP (e.g. ['Problem', 'Strategy', 'Execution', 'ROI']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy.",
+                tone: "Strategic, high-level, and ROI-focused. Emphasize competitive advantage, market positioning, leadership dynamics, and bottom-line impact.",
+                reviewQuestions: [
+                    "Is the business logic tied directly to tangible outcomes like revenue, cost savings, or market share?",
+                    "Does the real company example focus on actionable strategic maneuvers rather than just naming a brand?"
+                ]
             },
             "FINANCE": {
                 name: "Finance & Economics",
@@ -82,7 +97,12 @@ const getDomainTemplate = async (topic, intentData) => {
                     "Investor Perspective: [How Wall Street views this]",
                     "Decision Impact: [How it affects business choices]"
                 ],
-                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a DATA_FLOW (e.g. ['Revenue', 'COGS', 'Gross Margin', 'Net Income']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy."
+                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a DATA_FLOW (e.g. ['Revenue', 'COGS', 'Gross Margin', 'Net Income']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy.",
+                tone: "Quantitative, risk-averse, and highly structured. Emphasize data, metrics, market efficiency, and the time-value of money.",
+                reviewQuestions: [
+                    "Are the financial metrics or formulas explained clearly and interpreted accurately?",
+                    "Does the investor perspective accurately reflect Wall Street's focus on risk vs. return?"
+                ]
             },
             "PSYCHOLOGY": {
                 name: "Psychology & Behavioral Science",
@@ -95,7 +115,12 @@ const getDomainTemplate = async (topic, intentData) => {
                     "Practical Application: [How to use this in daily life]",
                     "Key Insight: [Core psychological takeaway]"
                 ],
-                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a CAUSAL_CHAIN (e.g. ['Stimulus', 'Cognitive Bias', 'Irrational Action', 'Result']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy."
+                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a CAUSAL_CHAIN (e.g. ['Stimulus', 'Cognitive Bias', 'Irrational Action', 'Result']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy.",
+                tone: "Empathetic, research-driven, and human-centric. Emphasize cognitive biases, evolutionary context, and empirical studies.",
+                reviewQuestions: [
+                    "Is the cognitive mechanism grounded in actual behavioral science or neurology rather than pop-psychology?",
+                    "Does the experiment/research example reference a plausible or famous empirical study?"
+                ]
             },
             "MARKETING": {
                 name: "Marketing",
@@ -108,7 +133,12 @@ const getDomainTemplate = async (topic, intentData) => {
                     "Common Pitfall: [Why campaigns fail]",
                     "Key Takeaway: [Core lesson for marketers]"
                 ],
-                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a FUNNEL (e.g. ['Awareness', 'Interest', 'Desire', 'Action']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy."
+                visualRequirement: "For every major concept, MUST generate a 'visual_instruction' array for a FUNNEL (e.g. ['Awareness', 'Interest', 'Desire', 'Action']). CRITICAL: Do NOT artificially compress lists to match the example length. You MUST include ALL necessary technical steps required for 100% technical accuracy.",
+                tone: "Persuasive, creative, and consumer-focused. Emphasize brand perception, psychological triggers, and campaign ROI.",
+                reviewQuestions: [
+                    "Is the consumer psychology explicitly linked to why the customer cares about the concept?",
+                    "Are the metrics for success actually measurable marketing KPIs (e.g., CAC, LTV, Conversion Rate)?"
+                ]
             }
         };
 
@@ -133,7 +163,12 @@ const getDomainTemplate = async (topic, intentData) => {
                 "Real-World Analogy: [Relatable comparison]",
                 "The Core Takeaway: [The concept explained intuitively]"
             ],
-            visualRequirement: ""
+            visualRequirement: "",
+            tone: "Clear, engaging, and highly accessible. Use conversational yet professional language suitable for a general audience.",
+            reviewQuestions: [
+                "Is the analogy genuinely relatable and easy for a layperson to understand?",
+                "Is the core takeaway clear and free of unnecessary jargon?"
+            ]
         };
     }
 };

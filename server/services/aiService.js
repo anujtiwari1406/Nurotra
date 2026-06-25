@@ -266,46 +266,33 @@ const generateImageWithOpenAI = async (imagePrompt) => {
     }
 };
 
+const imageService = require("./imageService");
+
 /**
- * Source an image from Unsplash (Safe Source)
+ * Intelligently source an image based on the query.
+ * Replaces the legacy Unsplash-only search.
  * @param {string} query - Search term
  * @param {Set<string>} excludeUrls - URLs already used (for deduplication across sections)
  */
 const searchImageFromUnsplash = async (query, excludeUrls = new Set()) => {
     try {
-        const accessKey = process.env.UNSPLASH_ACCESS_KEY;
-        if (!accessKey) {
-            console.warn("[AI Service] Unsplash Access Key not configured, falling back to proxy.");
-            return `https://images.unsplash.com/photo-1542744173-8e7e53415bb0?q=80&w=1000&auto=format&fit=crop&sig=${encodeURIComponent(query)}`;
+        const result = await imageService.getIntelligentImage(query);
+        if (result && result.url) {
+            // For backward compatibility, just return the URL if the caller expects a string
+            // New callers can optionally be updated to handle the full object if needed, but existing code expects a string.
+            // Wait, we need to handle excludeUrls.
+            if (!excludeUrls.has(result.url)) {
+                return result.url;
+            }
+            // If the intelligent result was used, fallback to a dummy/proxy for safety to avoid loops, 
+            // since getIntelligentImage returns a single best result currently.
+            return `https://images.unsplash.com/photo-1542744173-8e7e53415bb0?q=80&w=1000&auto=format&fit=crop&sig=${encodeURIComponent(query + Math.random())}`;
         }
 
-        const response = await axios.get("https://api.unsplash.com/search/photos", {
-            params: {
-                query,
-                per_page: 10,
-                orientation: "landscape"
-            },
-            headers: {
-                Authorization: `Client-ID ${accessKey}`
-            }
-        });
-
-        if (response.data?.results?.length > 0) {
-            // Pick the first result that hasn't been used yet
-            for (const result of response.data.results) {
-                const url = result.urls.regular;
-                if (!excludeUrls.has(url)) {
-                    return url;
-                }
-            }
-            // All top results were already used — return the last one as a fallback
-            return response.data.results[response.data.results.length - 1].urls.regular;
-        }
-
-        console.warn("[AI Service] No Unsplash results for:", query);
+        console.warn("[AI Service] No intelligent image results for:", query);
         return null;
     } catch (error) {
-        console.error("Unsplash Search Failed:", error.response?.data?.errors?.[0] || error.message);
+        console.error("Intelligent Image Search Failed:", error.message);
         return null;
     }
 };

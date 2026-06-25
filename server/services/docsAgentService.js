@@ -148,7 +148,9 @@ const docsAgentService = {
             if (intentData.output_format === 'ppt' || intentData.output_format === 'pptx' || intentData.academic_level || intentData.client_context === 'Galgotias') {
                 if (sendLiveLog) sendLiveLog("Initializing Pedagogy Engine for domain-specific instructional design...");
                 domainRules = await pedagogyEngine.getDomainTemplate(intentData.topic || activePrompt, intentData);
-                intentData.domainRules = domainRules;
+                // BYPASS PEDAGOGY ENGINE: It forces an unnatural 9-slide structure. 
+                // We let the LLM naturally derive the structure instead.
+                // intentData.domainRules = domainRules;
                 log("[DocsAgent] Pedagogy Rules Applied", { domain: domainRules.domain });
             }
 
@@ -266,23 +268,41 @@ const docsAgentService = {
                     }
                 }
 
-                // [NEW] Educational Reviewer
+                // [NEW] Educational Reviewer (Selective Regeneration Loop)
                 if (intentData.domainRules && content.slides.length > 0) {
-                    if (sendLiveLog) sendLiveLog("Running Educational Reviewer (Clarity, Engagement, Pedagogy)...");
-                    const eduReview = await educationalReviewer.evaluateSlides(content.slides, intentData.topic || activePrompt);
-                    if (!eduReview.passed) {
-                        log(`[DocsAgent] Educational Review Failed (Attempt ${qaAttempts + 1})`, { score: eduReview.average_score });
-                        console.warn("[DocsAgent] EduReview Issues:", eduReview.issues);
-                        if (qaAttempts >= MAX_QA_ATTEMPTS - 1) {
-                            console.warn("Max QA attempts reached on EduReview, proceeding with best effort.");
+                    let eduPassed = false;
+                    let eduAttempts = 0;
+                    const MAX_EDU_ATTEMPTS = 3;
+
+                    while (!eduPassed && eduAttempts < MAX_EDU_ATTEMPTS) {
+                        if (sendLiveLog) sendLiveLog(`Running Educational Reviewer (Attempt ${eduAttempts + 1})...`);
+                        const eduReview = await educationalReviewer.evaluateSlides(content.slides, intentData.topic || activePrompt, intentData.domainRules);
+                        
+                        if (eduReview.passed) {
+                            log(`[DocsAgent] Educational Review Passed`);
+                            eduPassed = true;
+                        } else if (eduReview.failed_slides && eduReview.failed_slides.length > 0) {
+                            log(`[DocsAgent] Educational Review Failed (Attempt ${eduAttempts + 1})`);
+                            console.warn("[DocsAgent] EduReview Issues:", eduReview.failed_slides);
+                            
+                            if (eduAttempts >= MAX_EDU_ATTEMPTS - 1) {
+                                console.warn("Max EduReview attempts reached, proceeding with best effort.");
+                                break;
+                            } else {
+                                if (sendLiveLog) sendLiveLog(`Pedagogy review flagged ${eduReview.failed_slides.length} slide(s). Selectively regenerating...`);
+                                content.slides = await contentGenerator.regenerateSpecificSlides(
+                                    eduReview.failed_slides, 
+                                    content.slides, 
+                                    intentData, 
+                                    sourceContent
+                                );
+                                eduAttempts++;
+                            }
                         } else {
-                            qaFeedback = `[PEDAGOGY AUDIT FAILED] Score: ${eduReview.average_score}/10. Issues to fix:\n` + eduReview.issues.map(iss => `- ${iss}`).join("\n");
-                            if (sendLiveLog) sendLiveLog(`Pedagogy review failed. Regenerating to improve educational quality...`);
-                            qaAttempts++;
-                            continue;
+                            // Fallback if the reviewer fails to return proper JSON format
+                            log(`[DocsAgent] Educational Review Failed but no specific slides flagged. Proceeding.`);
+                            break;
                         }
-                    } else {
-                        log(`[DocsAgent] Educational Review Passed`, { score: eduReview.average_score });
                     }
                 }
                 
@@ -290,9 +310,8 @@ const docsAgentService = {
                 const processedSlides = designEngine.processDesign(content.slides);
                 log("[DocsAgent] Design Processed");
 
-                if (sendLiveLog) sendLiveLog("Sourcing high-fidelity visual assets from Unsplash...");
-                hydratedSlides = await designEngine.hydrateVisuals(processedSlides, intentData);
-                log("[DocsAgent] Visual Hydration Complete", { imagesSourced: hydratedSlides.filter(s => s.image_url).length });
+                // Legacy hydration removed: The new visualResolver in cloudExportService handles typed rendering dynamically.
+                hydratedSlides = processedSlides;
 
                 if (sendLiveLog) sendLiveLog("Finalizing high-fidelity rendering for QA...");
                 finalOutput = await renderingEngine.renderOutput({

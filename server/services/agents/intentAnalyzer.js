@@ -63,6 +63,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         - is_revision: true if modifying existing work.
         - agents: Array of agents needed. Possible: ["time", "docs"].
         - is_vague: true ONLY if history AND current prompt lack a Topic AND a Deadline, OR if it is a Galgotias lecture missing required metadata.
+        - is_conversational: true if the user is merely greeting or making small talk without requesting a task (e.g. "hi", "hello", "thanks", "how are you").
         - clarification_prompt: A concise question to ask for the MISSING information. null if not vague.
         - client_context: Any specific standard, format, or client constraint explicitly requested (e.g., "Galgotias", "MSTP standard", "Ayushi's formatting"). Leave null if none.
         - galgotias_metadata: ONLY for Galgotias context. An object containing {"course_code": "", "instructor": "", "date": "", "wooclap_links": []}. If any of these are missing from the prompt/history, set them to null.
@@ -74,7 +75,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
           "topic": "...", "audience": "...", "purpose": "...", "tone": "...",
           "content_density": "...", "complexity": "...", "slides": 7, "output_format": null,
           "deadline": null, "urgency": "...", "requires_docs": false, "is_revision": false, 
-          "agents": ["time"], "is_vague": false, "clarification_prompt": null, "client_context": null,
+          "agents": ["time"], "is_vague": false, "is_conversational": false, "clarification_prompt": null, "client_context": null,
           "academic_level": null, "subject_domain": null, "galgotias_metadata": null
         }
     `;
@@ -101,11 +102,15 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         // 3. Fallback logic for extraction misses
         const weakTopics = ['topic', 'research topic', 'lecture', 'presentation', 'ppt', 'deck', 'slides', 'document', 'report', 'lecture ppt', 'the lecture ppt', 'a lecture ppt'];
         const isWeakTopic = !parsed.topic || parsed.topic.length < 3 || weakTopics.includes(parsed.topic.toLowerCase().trim());
-        if (isWeakTopic && !parsed.is_revision) {
+        
+        if (parsed.is_conversational) {
+            parsed.is_vague = false;
+            parsed.clarification_prompt = null;
+        } else if (isWeakTopic && !parsed.is_revision) {
             parsed.is_vague = true;
             parsed.clarification_prompt = "What specifically should the presentation or document be about?";
             parsed.topic = null;
-        } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline) {
+        } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline && !parsed.requires_docs && !/\b(doc|docx|report|article|word|ppt|pptx|presentation|slides?|deck)\b/i.test(lowerPrompt)) {
             parsed.is_vague = true;
             parsed.clarification_prompt = "When do you need this completed?";
         } else if (parsed.is_vague && (promptHasDeadline || historyHasDeadline)) {
