@@ -6,6 +6,7 @@ const User = require("../../../models/User");
 class EmailAdapter extends CommunicationAdapter {
     /**
      * Helper to get an authenticated Gmail client for the user.
+     * [FIX] Forces a token refresh to prevent invalid_grant errors from stale access tokens.
      */
     async _getGmailClient(userId) {
         const user = await User.findById(userId);
@@ -24,11 +25,25 @@ class EmailAdapter extends CommunicationAdapter {
             `${backendUrl}/api/integrations/gmail/callback`
         );
 
-        // Set credentials using the stored refresh token
+        // [FIX] Set ONLY the refresh_token so googleapis is forced to fetch a fresh
+        // access_token. Passing a stale access_token alongside causes invalid_grant.
         oauth2Client.setCredentials({
-            refresh_token: user.gmailRefreshToken,
-            ...(user.gmailAccessToken && { access_token: user.gmailAccessToken })
+            refresh_token: user.gmailRefreshToken
         });
+
+        // [FIX] Proactively get a fresh token and persist it to avoid rate-limited refreshes
+        try {
+            const tokenResponse = await oauth2Client.getAccessToken();
+            const freshToken = tokenResponse?.token;
+            if (freshToken && freshToken !== user.gmailAccessToken) {
+                // Persist refreshed token so future calls are instant
+                await User.findByIdAndUpdate(userId, { gmailAccessToken: freshToken });
+                console.log(`[EmailAdapter] Token refreshed and persisted for user ${userId}`);
+            }
+        } catch (refreshErr) {
+            // Non-fatal: googleapis will retry inline during the API call
+            console.warn(`[EmailAdapter] Proactive token refresh warning: ${refreshErr.message}`);
+        }
 
         return google.gmail({ version: "v1", auth: oauth2Client });
     }
@@ -99,7 +114,8 @@ class EmailAdapter extends CommunicationAdapter {
     }
 
     /**
-     * Fetch latest messages from Inbox to sync
+     * Fetch latest messages from Inbox to sync.
+     * Returns normalized messages including gmailMessageId for deduplication.
      */
     async readMessages(userId, filter = { maxResults: 10 }) {
         const gmail = await this._getGmailClient(userId);
@@ -115,26 +131,99 @@ class EmailAdapter extends CommunicationAdapter {
             const normalizedMessages = [];
 
             for (const msg of messages) {
-                const content = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "full" });
-                const headers = content.data.payload.headers;
-                const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "";
-                const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
-                const bodySnippet = content.data.snippet;
+                try {
+                    const content = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "full" });
+                    const headers = content.data.payload.headers;
+                    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "(No Subject)";
+                    const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
+                    const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "";
+                    const bodySnippet = content.data.snippet || "";
 
-                normalizedMessages.push({
-                    platform: "email",
-                    sender: from,
-                    receiver: userId,
-                    subject: subject,
-                    message: bodySnippet,
-                    timestamp: parseInt(content.data.internalDate)
-                });
+                    // Parse sender name and email from "Name <email>" format
+                    const emailMatch = from.match(/<([^>]+)>/);
+                    const senderEmail = emailMatch ? emailMatch[1].toLowerCase() : from.toLowerCase().trim();
+                    const senderName = emailMatch ? from.replace(/<[^>]+>/, "").trim().replace(/"/g, "") : senderEmail.split("@")[0];
+
+                    normalizedMessages.push({
+                        platform: "email",
+                        gmailMessageId: msg.id,           // ← NEW: needed for deduplication
+                        sender: senderName,
+                        senderEmail,
+                        subject,
+                        message: bodySnippet,
+                        snippet: bodySnippet,
+                        receivedAt: date ? new Date(date) : new Date(parseInt(content.data.internalDate)),
+                        timestamp: parseInt(content.data.internalDate)
+                    });
+                } catch (msgErr) {
+                    console.warn(`[EmailAdapter] Skipping message ${msg.id}: ${msgErr.message}`);
+                }
             }
 
             return normalizedMessages;
         } catch (error) {
             console.error("[EmailAdapter] Failed to read messages:", error.message);
             throw new Error("Could not read messages from Gmail: " + error.message);
+        }
+    }
+
+    /**
+     * Fetch messages received since a specific date.
+     * Used by the background digest worker to get only new emails.
+     * @param {string} userId
+     * @param {Date} sinceDate  - fetch emails after this timestamp
+     * @param {number} maxResults
+     */
+    async getMessagesSince(userId, sinceDate, maxResults = 25) {
+        const gmail = await this._getGmailClient(userId);
+
+        try {
+            // Gmail 'after' query uses Unix epoch seconds
+            const afterEpoch = sinceDate ? Math.floor(sinceDate.getTime() / 1000) : 0;
+            const query = afterEpoch > 0 ? `after:${afterEpoch}` : "";
+
+            const listRes = await gmail.users.messages.list({
+                userId: "me",
+                labelIds: ["INBOX"],
+                maxResults,
+                ...(query ? { q: query } : {})
+            });
+
+            const messages = listRes.data.messages || [];
+            if (messages.length === 0) return [];
+
+            const normalizedMessages = [];
+
+            for (const msg of messages) {
+                try {
+                    const content = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "metadata", metadataHeaders: ["Subject", "From", "Date"] });
+                    const headers = content.data.payload.headers;
+                    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "(No Subject)";
+                    const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
+                    const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "";
+                    const snippet = content.data.snippet || "";
+
+                    const emailMatch = from.match(/<([^>]+)>/);
+                    const senderEmail = emailMatch ? emailMatch[1].toLowerCase() : from.toLowerCase().trim();
+                    const senderName = emailMatch ? from.replace(/<[^>]+>/, "").trim().replace(/"/g, "") : senderEmail.split("@")[0];
+
+                    normalizedMessages.push({
+                        gmailMessageId: msg.id,
+                        sender: senderName,
+                        senderEmail,
+                        subject,
+                        snippet,
+                        receivedAt: date ? new Date(date) : new Date(parseInt(content.data.internalDate))
+                    });
+                } catch (msgErr) {
+                    console.warn(`[EmailAdapter:getMessagesSince] Skipping ${msg.id}: ${msgErr.message}`);
+                }
+            }
+
+            return normalizedMessages;
+        } catch (error) {
+            console.error("[EmailAdapter] getMessagesSince failed:", error.message);
+            return []; // Non-fatal: return empty so worker continues
         }
     }
 }

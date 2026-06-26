@@ -13,12 +13,15 @@ const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper')
  * Orchestrates multi-agent sequential execution with shared state.
  */
 
-// Keywords that signal the user wants the output communicated/sent
+// Keywords that signal the user wants the output communicated/sent or wants to read inbox
 const COMM_TRIGGER_KEYWORDS = [
     'send', 'email', 'notify', 'share', 'dispatch', 'forward',
     'deliver', 'whatsapp', 'message', 'tell', 'inform', 'ping',
     'history', 'contacts', 'contact', 'digest', 'follow-up', 'followup',
-    'follow up', 'broadcast', 'campaign', 'draft', 'meeting', 'reminder'
+    'follow up', 'broadcast', 'campaign', 'draft', 'meeting', 'reminder',
+    // ── Email Triage ──
+    'inbox', 'check my inbox', 'triage', 'unread', 'my emails',
+    'important emails', 'new emails', 'read inbox', 'check emails'
 ];
 
 /**
@@ -126,6 +129,34 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         if (!skipSaveUserMessage) {
             await orchestratorChatController.saveMessage(activeChatId, userId, prompt, "text");
         }
+    }
+
+    // STEP 0: Omnipresent Task Capture (Time Agent)
+    const timeAgentService = require('../services/timeAgentService');
+    try {
+        const timeResponse = await timeAgentService.processUserPrompt(userId, prompt);
+        if (timeResponse.action === 'demand_deadline') {
+            sendUpdate('agent_message', timeResponse.message, false, { agent: 'time_agent' });
+            if (activeChatId) {
+                await orchestratorChatController.saveMessage(activeChatId, null, timeResponse.message);
+            }
+            return; // Halt mission execution, wait for user to reply with deadline
+        } else if (timeResponse.action === 'instant_orientation') {
+            const timePayload = { 
+                agent: 'time_agent', 
+                timeData: { 
+                    scheduledAt: timeResponse.timeTask.deadline,
+                    tasks: [{ title: timeResponse.timeTask.title }] 
+                } 
+            };
+            sendUpdate('agent_message', timeResponse.message, false, timePayload);
+            if (activeChatId) {
+                await orchestratorChatController.saveMessage(activeChatId, null, timeResponse.message);
+            }
+            // Continue mission execution...
+        }
+    } catch (e) {
+        console.error("[NOO] Time Agent interception failed:", e);
     }
 
     // STEP 1: Intent Analysis

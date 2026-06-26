@@ -159,9 +159,17 @@ connectDB().then(() => {
         console.log(`📡 OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
         console.log(`================================================\n`);
 
-        // Start Temporal Worker
+        // Start Temporal Worker (scheduled orchestrator missions)
         const temporalWorker = require("./services/temporalWorkerService");
         temporalWorker.start();
+
+        // Start Email Digest Worker (background Gmail scraping + 3x daily digests)
+        const emailDigestWorker = require("./services/emailDigestWorkerService");
+        emailDigestWorker.start();
+
+        // Start Follow-Up Worker (Phase 2 Follow-Up Tracker)
+        const followUpWorker = require("./services/followUpWorkerService");
+        followUpWorker.start();
     });
 });
 

@@ -39,14 +39,14 @@ Routing Behavior:
 
 FULL SYSTEM CAPABILITIES (use this list to decide TASK_REQUEST vs OUT_OF_SCOPE):
 1. DOCUMENT CREATION: Create Word documents, PPT presentations, Excel reports, PDFs, websites.
-2. COMMUNICATION: Send emails, draft emails, set up follow-ups, broadcast messages, show communication history, retry failed messages, manage contacts, add contacts, schedule meetings, send meeting invitations, bulk send, daily digest, outreach campaigns.
+2. COMMUNICATION: Send emails, draft emails, set up follow-ups, broadcast messages, show communication history, retry failed messages, manage contacts, add contacts, schedule meetings, send meeting invitations, bulk send, daily digest, outreach campaigns, **read inbox**, **check emails**, **triage inbox**, **show unread emails**, **important emails**.
 3. TIME & SCHEDULING: Plan tasks with deadlines, generate schedules, set reminders, manage calendar events.
 4. ACTION AGENT: Web search, browse websites, fill forms, automate browser tasks.
 5. DATA & ANALYTICS: Analyze PDFs, build dashboards, process uploaded files.
 6. MEMORY & CONTACTS: Show contacts, add contacts to groups, recall communication history, manage relationships.
 
 CRITICAL ROUTING RULES:
-- If the user mentions "email", "send", "mail", "communicate", "history", "contacts", "follow-up", "followup", "meeting", "invite", "digest", "campaign", "broadcast" → ALWAYS classify as TASK_REQUEST.
+- If the user mentions "email", "send", "mail", "communicate", "history", "contacts", "follow-up", "followup", "meeting", "invite", "digest", "campaign", "broadcast", "inbox", "check inbox", "my emails", "unread", "triage", "important emails", "check my inbox" → ALWAYS classify as TASK_REQUEST.
 - If the user mentions "create", "make", "build", "generate", "write", "draft" a document/PPT/report → TASK_REQUEST.
 - If the user mentions "schedule", "remind", "deadline", "by tomorrow", "by 5pm" → TASK_REQUEST.
 - ONLY classify as OUT_OF_SCOPE if the request is truly outside all capabilities above (e.g., "book me a flight", "call a taxi").
@@ -75,10 +75,13 @@ Output MUST be a valid JSON object matching this schema perfectly:
         await orchestratorChatController.saveMessage(activeChatId, req.user?._id, prompt);
 
         // 1. Build messages array: system + history + current prompt
-        const historyMessages = history.map(h => ({
-            role: h.role === 'user' ? 'user' : 'assistant',
-            content: h.content
-        }));
+        // [FIX] Filter out messages with null/undefined content to prevent OpenAI 400 errors
+        const historyMessages = history
+            .filter(h => h && h.role && h.content != null && h.content !== '')
+            .map(h => ({
+                role: h.role === 'user' ? 'user' : 'assistant',
+                content: String(h.content) // coerce to string for safety
+            }));
 
         const response = await openai.chat.completions.create({
             model: "gpt-4o-mini",

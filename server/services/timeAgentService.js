@@ -6,7 +6,16 @@ const NuroMemory = require('../models/NuroMemory');
 const Contact = require('../models/Contact');
 const OrchestraSchedule = require('../models/OrchestraSchedule');
 const { parseRelativeTime } = require('../utils/timeHelper');
+const TimeTask = require('../models/TimeTask');
+const OpenAI = require("openai");
 
+let _openai = null;
+const getOpenAI = () => {
+    if (!_openai) {
+        _openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    }
+    return _openai;
+};
 /**
  * Time Agent Service
  * Pure service layer — no req/res coupling.
@@ -216,4 +225,87 @@ const scheduleMission = async (user, payload, scheduledAt, title) => {
     }
 };
 
-module.exports = { planTask, scheduleMission };
+/**
+ * 1. Omnipresent Task Capture & 2. Instant Orientation
+ */
+const processUserPrompt = async (userId, prompt) => {
+    const openai = getOpenAI();
+    const temporalContext = getTemporalContext();
+
+    const analysisPrompt = `
+You are the Nurotra Time Agent.
+Analyze the following user message to determine if they are stating a task or project they need to do.
+Current Time Context: ${temporalContext}
+
+Output MUST be a valid JSON object with the following fields:
+1. isTask (boolean): true if a task is detected, false otherwise.
+2. taskTitle (string): A short, descriptive title of the task.
+3. hasDeadline (boolean): true if the user explicitly provided a deadline or timeframe.
+4. deadlineParsed (string): The ISO timestamp of the deadline, or a relative string like "tomorrow at 5 PM", if provided.
+5. isDelegatable (boolean): true if Nurotra can execute this (e.g. sending an email, creating a document, filing a form). false if it's a physical meeting, talking to people, etc.
+6. estimatedDurationMinutes (number): Your best guess of how many minutes this task will take to execute. Default 30.
+
+User Message: "${prompt}"
+    `;
+
+    let data;
+    try {
+        const response = await openai.chat.completions.create({
+            model: "gpt-4o-mini",
+            messages: [{ role: "system", content: "You are a precise JSON outputter." }, { role: "user", content: analysisPrompt }],
+            response_format: { type: "json_object" }
+        });
+        data = JSON.parse(response.choices[0].message.content);
+    } catch (error) {
+        console.error("[TimeAgentService] Error calling OpenAI:", error);
+        return { action: "continue" };
+    }
+
+    if (!data.isTask) {
+        return { action: "continue" };
+    }
+
+    if (!data.hasDeadline) {
+        return { 
+            action: "demand_deadline", 
+            message: `Task captured: **${data.taskTitle}**. \n\n**Set a deadline.** When exactly must this be finished?` 
+        };
+    }
+
+    let finalDeadline = new Date();
+    try {
+        if (isNaN(Date.parse(data.deadlineParsed))) {
+            finalDeadline = parseRelativeTime(data.deadlineParsed);
+        } else {
+            finalDeadline = new Date(data.deadlineParsed);
+        }
+        if (isNaN(finalDeadline.getTime())) finalDeadline = parseRelativeTime("tomorrow");
+    } catch (e) {
+        finalDeadline = parseRelativeTime("tomorrow");
+    }
+
+    const timeTask = await TimeTask.create({
+        userId,
+        title: data.taskTitle,
+        deadline: finalDeadline,
+        estimatedDurationMinutes: data.estimatedDurationMinutes || 30,
+        isDelegatable: data.isDelegatable,
+        status: 'pending',
+        history: [{ event: "created", note: "Task captured via Orchestrator Chat" }]
+    });
+
+    const activeTasks = await TimeTask.find({ 
+        userId, 
+        status: { $in: ['pending', 'in-progress', 'shifted'] } 
+    }).sort({ deadline: 1 }).limit(4);
+
+    const trackingList = activeTasks.map(t => `- ${t.title} (Due: ${t.deadline.toLocaleString()})`).join("\n");
+
+    return {
+        action: "instant_orientation",
+        timeTask,
+        message: `**Time Agent Status:** Pending Execution\n**Required Time:** ~${data.estimatedDurationMinutes} Minutes\n**Failsafe Status:** ${data.isDelegatable ? "✅ Delegatable" : "❌ Non-Delegatable"}\n\n**Active Tracking List:**\n${trackingList}`
+    };
+};
+
+module.exports = { planTask, scheduleMission, processUserPrompt };

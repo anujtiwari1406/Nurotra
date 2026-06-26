@@ -30,27 +30,44 @@ Your core capabilities:
 5. MULTI-PLATFORM ROUTING: Choose the most effective channel.
 6. COMMUNICATION MEMORY: Maintain continuity across conversations.
 7. DAILY DIGEST: Provide high-level transparency into outreach status.
-8. MEETING LIFECYCLE: Handle invitations and follow-ups for all logistics.
+8. MEETING LIFECYCLE: Handle invitations, Google Meet creation, and follow-ups for all logistics.
 
 CRITICAL INSTRUCTIONS:
 - Respond with VALID JSON only.
 - MANDATORY INFORMATION GATHERING: Ensure all parameters are present. If missing, set "needs_clarification": true.
 - HIGH-QUALITY DRAFTS: Never provide placeholders. If context is vague, ask for the goal or tone.
 - ITERATIVE DRAFTING: Never auto-send without user approval ("send it"). Provide the draft for review first.
+- COMPOUND ACTIONS: When the user asks to BOTH schedule a meeting AND send an email in one request, use intent "compound_action" and populate BOTH meeting_data AND email_data fields.
+- RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "avantchoudhary341"), resolve it to "avantchoudhary341@gmail.com".
+- TIME PARSING: "tomorrow at 2 PM" → compute the ISO date for tomorrow 14:00 in IST (UTC+5:30). Always populate start_time as a full ISO string.
 
 Respond with this exact JSON structure:
 {
-  "intent": "send_message|setup_followup|broadcast_completion|draft_message|platform_route|recall_history|retry_failed|daily_digest|meeting_comm|bulk_send|manage_contacts|meeting_lifecycle|bulk_personalized|dispatch_output|general_chat",
+  "intent": "send_message|setup_followup|broadcast_completion|draft_message|platform_route|recall_history|retry_failed|daily_digest|meeting_comm|bulk_send|manage_contacts|meeting_lifecycle|bulk_personalized|dispatch_output|compound_action|read_inbox|general_chat",
   "needs_clarification": true/false,
   "clarification_question": "question if needs_clarification is true",
   "extracted_data": {
-    "recipients": ["email/name array"],
+    "recipients": ["fully resolved email addresses"],
     "recipient_alias": "name or role like 'tanuj' or 'boss'",
     "subject": "subject",
     "body": "base message body",
     "context": "description of the document or task being delivered",
     "personalize": true,
-    "platform": "email"
+    "platform": "email",
+    "start_time": "ISO 8601 datetime string for meeting start (e.g. 2026-06-08T14:00:00+05:30)",
+    "agenda": "meeting agenda if mentioned",
+    "provider": "meet or zoom (default: meet)",
+    "meeting_data": {
+      "recipients": ["email array"],
+      "start_time": "ISO 8601 datetime string",
+      "context": "meeting title/topic",
+      "agenda": "agenda"
+    },
+    "email_data": {
+      "recipients": ["email array"],
+      "subject": "email subject",
+      "body": "email body mentioning the meeting and join link"
+    }
   },
   "response_text": "Your natural language response"
 }`;
@@ -108,7 +125,7 @@ ACTIVE GOALS: ${memory.longTermPlan?.activeGoals?.join(", ") || "None"}
  */
 async function resolveRecipient(userId, alias) {
     if (!alias) return null;
-    const lowerAlias = alias.toLowerCase();
+    const lowerAlias = alias.toLowerCase().trim();
     
     // 1. Precise Role Match (The "Boss" or "Professor" case)
     let contact = await Contact.findOne({ 
@@ -135,6 +152,22 @@ async function resolveRecipient(userId, alias) {
         return {
             name: lowerAlias.split('@')[0],
             email: lowerAlias,
+            relationshipRole: 'Recipient',
+            isVirtual: true
+        };
+    }
+
+    // 4. [FIX] Bare Gmail username without @gmail.com (e.g. "avantchoudhary341")
+    // Only apply this heuristic if the alias looks like a valid username (no spaces)
+    if (!lowerAlias.includes(' ') && lowerAlias.length > 2) {
+        const inferredEmail = `${lowerAlias}@gmail.com`;
+        contact = await Contact.findOne({ userId, email: inferredEmail });
+        if (contact) return contact;
+        
+        console.log(`[CommService] Resolving bare username "${lowerAlias}" as Gmail: ${inferredEmail}`);
+        return {
+            name: lowerAlias,
+            email: inferredEmail,
             relationshipRole: 'Recipient',
             isVirtual: true
         };
@@ -299,7 +332,9 @@ async function executeSendMessage(userId, data) {
                 });
             }
 
-            // Log message
+            const nextFollowUp = new Date();
+            nextFollowUp.setHours(nextFollowUp.getHours() + 24);
+
             const msg = await CommMessage.create({
                 userId,
                 contactId: contact._id,
@@ -310,7 +345,14 @@ async function executeSendMessage(userId, data) {
                 recipientEmail: recipient,
                 recipientName: contact.name,
                 status: "sent",
-                sentAt: new Date()
+                sentAt: new Date(),
+                followUp: {
+                    enabled: true,
+                    intervalHours: 24,
+                    maxAttempts: 1,
+                    attemptsMade: 0,
+                    nextFollowUpAt: nextFollowUp
+                }
             });
 
             // Update contact stats
@@ -888,7 +930,9 @@ async function handleMeetingLifecycle(userId, data) {
             agenda,
             phase: "pre-event",
             status: "scheduled",
-            metadata: { joinUrl, originalPrompt: context }
+            joinUrl,                        // [FIX] top-level field
+            context: { originalPrompt: context },
+            metadata: { joinUrl, originalPrompt: context }  // [FIX] metadata field
         });
 
         // Send Invitations with Link
@@ -906,7 +950,8 @@ async function handleMeetingLifecycle(userId, data) {
         return {
             success: true,
             meeting,
-            message: `📅 Meeting scheduled. Join here: ${joinUrl}. Invitations sent to ${recipients.length} participants.`
+            joinUrl,
+            message: `📅 Google Meet scheduled! Join here: ${joinUrl}\n\n📧 Invitation email sent to ${recipients.length} participant(s).`
         };
     }
 
@@ -1238,6 +1283,50 @@ async function processMessage(userId, prompt, history = [], context = null) {
         case "bulk_personalized":
             actionResult = await handleBulkPersonalized(userId, data);
             break;
+        
+        // ── [FIX] Compound Action: Schedule Meet + Send Email in one shot ──────
+        case "compound_action": {
+            const meetingData = data.meeting_data || {
+                recipients: data.recipients,
+                start_time: data.start_time,
+                context: data.context,
+                agenda: data.agenda
+            };
+            
+            // Step A: Schedule the meeting first to get joinUrl
+            const meetResult = await handleMeetingLifecycle(userId, meetingData);
+            
+            // Step B: Send a follow-up email with the meeting link embedded
+            let emailResult = null;
+            if (meetResult.success) {
+                const joinUrl = meetResult.joinUrl || "";
+                const emailData = data.email_data || {};
+                const emailRecipients = emailData.recipients || data.recipients || [];
+                const emailSubject = emailData.subject || `Meeting Scheduled: ${meetingData.context || "Nurotra Meeting"}`;
+                const emailBody = emailData.body
+                    ? emailData.body.replace(/{join_url}/gi, joinUrl)
+                    : `Hi,\n\nYour Google Meet has been scheduled for ${meetingData.context || "our upcoming meeting"}.\n\n📅 Time: ${meetingData.start_time ? new Date(meetingData.start_time).toLocaleString() : "As discussed"}\n📌 Join Here: ${joinUrl}\n\n${meetingData.agenda ? `Agenda:\n${meetingData.agenda}\n\n` : ""}Looking forward to connecting!\n\nBest regards,\nSent via Nurotra`;
+                
+                emailResult = await executeSendMessage(userId, {
+                    recipients: emailRecipients,
+                    subject: emailSubject,
+                    body: emailBody,
+                    platform: "email"
+                });
+            }
+            
+            const meetMsg = meetResult.message || "";
+            const emailMsg = emailResult?.success ? `\n📧 Confirmation email sent successfully!` : (emailResult ? `\n⚠️ Email send failed: ${emailResult.message}` : "");
+            
+            actionResult = {
+                success: meetResult.success,
+                meeting: meetResult.meeting,
+                joinUrl: meetResult.joinUrl,
+                emailResult,
+                message: meetMsg + emailMsg
+            };
+            break;
+        }
         case "dispatch_output": {
             // ODE Phase 1: Discover recipient
             // Prioritize explicitly matched emails (data.recipients) over LLM-hallucinated text ("recipient")
@@ -1306,6 +1395,48 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 context: data.context || "Finalized Output Delivery",
                 platform: data.platform || "email"
             });
+            break;
+        }
+        case "read_inbox": {
+            try {
+                const emailTriageService = require("./emailTriageService");
+                const onlyReal = !!(data.context && data.context.toLowerCase().includes("import"));
+                const maxResults = parseInt(data.body) || 20;
+                const triageResult = await emailTriageService.triageInboxOnDemand(userId, { maxResults, onlyReal: true });
+                const { realCount, filteredCount, emails } = triageResult;
+
+                if (realCount === 0) {
+                    actionResult = {
+                        success: true,
+                        message: `📭 Your inbox is clear! I scanned the latest emails and filtered out **${filteredCount}** newsletters/notifications. No important emails require your attention right now.`,
+                        inboxData: triageResult
+                    };
+                } else {
+                    const emailList = emails.slice(0, 5).map((e, i) =>
+                        `**${i + 1}. ${e.sender}** — _${e.subject}_\n` +
+                        `   ${e.classification?.summary || e.snippet?.substring(0, 100)}...\n` +
+                        `   🔴 ${e.classification?.urgency === 'high' ? 'HIGH PRIORITY' : e.classification?.urgency === 'medium' ? 'Medium Priority' : 'Low Priority'} | Action: ${e.classification?.requiredAction || 'review'}`
+                    ).join("\n\n");
+
+                    actionResult = {
+                        success: true,
+                        message: `📬 **Inbox Triage Complete** — ${realCount} real email${realCount > 1 ? 's' : ''} need your attention (filtered ${filteredCount} noise emails).\n\n${emailList}`,
+                        inboxData: triageResult
+                    };
+                }
+            } catch (err) {
+                if (err.message && err.message.includes('Gmail is not connected')) {
+                    actionResult = {
+                        success: false,
+                        message: "📧 Gmail isn't connected yet. Please click **'Connect Gmail'** in your Nurotra settings to enable inbox reading."
+                    };
+                } else {
+                    actionResult = {
+                        success: false,
+                        message: `⚠️ Couldn't read inbox right now: ${err.message}`
+                    };
+                }
+            }
             break;
         }
         default:

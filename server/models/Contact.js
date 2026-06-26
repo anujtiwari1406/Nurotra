@@ -47,6 +47,10 @@ const contactSchema = new mongoose.Schema({
     isArchived: {
         type: Boolean,
         default: false
+    },
+    allowAutomation: {
+        type: Boolean,
+        default: true // If false, no auto-hold, no auto-follow-up, no autonomous outreach without explicit draft approval
     }
 }, {
     timestamps: true

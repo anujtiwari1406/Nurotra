@@ -15,8 +15,15 @@ const MeetingSchema = new mongoose.Schema({
     agenda: { type: String },
     phase: { type: String, enum: ["pre-event", "post-event"], default: "pre-event" },
     status: { type: String, enum: ["scheduled", "ongoing", "finished", "cancelled"], default: "scheduled" },
+    // [FIX] joinUrl stored at top level for easy access
+    joinUrl: { type: String, default: "" },
     context: {
         originalPrompt: String
+    },
+    // [FIX] Added metadata field to store joinUrl and other dynamic meeting data
+    metadata: {
+        joinUrl: { type: String, default: "" },
+        originalPrompt: { type: String }
     },
     automation: {
         reminderSent: { type: Boolean, default: false },
@@ -25,3 +32,4 @@ const MeetingSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model("Meeting", MeetingSchema);
+

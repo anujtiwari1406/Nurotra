@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, MessageSquare, Menu } from 'lucide-react';
 import OrchestratorChat from './OrchestratorChat';
+import SmartInboxWidget from './SmartInboxWidget';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config';
 import '../../styles/orchestrator.css'; 
@@ -118,6 +119,8 @@ const OrchestratorLayout = () => {
             {user?.name ? user.name.split(' ').map(n => n[0]).join('').toUpperCase() : 'AC'}
           </div>
         </div>
+
+        <SmartInboxWidget />
 
         {/* Chat Interface */}
         <OrchestratorChat 

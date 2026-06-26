@@ -8,50 +8,103 @@ const openai = new OpenAI({
 /**
  * Dynamically break down tasks using LLM based on the user's intent.
  */
+// ── Signals that indicate the user explicitly wants a document created ──────
+const DOC_CREATE_SIGNALS = [
+    'create', 'make', 'generate', 'build', 'write', 'draft', 'prepare',
+    'word document', 'word doc', 'docx', 'presentation', 'slide deck',
+    'ppt', 'pptx', 'excel', 'spreadsheet', 'xlsx', 'report', 'proposal',
+    'memo', 'brief', 'summary document', 'pdf'
+];
+
+// ── Signals that indicate a pure communication / scheduling request ──────────
+const PURE_COMM_SIGNALS = [
+    'schedule', 'meet', 'google meet', 'zoom', 'send', 'email', 'mail',
+    'message', 'notify', 'inform', 'ping', 'invite', 'invitation',
+    'follow up', 'followup', 'reminder', 'broadcast', 'digest', 'contacts',
+    'history', 'campaign',
+    // ── Email Triage signals ──
+    'inbox', 'check my inbox', 'triage', 'unread', 'emails', 'my emails',
+    'important emails', 'new emails', 'read inbox', 'check emails'
+];
+
+/**
+ * Determine if the user's prompt explicitly requests document creation.
+ * Returns false for pure comm/scheduling prompts.
+ */
+const userWantsDocument = (prompt) => {
+    const lower = prompt.toLowerCase();
+    return DOC_CREATE_SIGNALS.some(kw => lower.includes(kw));
+};
+
+/**
+ * Returns true if the prompt is primarily a communication/scheduling task
+ * with NO explicit document creation request.
+ */
+const isPureCommMission = (prompt) => {
+    const lower = prompt.toLowerCase();
+    const hasComm = PURE_COMM_SIGNALS.some(kw => lower.includes(kw));
+    const hasDocCreate = userWantsDocument(lower);
+    return hasComm && !hasDocCreate;
+};
+
 const breakDownTask = async (prompt, contextIntent) => {
     try {
-        const systemPrompt = `You are the Nurotra Orchestrator Task Engine. 
+        const systemPrompt = `You are the Nurotra Orchestrator Task Engine.
 The user has provided a prompt, and the internal engine classified the primary intent as: ${contextIntent.intent} with content type: ${contextIntent.docType}.
 
-Your job is to cleanly break this entire goal into 3 to 7 logical, executable sub-tasks for the agents.
-You MUST include the word "json" in your response to ensure the response_format: "json_object" functions correctly.
+Your job is to break the user goal into the MINIMUM number of tasks needed — no more, no less.
+You MUST include the word "json" in your response.
 
-Each object must strictly have:
+Each task object MUST have:
 - "step": Number
-- "action": String (Short 2-3 word title)
-- "description": String (Detailed instruction for the agent. If this step depends on a previous one, EXPLICITLY state: "Using the [key] from Step [Number]...")
-- "suggested_agent": String (Must be: "docs_agent", "action_agent", "time_agent", "communication_agent")
-- "is_delayed": Boolean (Does this task need to wait for a future event?)
-- "handoff_data": Object (Specify the keys and values to be passed forward, e.g., {"from_step": 1, "targetKey": "research_summary"})
+- "action": String (2-3 word title)
+- "description": String (detailed instruction)
+- "suggested_agent": exactly one of: "docs_agent" | "action_agent" | "time_agent" | "communication_agent"
+- "is_delayed": Boolean
 
-CRITICAL COORDINATION RULES:
-1. MISSION SUPERVISOR MODEL: You are the Ultimate Guarantor of quality. While specialized agents (docs_agent, action_agent, etc.) are the primary workers, the "orchestrator" persona serves as the high-level Supervisor who can intervene, refine, or synthesize if an agent's output is incomplete.
-2. AGENT PREFERENCE: Always attempt specialized agent assignment first for technical tasks.
-3. ADAPTIVE EXECUTION: If a task requires high-level strategic reasoning over raw data, you may assign it to "orchestrator" for a "Deep Synthesis" phase.
-4. DATA DEPENDENCY: If Step 2 requires Step 1's research, the Step 2 description MUST mention this dependency.
-5. HIGH-STAKES ACTIONS: Use "orchestrator" for approval steps immediately preceding a high-stakes send step.
-6. QUALITY FIRST: Never negotiate on the quality or quantity of content. If an agent drafts, the orchestrator should ideally follow up with a "Final Polish" or "Executive Review" task if the user prompt implies a premium deliverable.
-Your job is to cleanly break this entire goal into 3 to 5 logical, executable sub-tasks.
-Return your response in JSON format matching this exact structure:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ABSOLUTE RULES — NEVER VIOLATE THESE:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. DOCUMENT CREATION RULE:
+   - ONLY add a "docs_agent" task if the user EXPLICITLY asks to create a document, report, presentation, Word file, PPT, Excel sheet, or PDF.
+   - Keywords that allow docs_agent: "create", "make", "generate", "write", "draft", "prepare a report", "word document", "ppt", "slide deck", "excel", "spreadsheet".
+   - If the user just mentions a TOPIC (e.g. "about the Nurotra demo"), that is NOT a request to create a document. It is just context.
+   - DO NOT create documents for context clues. ONLY create documents when explicitly instructed.
+
+2. COMMUNICATION RULE:
+   - ONLY add a "communication_agent" task if the user says "send", "email", "notify", "share", "message", "invite", "schedule a meet", or "broadcast".
+   - Scheduling a Google Meet or Zoom = communication_agent task.
+   - Sending an email = communication_agent task.
+   - Both in one prompt = ONE compound communication_agent task (the agent handles both internally).
+
+3. PURE COMMUNICATION MISSION RULE (HIGHEST PRIORITY):
+   - If the user prompt ONLY involves scheduling meetings, sending emails, managing contacts, viewing history, or any communication task — produce ONLY communication_agent tasks.
+   - DO NOT add docs_agent, action_agent, or any other agent unless they are independently and explicitly requested.
+   - Example: "Schedule a Google Meet and send an email" → 1 task: communication_agent. That is all.
+
+4. WEB SEARCH RULE:
+   - ONLY add an "action_agent" task if the user says "search", "browse", "look up", "find online", or "research" something.
+   - A meeting about a topic does NOT require a web search.
+
+5. MINIMUM TASKS:
+   - For pure communication requests: 1 task only.
+   - For document-only requests: 1-2 tasks (docs_agent, optionally action_agent for research IF asked).
+   - Never pad with unnecessary steps.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Return JSON:
 {
   "tasks": [
     {
-      "step": Number,
-      "action": "String (Short 2-3 word title)",
-      "description": "String (Detailed instruction)",
-      "suggested_agent": "String (Must be exactly one of: 'docs_agent', 'action_agent', 'time_agent', 'communication_agent')",
-      "is_delayed": Boolean
+      "step": 1,
+      "action": "Short Title",
+      "description": "Detailed instruction",
+      "suggested_agent": "communication_agent",
+      "is_delayed": false
     }
   ]
 }
-
-CRITICAL INSTRUCTIONS:
-1. If the goal involves creating a file (Word, Excel, PPT, Report), you MUST include a step for the "action_agent" to perform "File System Execution" (FSE) for professional renaming and cloud upload.
-2. NEVER, UNDER ANY CIRCUMSTANCES, add a "communication_agent" step UNLESS the user explicitly types words like "send", "email", "notify", or "share". If they just say "create a report now", DO NOT send it.
-3. If the user DOES explicitly request a "send" action but forgets to name the RECIPIENT, STILL include the "communication_agent" step. The agent will autonomously ask the user for the missing contact details.
-4. The description for the ODE step must specify the intended recipient (if known) and the content/document to attach.
-5. If search or web navigation is needed, use "action_agent".
-6. CRITICAL: If the user asks for communication history, email summary, contacts, or a daily digest, you MUST create ONLY ONE task assigned to "communication_agent". DO NOT involve "docs_agent". DO NOT create any documents for these requests.
 
 User Prompt: "${prompt}"`;
 
@@ -61,7 +114,7 @@ User Prompt: "${prompt}"`;
             messages: [
                 { role: "system", content: systemPrompt }
             ],
-            temperature: 0.3
+            temperature: 0.1  // Lower temp = more rule-following, less creative padding
         }, { timeout: 30000 });
 
         const parsed = JSON.parse(response.choices[0].message.content);
@@ -83,7 +136,22 @@ User Prompt: "${prompt}"`;
         
         let tasks = extractedTasks || [parsed];
 
-        // 🆕 MISSION SAFEGUARD: Deterministic Breakdown Fallback
+        // ── POST-GENERATION GUARD: Strip phantom docs_agent tasks ────────────────
+        // If the prompt is a pure comm/scheduling mission, remove any docs_agent
+        // steps the LLM hallucinated (it tends to pad with "Prepare Documentation").
+        if (isPureCommMission(prompt)) {
+            const before = tasks.length;
+            tasks = tasks.filter(t => t.suggested_agent !== 'docs_agent');
+            if (tasks.length < before) {
+                console.log(`[Orchestrator] GUARD: Removed ${before - tasks.length} spurious docs_agent task(s) from pure comm mission.`);
+            }
+            // If all tasks were stripped (edge case), inject a single comm task
+            if (tasks.length === 0) {
+                tasks = [{ step: 1, action: "Communication Execution", description: prompt, suggested_agent: "communication_agent", is_delayed: false }];
+            }
+        }
+
+        // ── MISSION SAFEGUARD: Deterministic Breakdown Fallback ──────────────────
         const hasSpecialist = tasks.some(t => t.suggested_agent && t.suggested_agent !== 'orchestrator');
         
         if (tasks.length === 0 || !hasSpecialist) {
@@ -91,8 +159,7 @@ User Prompt: "${prompt}"`;
             if (contextIntent.intent === 'CREATE' || contextIntent.docType === 'word' || contextIntent.docType === 'ppt') {
                 tasks = [
                     { step: 1, action: "Research & Synthesis", description: `Research the topic "${prompt}" and gather detailed context.`, suggested_agent: "action_agent", is_delayed: false },
-                    { step: 2, action: "Professional Drafting", description: `Using the research from Step 1, create a comprehensive ${contextIntent.docType || 'document'} on ${prompt}. Ensure high-fidelity content and professional structure.`, suggested_agent: "docs_agent", is_delayed: false },
-                    { step: 3, action: "Final Review", description: "Review the generated document for business-grade quality and finalize.", suggested_agent: "orchestrator", is_delayed: false }
+                    { step: 2, action: "Professional Drafting", description: `Using the research from Step 1, create a comprehensive ${contextIntent.docType || 'document'} on ${prompt}.`, suggested_agent: "docs_agent", is_delayed: false },
                 ];
             } else {
                 tasks = [
@@ -104,9 +171,9 @@ User Prompt: "${prompt}"`;
         return tasks;
     } catch (error) {
         console.error("[Orchestrator] LLM Breakdown failed:", error);
+        // On error, default to a safe comm-only task rather than a docs task
         return [
-            { step: 1, action: "Information Parsing", description: "Analyze user parameters from raw text.", suggested_agent: "docs_agent", is_delayed: false },
-            { step: 2, action: "Execution Handoff", description: "Process the core request autonomously.", suggested_agent: "docs_agent", is_delayed: false }
+            { step: 1, action: "Execute Request", description: prompt, suggested_agent: "communication_agent", is_delayed: false }
         ];
     }
 };

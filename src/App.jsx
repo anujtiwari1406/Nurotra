@@ -46,6 +46,7 @@ import CommunicationAgentPage from "./pages/CommunicationAgent/CommunicationAgen
 import ActionAgentPage from "./pages/ActionAgent/ActionAgentPage";
 import NuroDashboard from "./components/Nuro/NuroDashboard";
 import OrchestratorLayout from "./components/Orchestrator/OrchestratorLayout";
+import DigestNotification from "./components/communication/DigestNotification";
 
 
 import { NuroCoreProvider } from "./context/NuroCoreContext";
@@ -69,6 +70,8 @@ export default function App() {
         <SocketProvider>
           {isCollabRoute && <NuroOrb />}
           <NuroInterrupt />
+          {/* Global Email Digest Notification — works on any page */}
+          <DigestNotification onOpenInbox={() => window.location.href = '/communication-agent'} />
           <Routes>
 
             {/* MAIN LANDING PAGE */}

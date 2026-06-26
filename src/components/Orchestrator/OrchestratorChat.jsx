@@ -747,6 +747,15 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         socket.emit('join-room', activeChatId);
       };
 
+      socket.on('connect', onConnect);
+      return () => socket.off('connect', onConnect);
+    }
+  }, [socket, activeChatId]);
+
+  // Always listen for orchestra_update so background worker events (like FollowUpWorker)
+  // appear in the stream even if the user is in the empty state.
+  useEffect(() => {
+    if (socket) {
       const handleSocketUpdate = (data) => {
         console.log("[Socket] Received Autonomous Update:", data.phase);
         processDataChunk(data);
@@ -757,15 +766,10 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         }
       };
 
-      socket.on('connect', onConnect);
       socket.on('orchestra_update', handleSocketUpdate);
-
-      return () => {
-        socket.off('connect', onConnect);
-        socket.off('orchestra_update', handleSocketUpdate);
-      };
+      return () => socket.off('orchestra_update', handleSocketUpdate);
     }
-  }, [socket, activeChatId]);
+  }, [socket]);
 
   useEffect(() => {
     if (activeChatId && user?.token) {
