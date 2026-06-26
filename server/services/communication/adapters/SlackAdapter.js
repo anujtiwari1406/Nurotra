@@ -86,6 +86,46 @@ class SlackAdapter extends CommunicationAdapter {
     }
 
     /**
+     * Search Slack history based on a query string to fetch context.
+     */
+    async searchHistory(userId, query) {
+        let slackToken = process.env.SLACK_BOT_TOKEN;
+        if (userId && userId !== "test") {
+            try {
+                const user = await User.findById(userId).select("slackBotAccessToken");
+                if (user?.slackBotAccessToken) {
+                    slackToken = user.slackBotAccessToken;
+                }
+            } catch (e) {
+                console.warn(`[SlackAdapter] DB lookup failed:`, e.message);
+            }
+        }
+
+        if (!slackToken) {
+            console.error("[SlackAdapter] Slack token not found. Cannot search.");
+            return "";
+        }
+
+        try {
+            const response = await axios.get("https://slack.com/api/search.messages", {
+                params: { query: query, count: 20 },
+                headers: { "Authorization": `Bearer ${slackToken}` }
+            });
+
+            if (response.data.ok && response.data.messages && response.data.messages.matches) {
+                const matches = response.data.messages.matches.map(m => `[Slack - ${m.username || 'Unknown'}]: ${m.text}`);
+                return matches.join("\n\n");
+            } else {
+                console.error("[SlackAdapter] Search API error:", response.data.error);
+                return "";
+            }
+        } catch (error) {
+            console.error("[SlackAdapter] Search request failed:", error.message);
+            return "";
+        }
+    }
+
+    /**
      * Inbound messages are handled by the webhook route, not by polling.
      */
     async readMessages(userId, filter = {}) {

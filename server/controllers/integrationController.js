@@ -31,7 +31,8 @@ exports.authGmail = async (req, res) => {
             "https://www.googleapis.com/auth/gmail.send",
             "https://www.googleapis.com/auth/spreadsheets",
             "https://www.googleapis.com/auth/calendar",
-            "https://www.googleapis.com/auth/calendar.events"
+            "https://www.googleapis.com/auth/calendar.events",
+            "https://www.googleapis.com/auth/drive.readonly"
         ];
 
         console.log(`[GmailAuth] Scopes: ${scopes.join(', ')}`);
@@ -276,7 +277,7 @@ exports.authSlack = async (req, res) => {
 
         const slackAuthUrl = new URL("https://slack.com/oauth/v2/authorize");
         slackAuthUrl.searchParams.set("client_id", process.env.SLACK_CLIENT_ID);
-        slackAuthUrl.searchParams.set("scope", "chat:write,im:write,users:read");
+        slackAuthUrl.searchParams.set("scope", "chat:write,im:write,users:read,search:read,channels:history");
         slackAuthUrl.searchParams.set("user_scope", "identify");
         slackAuthUrl.searchParams.set("redirect_uri", redirectUri);
         slackAuthUrl.searchParams.set("state", userId.toString());

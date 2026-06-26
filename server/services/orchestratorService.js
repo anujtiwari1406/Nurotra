@@ -12,6 +12,7 @@ const breakDownTask = async (prompt, contextIntent) => {
     try {
         const systemPrompt = `You are the Nurotra Orchestrator Task Engine. 
 The user has provided a prompt, and the internal engine classified the primary intent as: ${contextIntent.intent} with content type: ${contextIntent.docType}.
+Data Sources Requested: ${contextIntent.data_sources && contextIntent.data_sources.length > 0 ? contextIntent.data_sources.join(', ') : 'None'}.
 
 Your job is to cleanly break this entire goal into 3 to 7 logical, executable sub-tasks for the agents.
 You MUST include the word "json" in your response to ensure the response_format: "json_object" functions correctly.
@@ -51,6 +52,7 @@ CRITICAL INSTRUCTIONS:
 3. If the user DOES explicitly request a "send" action but forgets to name the RECIPIENT, STILL include the "communication_agent" step. The agent will autonomously ask the user for the missing contact details.
 4. The description for the ODE step must specify the intended recipient (if known) and the content/document to attach.
 5. If search or web navigation is needed, use "action_agent".
+6. DATA GATHERING: If "Data Sources Requested" is not "None" (e.g. slack, gmail), you MUST inject a Step 1 for the "action_agent" to autonomously search those specific platforms for context BEFORE the docs_agent drafts the document. Ensure handoff_data passes the fetched text forward.
 
 User Prompt: "${prompt}"`;
 

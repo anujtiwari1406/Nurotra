@@ -62,6 +62,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         - requires_docs: true if any document/report generation is implied.
         - is_revision: true if modifying existing work.
         - agents: Array of agents needed. Possible: ["time", "docs"].
+        - data_sources: Array of external platforms to fetch raw data from based on the user's explicit request. Possible values: ["slack", "gmail", "drive"]. Leave empty [] if the user does not mention searching or pulling data from these platforms.
         - is_vague: true ONLY if history AND current prompt lack a Topic AND a Deadline, OR if it is a Galgotias lecture missing required metadata.
         - is_conversational: true if the user is merely greeting or making small talk without requesting a task (e.g. "hi", "hello", "thanks", "how are you").
         - clarification_prompt: A concise question to ask for the MISSING information. null if not vague.
@@ -75,7 +76,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
           "topic": "...", "audience": "...", "purpose": "...", "tone": "...",
           "content_density": "...", "complexity": "...", "slides": 7, "output_format": null,
           "deadline": null, "urgency": "...", "requires_docs": false, "is_revision": false, 
-          "agents": ["time"], "is_vague": false, "is_conversational": false, "clarification_prompt": null, "client_context": null,
+          "agents": ["time"], "data_sources": [], "is_vague": false, "is_conversational": false, "clarification_prompt": null, "client_context": null,
           "academic_level": null, "subject_domain": null, "galgotias_metadata": null
         }
     `;
