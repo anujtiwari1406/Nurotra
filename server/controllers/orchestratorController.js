@@ -81,6 +81,14 @@ const buildCommPrompt = (originalPrompt, sharedContext) => {
 
 const executeTask = async (req, res) => {
     let { prompt, guardDecision, history = [], chatId = null } = req.body;
+    
+    if (typeof guardDecision === 'string') {
+        try { guardDecision = JSON.parse(guardDecision); } catch(e) {}
+    }
+    if (typeof history === 'string') {
+        try { history = JSON.parse(history); } catch(e) { history = []; }
+    }
+
     const userId = req.user?._id;
     const uploadedFiles = req.files || []; // Files from multer
 
