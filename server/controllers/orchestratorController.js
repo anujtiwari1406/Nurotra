@@ -7,6 +7,24 @@ const timeAgentController = require('./timeAgentController');
 const orchestratorChatController = require('./orchestratorChatController');
 const intentAnalyzer = require('../services/agents/intentAnalyzer');
 const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper');
+const TimeTask = require('../models/TimeTask');
+
+const emitEndSessionDebrief = async (userId, sendUpdate) => {
+    try {
+        const topTasks = await TimeTask.find({ 
+            userId, 
+            status: { $in: ['pending', 'in-progress'] } 
+        })
+        .sort({ deadline: 1 })
+        .limit(4);
+
+        if (topTasks && topTasks.length > 0) {
+            sendUpdate('debrief_snapshot', 'End of Session Debrief', false, { tasks: topTasks });
+        }
+    } catch (e) {
+        console.error("Failed to emit debrief:", e);
+    }
+};
 
 /**
  * CORE EXECUTION ENGINE: NUROTRA ORCHESTRATION ORCHESTRA (NOO)
@@ -132,31 +150,28 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
 
     // STEP 0: Omnipresent Task Capture (Time Agent)
-    const timeAgentService = require('../services/timeAgentService');
-    try {
-        const timeResponse = await timeAgentService.processUserPrompt(userId, prompt);
-        if (timeResponse.action === 'demand_deadline') {
-            sendUpdate('agent_message', timeResponse.message, false, { agent: 'time_agent' });
-            if (activeChatId) {
-                await orchestratorChatController.saveMessage(activeChatId, null, timeResponse.message);
+    // We MUST skip this if the worker is resuming a mission or triggering a failsafe,
+    // otherwise the Time Agent will endlessly re-capture its own automated prompts!
+    if (!sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
+        const timeAgentService = require('../services/timeAgentService');
+        try {
+            const timeResponse = await timeAgentService.processUserPrompt(userId, prompt);
+            if (timeResponse.action === 'demand_deadline' || timeResponse.action === 'demand_topic') {
+                // Use 'chatter' phase so frontend renders it as a chat message
+                sendUpdate('chatter', timeResponse.message, false, { agent: 'time_agent', role: 'assistant' });
+                if (activeChatId) {
+                    await orchestratorChatController.saveMessage(activeChatId, null, timeResponse.message);
+                }
+                return; // Halt mission execution, wait for user to reply
+            } else if (timeResponse.action === 'instant_orientation') {
+                // Save it to context to emit AFTER we get the task breakdown!
+                sharedContext.timeTask = timeResponse.timeTask;
+                sharedContext.timeMessage = timeResponse.message;
+                // DO NOT RETURN. Continue mission execution so the Action Agent can do its job!
             }
-            return; // Halt mission execution, wait for user to reply with deadline
-        } else if (timeResponse.action === 'instant_orientation') {
-            const timePayload = { 
-                agent: 'time_agent', 
-                timeData: { 
-                    scheduledAt: timeResponse.timeTask.deadline,
-                    tasks: [{ title: timeResponse.timeTask.title }] 
-                } 
-            };
-            sendUpdate('agent_message', timeResponse.message, false, timePayload);
-            if (activeChatId) {
-                await orchestratorChatController.saveMessage(activeChatId, null, timeResponse.message);
-            }
-            // Continue mission execution...
+        } catch (e) {
+            console.error("[NOO] Time Agent interception failed:", e);
         }
-    } catch (e) {
-        console.error("[NOO] Time Agent interception failed:", e);
     }
 
     // STEP 1: Intent Analysis
@@ -180,6 +195,45 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         tasks = await orchestratorService.breakDownTask(prompt, consolidatedIntent);
     }
     sendUpdate('mapping', tasks, true); // Show the plan immediately
+
+    // Emit the Time Agent UI Card now that we have the tasks array!
+    if (sharedContext.timeTask) {
+        // 1. Emit the main UI Card
+        sendUpdate('time_scheduled', sharedContext.timeMessage, false, { 
+            scheduledAt: sharedContext.timeTask.deadline,
+            title: sharedContext.timeTask.title,
+            tasks: tasks
+        });
+        
+        // 2. Emit the stunning Nurotra Space Calendar visual snapshot
+        sendUpdate('calendar_snapshot', 'Calendar Updated', false, { 
+            scheduledAt: sharedContext.timeTask.deadline,
+            taskTitle: sharedContext.timeTask.title
+        });
+        // 3. Emit the dynamic chat response
+        const responses = [
+            `That's the updated calendar and I will keep on reminding you regarding the work until it's done. You may relax now, because I don't forget, and I am there.`,
+            `Calendar locked in. I'll aggressively track this timeline and handle all reminders until execution is complete. You can step away and relax—I've got this.`,
+            `The Nurotra Space Calendar is synced. I will monitor the clock and remind you as the deadline approaches. You can relax now; my memory never fails, and I am always here.`
+        ];
+        const finalMsg = responses[Math.floor(Math.random() * responses.length)];
+        sendUpdate('chatter', finalMsg, false, { agent: 'time_agent', role: 'assistant' });
+        
+        if (activeChatId) {
+            await orchestratorChatController.saveMessage(activeChatId, null, sharedContext.timeMessage);
+            await orchestratorChatController.saveMessage(activeChatId, null, finalMsg, "calendar_snapshot", {
+                taskId: sharedContext.timeTask._id,
+                scheduledAt: sharedContext.timeTask.deadline,
+                taskTitle: sharedContext.timeTask.title
+            });
+        }
+        
+        // HALT EXECUTION! The mission is safely parked in the TimeTask database.
+        // It will be triggered autonomously by the Temporal Worker when the deadline approaches.
+        await emitEndSessionDebrief(userId, sendUpdate);
+        sendUpdate('complete', 'Mission parked in Temporal Vault. Execution triggers autonomously.');
+        return;
+    }
 
     const temporalContext = getTemporalContext();
 
@@ -208,20 +262,24 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
     
     // Only schedule if we are NOT already being triggered by the worker
-    if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed) {
+    if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
         let scheduledAt = parseRelativeTime(analyzerResult.deadline);
         
         // CEO REQUIREMENT: "Done by 2pm" not "Start at 2pm"
-        // If the user uses "by", we apply a safety buffer (e.g., 10 minutes for execution)
+        // Use the AI's mathematically calculated required time if available, otherwise default to 15 mins.
         const isByDeadline = prompt.toLowerCase().includes('by');
         if (isByDeadline) {
-            const bufferedTime = scheduledAt.getTime() - (10 * 60 * 1000); // 10 min buffer
+            const requiredMinutes = (sharedContext.timeTask && sharedContext.timeTask.estimatedDurationMinutes) 
+                ? sharedContext.timeTask.estimatedDurationMinutes 
+                : 15;
+            
+            const bufferedTime = scheduledAt.getTime() - (requiredMinutes * 60 * 1000); 
             // Only apply buffer if it doesn't push the start time into the past
             if (bufferedTime > Date.now()) {
                 scheduledAt = new Date(bufferedTime);
-                console.log(`[NOO] Applying safety buffer for 'BY' deadline. New start time: ${scheduledAt.toLocaleTimeString()}`);
+                console.log(`[NOO] Applying dynamic safety buffer (${requiredMinutes} mins). New start time: ${scheduledAt.toLocaleTimeString()}`);
             } else {
-                console.log(`[NOO] Safety buffer for 'BY' deadline ignored because it would push start time to the past.`);
+                console.log(`[NOO] Safety buffer ignored because it would push start time to the past.`);
             }
         }
 
@@ -231,21 +289,31 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             const scheduleResult = await timeAgentService.scheduleMission(user, {
                 prompt, history, context: { ...sharedContext, tasks }, chatId: activeChatId
             }, scheduledAt, `Mission: ${prompt.substring(0, 30)}...`);
-
-            sendUpdate('time_scheduled', `Sure, let me just mark that in our Nurotra's Calendar...`, false, {
-                scheduledAt: scheduledAt.toISOString(),
-                title: prompt.substring(0, 50),
-                countdown: true,
-                tasks: tasks // Send tasks for the calendar projection
-            });
             
-            const finalMsg = `Marked and here is the live Scan. I will execute your mission at ${scheduledAt.toLocaleTimeString()} to ensure delivery by ${new Date(scheduledAt.getTime() + (10 * 60 * 1000)).toLocaleTimeString()}.`;
-            await orchestratorChatController.saveMessage(activeChatId, null, finalMsg);
-            sendUpdate('complete', finalMsg, true, { 
-                isScheduled: true, 
-                scheduledAt: scheduledAt.toISOString(),
-                chatId: activeChatId 
-            });
+            const requiredMinutes = (sharedContext.timeTask && sharedContext.timeTask.estimatedDurationMinutes) ? sharedContext.timeTask.estimatedDurationMinutes : 15;
+            
+            const responses = [
+                `That's the updated calendar and I will keep on reminding you regarding the work until it's done. You may relax now, because I don't forget, and I am there.`,
+                `Calendar locked in. I'll aggressively track this timeline and handle all reminders until execution is complete. You can step away and relax—I've got this.`,
+                `The Nurotra Space Calendar is synced. I will monitor the clock and remind you as the deadline approaches. You can relax now; my memory never fails, and I am always here.`
+            ];
+            const finalMsg = responses[Math.floor(Math.random() * responses.length)];
+            
+            // 1. Emit the stunning Nurotra Space Calendar visual snapshot
+            sendUpdate('calendar_snapshot', 'Calendar Updated', false, { scheduledAt: scheduledAt.toISOString() });
+
+            // 2. We just send a simple chat message instead of a huge UI card, 
+            // since the Time Agent card was already dropped in Step 2.
+            sendUpdate('chatter', finalMsg, false, { agent: 'time_agent', role: 'assistant' });
+            
+            if (activeChatId) {
+                await orchestratorChatController.saveMessage(activeChatId, null, finalMsg, "calendar_snapshot", {
+                    taskId: scheduleResult.task ? scheduleResult.task._id : null,
+                    scheduledAt: scheduledAt.toISOString(),
+                    taskTitle: prompt.substring(0, 30) + "..."
+                });
+            }
+            
             return; // Terminate current execution; the worker will wake it up
         }
     }
@@ -304,6 +372,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
     }
 
+    await emitEndSessionDebrief(userId, sendUpdate);
     sendUpdate('complete', finalSummary, true, { 
         outputs: sharedContext.outputs,
         chatId: activeChatId,

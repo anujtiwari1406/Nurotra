@@ -244,6 +244,14 @@ export const timeAgentService = {
     planTask: async (prompt, history = []) => {
         const response = await api.post("/time-agent/plan", { prompt, history });
         return response.data;
+    },
+    getTasks: async () => {
+        const response = await api.get("/time-agent/tasks");
+        return response.data;
+    },
+    resumeTask: async (taskId) => {
+        const response = await api.post("/time-agent/resume", { taskId });
+        return response.data;
     }
 };
 

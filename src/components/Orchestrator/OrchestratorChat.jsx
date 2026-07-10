@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Plus, Mic, ArrowUp, ArrowRight, Loader2, Bot, User, CheckCircle2, ChevronDown, ChevronUp, Sparkles, FileText, Globe, Clock, Send, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE_URL } from '../../config';
 import { useAuth } from '../../context/AuthContext';
@@ -9,7 +10,7 @@ import { useSocket } from '../../context/SocketContext';
 import { workspaceService } from '../../services/apiService';
 import LoginModal from '../LoginModal';
 import '../../styles/orchestra_v2.css';
-
+import TimeIsGoingTimer from './TimeIsGoingTimer';
 // --- Typewriter Component ---
 const TypewriterText = ({ text, speed = 2, onComplete, className }) => {
   const [displayedText, setDisplayedText] = useState("");
@@ -198,6 +199,194 @@ const CountdownTimer = ({ targetDate }) => {
         {timeLeft}
       </div>
       <span style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Left to Execution</span>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NurotraCalendarSnapshot — Visual "Screenshot" of the Time Agent Grid
+// ─────────────────────────────────────────────────────────────────────────────
+const NurotraCalendarSnapshot = ({ scheduledAt, taskTitle, taskId, isHistory, isWarning }) => {
+  const navigate = useNavigate();
+  const targetDate = scheduledAt ? new Date(scheduledAt) : new Date();
+  const targetDay = targetDate.getDate();
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [isResuming, setIsResuming] = useState(false);
+
+  const handleResume = async () => {
+    if (!taskId) return;
+    setIsResuming(true);
+    try {
+      const { timeAgentService } = await import('../../services/apiService');
+      const res = await timeAgentService.resumeTask(taskId);
+      if (res.success && res.chatId) {
+        // We will just force a reload so the orchestrator jumps to the new chat
+        window.location.href = `/?chatId=${res.chatId}`; // A simple reload to reset state
+      }
+    } catch (e) {
+      console.error('Resume failed:', e);
+      setIsResuming(false);
+    }
+  };
+
+  // Generate 31 day grid (realistic month)
+  const days = [];
+  for (let i = 1; i <= 31; i++) {
+    const isTarget = i === targetDay;
+    const isSelected = i === selectedDay;
+    days.push(
+      <div key={i} 
+        onClick={() => setSelectedDay(isSelected ? null : i)}
+        className={`ta-day ${isTarget ? 'ta-day--selected' : ''}`} style={{ 
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative', 
+        border: isSelected ? '1px solid #a855f7' : (isTarget ? '1px solid #10e3b2' : '1px solid rgba(255,255,255,0.05)'), 
+        borderRadius: '12px', 
+        background: isSelected ? 'rgba(168, 85, 247, 0.1)' : (isTarget ? 'rgba(16, 227, 178, 0.05)' : 'rgba(0,0,0,0.2)'), 
+        height: '100%', minHeight: '40px',
+        cursor: 'pointer',
+        transition: 'all 0.2s ease'
+      }}>
+        <span className="ta-day__num" style={{ fontSize: '0.85rem', color: isSelected ? '#a855f7' : (isTarget ? '#10e3b2' : '#64748b'), fontWeight: (isTarget || isSelected) ? '700' : '500' }}>{String(i).padStart(2, '0')}</span>
+        {isTarget && (
+          <div className="ta-day__dots" style={{ position: 'absolute', bottom: '6px', left: '0', right: '0', display: 'flex', justifyContent: 'center' }}>
+            <div className="ta-day__mini-dot ta-day__mini-dot--blue" style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#10e3b2', boxShadow: '0 0 10px #10e3b2' }} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{
+      background: 'rgba(255, 255, 255, 0.03)',
+      borderRadius: '16px',
+      padding: '20px',
+      border: '1px solid rgba(255, 255, 255, 0.08)',
+      marginTop: '12px',
+      marginBottom: '12px'
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
+        <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: isWarning ? '#ef4444' : '#a855f7' }}></div>
+        <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>
+          {isWarning ? '⚠️ URGENT DEADLINE APPROACHING' : (isHistory ? 'Historical Calendar Snapshot' : 'Nurotra Space Calendar Synced')}
+        </div>
+      </div>
+
+      {/* Render the Live Timer if it's an active warning or a live session */}
+      {(!isHistory || isWarning) && scheduledAt && (
+         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+            <TimeIsGoingTimer deadline={scheduledAt} />
+         </div>
+      )}
+      
+      {/* Dynamic Auto-sizing Grid (No hardcoded heights!) */}
+      <div className="ta-calendar-grid" style={{ 
+        display: 'grid', 
+        gridTemplateColumns: 'repeat(7, 1fr)', 
+        gap: '10px' 
+      }}>
+        {/* Days of Week Header */}
+        {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => (
+            <div key={day} className="ta-day-label" style={{ textAlign: 'center', fontSize: '0.75rem', color: '#64748b', fontWeight: '700', paddingBottom: '8px' }}>{day}</div>
+        ))}
+        {/* Calendar Days */}
+        {days}
+      </div>
+
+      {/* Extended Detail Box */}
+      <AnimatePresence>
+        {selectedDay !== null && (
+          <motion.div
+            initial={{ opacity: 0, height: 0, marginTop: 0 }}
+            animate={{ opacity: 1, height: 'auto', marginTop: 16 }}
+            exit={{ opacity: 0, height: 0, marginTop: 0 }}
+            style={{
+              overflow: 'hidden',
+              background: 'rgba(16, 227, 178, 0.05)',
+              border: '1px solid rgba(16, 227, 178, 0.2)',
+              borderRadius: '12px',
+            }}
+          >
+            <div style={{ padding: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                <Clock size={16} color="#10e3b2" />
+                <span style={{ fontSize: '0.85rem', color: '#10e3b2', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>
+                  {selectedDay === targetDay ? 'Scheduled Mission' : 'No Mission'}
+                </span>
+              </div>
+              
+              <div style={{ color: '#f3f4f6', fontSize: '0.95rem', lineHeight: 1.5 }}>
+                {selectedDay === targetDay ? (
+                  taskTitle || 'Executing your scheduled task.'
+                ) : (
+                  <span style={{ color: '#9ca3af', fontStyle: 'italic' }}>
+                    No tasks are scheduled for this day. You can relax!
+                  </span>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {!isHistory ? (
+        <button
+          onClick={() => navigate('/time-agent')}
+          style={{
+            marginTop: '16px',
+            width: '100%',
+            padding: '12px',
+            background: 'linear-gradient(to right, rgba(168, 85, 247, 0.15), rgba(16, 227, 178, 0.15))',
+            border: '1px solid rgba(16, 227, 178, 0.3)',
+            borderRadius: '12px',
+            color: '#f3f4f6',
+            fontSize: '0.9rem',
+            fontWeight: '700',
+            cursor: 'pointer',
+            transition: 'all 0.2s',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = 'linear-gradient(to right, rgba(168, 85, 247, 0.25), rgba(16, 227, 178, 0.25))'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(to right, rgba(168, 85, 247, 0.15), rgba(16, 227, 178, 0.15))'; }}
+        >
+          <span>Control your time</span>
+          <ArrowRight size={16} color="#10e3b2" />
+        </button>
+      ) : (
+        taskId && (
+          <button
+            onClick={handleResume}
+            disabled={isResuming}
+            style={{
+              marginTop: '16px',
+              width: '100%',
+              padding: '12px',
+              background: 'linear-gradient(to right, rgba(16, 227, 178, 0.15), rgba(16, 227, 178, 0.25))',
+              border: '1px solid #10e3b2',
+              borderRadius: '12px',
+              color: '#10e3b2',
+              fontSize: '0.9rem',
+              fontWeight: '700',
+              cursor: isResuming ? 'wait' : 'pointer',
+              transition: 'all 0.2s',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '8px',
+              opacity: isResuming ? 0.7 : 1
+            }}
+            onMouseEnter={(e) => { if(!isResuming) e.currentTarget.style.background = 'linear-gradient(to right, rgba(16, 227, 178, 0.25), rgba(16, 227, 178, 0.35))'; }}
+            onMouseLeave={(e) => { if(!isResuming) e.currentTarget.style.background = 'linear-gradient(to right, rgba(16, 227, 178, 0.15), rgba(16, 227, 178, 0.25))'; }}
+          >
+            <span>{isResuming ? 'Resuming Task Context...' : 'Resume / Revert Task'}</span>
+            {!isResuming && <ArrowRight size={16} color="#10e3b2" />}
+          </button>
+        )
+      )}
+
     </div>
   );
 };
@@ -647,6 +836,13 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         role: data.data?.role 
       }]);
     }
+    else if (data.phase === 'calendar_snapshot') {
+      setStream(prev => [...prev, {
+        type: 'calendar_snapshot',
+        scheduledAt: data.data?.scheduledAt,
+        taskTitle: data.data?.taskTitle
+      }]);
+    }
     else if (data.phase === 'time_scheduled') {
       setLineup(prev => prev.map(a =>
         a.agent === 'time_agent' ? { ...a, status: 'done' } : a
@@ -786,10 +982,29 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           });
           if (res.ok) {
             const data = await res.json();
-            const mapped = data.map(m => ({
-              type: m.sender ? 'user' : 'orchestrator',
-              content: m.content
-            }));
+            const mapped = [];
+            data.forEach(m => {
+              if (m.type === "calendar_snapshot") {
+                // Render the calendar snapshot block
+                mapped.push({
+                  type: "calendar_snapshot",
+                  scheduledAt: m.metadata?.scheduledAt,
+                  taskTitle: m.metadata?.taskTitle,
+                  taskId: m.metadata?.taskId,
+                  isHistory: true
+                });
+                // Also push the text content so they see what the agent said
+                mapped.push({
+                  type: 'orchestrator',
+                  content: m.content
+                });
+              } else {
+                mapped.push({
+                  type: m.sender ? 'user' : 'orchestrator',
+                  content: m.content
+                });
+              }
+            });
             setStream(mapped);
           }
         } catch (err) { console.error(err); }
@@ -1075,6 +1290,47 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               <Sparkles size={14} color="var(--thought-text)" />
               <span>{item.content}</span>
             </motion.div>
+          );
+          
+          if (item.type === 'calendar_snapshot') return (
+             <NurotraCalendarSnapshot key={index} scheduledAt={item.scheduledAt} taskTitle={item.taskTitle} taskId={item.taskId} isHistory={item.isHistory} />
+          );
+
+          if (item.type === 'time_scheduled') return (
+             <div key={index} className="noo-message-block">
+               <NurotraCalendar scheduledAt={item.timeData?.scheduledAt} tasks={item.timeData?.tasks} />
+             </div>
+          );
+
+          if (item.type === 'debrief_snapshot') return (
+             <motion.div 
+               key={index} 
+               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} 
+               style={{ 
+                 background: 'rgba(16, 227, 178, 0.05)', 
+                 border: '1px solid rgba(16, 227, 178, 0.3)', 
+                 borderRadius: '12px', padding: '16px', margin: '16px 0', marginLeft: '47px' 
+               }}
+             >
+               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                 <Clock size={16} color="#10e3b2" />
+                 <span style={{ fontSize: '0.85rem', color: '#10e3b2', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Agent Debrief</span>
+               </div>
+               <div style={{ fontSize: '0.9rem', color: '#f3f4f6', marginBottom: '12px' }}>
+                 Session complete. Here is the status of your active workflows:
+               </div>
+               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                 {item.data?.tasks?.map((t, i) => (
+                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                     <span style={{ color: '#e2e8f0', fontSize: '0.85rem', fontWeight: '500' }}>{t.title}</span>
+                     <span style={{ color: t.status === 'in-progress' ? '#a855f7' : '#94a3b8', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase' }}>{t.status}</span>
+                   </div>
+                 ))}
+                 {(!item.data?.tasks || item.data?.tasks.length === 0) && (
+                    <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontStyle: 'italic' }}>No active workflows. All clear.</span>
+                 )}
+               </div>
+             </motion.div>
           );
           
           if (item.type === 'chatter') {

@@ -45,22 +45,27 @@ const TimeAgentPage = () => {
     const [trackerSubView, setTrackerSubView] = useState('agents'); // 'agents' or 'users'
 
     // Data State
-    const [tasks, setTasks] = useState([
-        {
-            id: 1,
-            agent: 'Docs Agent',
-            name: 'Prepare Q3 Pitch Deck',
-            status: 'running',
-            steps: ['Researching market trends', 'Drafting layout']
-        },
-        {
-            id: 2,
-            agent: 'Comm Agent',
-            name: 'Client Feedback Sync',
-            status: 'pending',
-            steps: ['Scheduling meeting', 'Drafting agenda']
-        }
-    ]);
+    const [tasks, setTasks] = useState([]);
+    const [isLoadingTasks, setIsLoadingTasks] = useState(true);
+
+    // Fetch live tasks on mount
+    useEffect(() => {
+        const loadTasks = async () => {
+            try {
+                if (user?.token) {
+                    const response = await timeAgentService.getTasks();
+                    if (response && response.success) {
+                        setTasks(response.tasks || []);
+                    }
+                }
+            } catch (err) {
+                console.error("Failed to load tasks:", err);
+            } finally {
+                setIsLoadingTasks(false);
+            }
+        };
+        loadTasks();
+    }, [user]);
 
     const [logs, setLogs] = useState([
         { time: new Date().toLocaleTimeString([], { hour12: false }), msg: `System: Neural Engine initialized for ${userName}.` },
@@ -432,16 +437,51 @@ const TimeAgentPage = () => {
     const calendarDays = Array.from({ length: 35 }, (_, i) => {
         const now = new Date();
         const todayNum = now.getDate();
-        const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
+        const currentMonth = now.getMonth();
+        const currentYear = now.getFullYear();
+        const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
         
         // Correctly handle Monday-start offset
         const offset = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
         const day = i - offset + 1;
 
+        // Check if this day is a valid day in the current month
+        const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+        const isValidDay = day > 0 && day <= daysInMonth;
+
+        // Check for active tasks scheduled for this day
+        const dayTasks = isValidDay ? tasks.filter(task => {
+            if (!task.deadline) return false;
+            const taskDate = new Date(task.deadline);
+            return taskDate.getDate() === day && taskDate.getMonth() === currentMonth && taskDate.getFullYear() === currentYear;
+        }) : [];
+
         return {
             day,
-            status: day === todayNum ? 'active' : (day < todayNum && day > 0) ? 'past' : 'future'
+            status: day === todayNum ? 'active' : (day < todayNum && day > 0) ? 'past' : 'future',
+            isValidDay,
+            hasTasks: dayTasks.length > 0,
+            tasks: dayTasks
         };
+    });
+
+    // Determine tasks to display in the Progress Tracker
+    const displayedTasks = tasks.filter(task => {
+        if (!task.deadline) return false;
+        const taskDate = new Date(task.deadline);
+        const now = new Date();
+        
+        // 1. Must be in the current month/year
+        if (taskDate.getMonth() !== now.getMonth() || taskDate.getFullYear() !== now.getFullYear()) {
+            return false;
+        }
+        
+        // 2. If a specific day is selected, filter by that day
+        if (selectedDay) {
+            return taskDate.getDate() === selectedDay;
+        }
+        
+        return true;
     });
 
     return (
@@ -513,7 +553,7 @@ const TimeAgentPage = () => {
                                             <motion.div
                                                 key={i}
                                                 whileHover={{ y: -2 }}
-                                                onClick={() => d.day > 0 && setSelectedDay(d.day)}
+                                                onClick={() => d.day > 0 && setSelectedDay(prev => prev === d.day ? null : d.day)}
                                                 onMouseEnter={() => d.day > 0 && setHoveredDay(d.day)}
                                                 onMouseLeave={() => setHoveredDay(null)}
                                                 className={`ta-day ${selectedDay === d.day ? 'ta-day--selected' : ''} ${d.status === 'past' ? 'ta-day--past' : ''}`}
@@ -523,19 +563,13 @@ const TimeAgentPage = () => {
                                                     {d.day > 0 ? String(d.day).padStart(2, '0') : ''}
                                                 </span>
 
-                                                {d.day > 0 && dayObjectives.length > 0 && (
-                                                    <div className="ta-day__dots">
-                                                        {dayObjectives.map(obj => (
-                                                            <div key={obj.id} className={`ta-day__mini-dot ${obj.status === 'completed' ? 'ta-day__mini-dot--green' : obj.status === 'running' ? 'ta-day__mini-dot--yellow' : 'ta-day__mini-dot--blue'}`} />
-                                                        ))}
-                                                    </div>
+                                                {d.isValidDay && d.hasTasks && (
+                                                    <div className="ta-day__dot" />
                                                 )}
-
-                                                {d.day === 25 && <div className="ta-day__dot" />}
 
                                                 {/* Hover Tooltip rendered contextually inside the relatively-positioned grid item */}
                                                 <AnimatePresence>
-                                                    {isHovered && dayObjectives.length > 0 && (
+                                                    {isHovered && d.isValidDay && d.hasTasks && (
                                                         <motion.div
                                                             initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                                             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -545,14 +579,16 @@ const TimeAgentPage = () => {
                                                             style={{ pointerEvents: 'none', zIndex: 100 }}
                                                         >
                                                             <div className="ta-day-tooltip__header">
-                                                                <span>March {d.day}</span> Schedule
+                                                                <span>{new Date(new Date().getFullYear(), new Date().getMonth(), d.day).toLocaleString('default', { month: 'short' })} {d.day}</span> Schedule
                                                             </div>
                                                             <div className="ta-day-tooltip__list">
-                                                                {dayObjectives.map(obj => (
-                                                                    <div key={obj.id} className="ta-day-tooltip__item">
-                                                                        <div className={`ta-tooltip-status-dot ta-tooltip-status-dot--${obj.status}`} />
-                                                                        <span className="ta-tooltip-time">{obj.timeString || 'Anytime'}</span>
-                                                                        <span className="ta-tooltip-title">{obj.title}</span>
+                                                                {d.tasks.map(task => (
+                                                                    <div key={task._id} className="ta-day-tooltip__item">
+                                                                        <div className={`ta-tooltip-status-dot ta-tooltip-status-dot--${task.status === 'completed' ? 'completed' : 'running'}`} />
+                                                                        <span className="ta-tooltip-time">
+                                                                            {new Date(task.deadline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                                        </span>
+                                                                        <span className="ta-tooltip-title">{task.title}</span>
                                                                     </div>
                                                                 ))}
                                                             </div>
@@ -587,7 +623,7 @@ const TimeAgentPage = () => {
                                             </button>
                                         </div>
                                         <div className="ta-stat-label" style={{ fontSize: '9px' }}>
-                                            {trackerSubView === 'agents' ? `${tasks.length} Active System Threads` : `${todos.length} Personal Items`}
+                                            {trackerSubView === 'agents' ? `${displayedTasks.length} Scheduled Tasks` : `${todos.length} Personal Items`}
                                         </div>
                                     </div>
 
@@ -596,31 +632,31 @@ const TimeAgentPage = () => {
                                             <div className="ta-tracker-stats">
                                                 <div className="ta-stat-card">
                                                     <span className="ta-stat-val">
-                                                        {Math.round((objectives.filter(o => o.status === 'completed').length / (objectives.length || 1)) * 100)}%
+                                                        {Math.round((displayedTasks.filter(o => o.status === 'completed').length / (displayedTasks.length || 1)) * 100)}%
                                                     </span>
                                                     <span className="ta-stat-label">Agent Efficiency</span>
                                                 </div>
                                                 <div className="ta-stat-card">
-                                                    <span className="ta-stat-val">{tasks.length}</span>
-                                                    <span className="ta-stat-label">Active Agents</span>
+                                                    <span className="ta-stat-val">{displayedTasks.length}</span>
+                                                    <span className="ta-stat-label">Active Missions</span>
                                                 </div>
                                                 <div className="ta-stat-card">
                                                     <span className="ta-stat-val">
-                                                        {objectives.filter(o => o.status === 'completed').length}
+                                                        {displayedTasks.filter(o => o.status === 'completed').length}
                                                     </span>
                                                     <span className="ta-stat-label">Objectives Met</span>
                                                 </div>
                                             </div>
 
                                             <div className="ta-task-list">
-                                                {tasks.map(task => {
-                                                    const progress = task.status === 'running' ? 65 : task.status === 'completed' ? 100 : 0;
+                                                {displayedTasks.map(task => {
+                                                    const progress = task.status === 'in-progress' || task.status === 'shifted' ? 50 : task.status === 'completed' ? 100 : 0;
                                                     return (
-                                                        <div key={task.id} className="ta-task-card">
+                                                        <div key={task._id} className="ta-task-card">
                                                             <div className="ta-task-header">
                                                                 <div className="flex items-center gap-2">
                                                                     <Trello size={14} className="text-blue-400" />
-                                                                    <span className="ta-task-name">{task.name}</span>
+                                                                    <span className="ta-task-name">{task.title}</span>
                                                                 </div>
                                                                 <span className="ta-task-percentage">{progress}%</span>
                                                             </div>
@@ -632,15 +668,12 @@ const TimeAgentPage = () => {
                                                                 />
                                                             </div>
                                                             <div className="ta-objective-grid">
-                                                                {objectives.filter(o => {
-                                                                    const namePart = (task.name || "").split(' ').pop() || "";
-                                                                    return namePart && o.title.includes(namePart);
-                                                                }).map(obj => (
-                                                                    <div key={obj.id} className="ta-obj-item">
-                                                                        <div className={`ta-obj-status ${obj.status === 'completed' ? 'bg-green-500' : obj.status === 'running' ? 'bg-yellow-500' : 'bg-blue-500'}`} />
-                                                                        <span className="ta-obj-text">{obj.title}</span>
-                                                                    </div>
-                                                                ))}
+                                                                <div className="ta-obj-item" style={{ marginTop: '8px' }}>
+                                                                    <div className={`ta-obj-status ${task.status === 'completed' ? 'bg-green-500' : task.status === 'in-progress' ? 'bg-yellow-500' : 'bg-blue-500'}`} />
+                                                                    <span className="ta-obj-text">
+                                                                        {task.status.toUpperCase()} — Deadline: {new Date(task.deadline).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                                                                    </span>
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     );

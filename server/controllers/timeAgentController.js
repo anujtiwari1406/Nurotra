@@ -177,4 +177,75 @@ const planTask = async (req, res) => {
     }
 };
 
-module.exports = { planTask };
+/**
+ * Get all active tasks for the Time Agent Dashboard
+ * GET /api/time-agent/tasks
+ */
+const getTasks = async (req, res) => {
+    try {
+        const TimeTask = require('../models/TimeTask');
+        // Fetch all non-completed tasks for the user, sorted by deadline
+        const tasks = await TimeTask.find({ 
+            userId: req.user._id,
+            status: { $ne: 'completed' } 
+        }).sort({ deadline: 1 }).lean();
+
+        res.json({
+            success: true,
+            tasks
+        });
+    } catch (error) {
+        console.error("[TimeAgent] Failed to fetch tasks:", error);
+        res.status(500).json({ message: "Failed to fetch tasks", error: error.message });
+    }
+};
+
+/**
+ * Resume a Historical Task in a New Chat Session
+ * POST /api/time-agent/resume
+ */
+const resumeTask = async (req, res) => {
+    try {
+        const { taskId } = req.body;
+        if (!taskId) {
+            return res.status(400).json({ success: false, message: "Task ID is required." });
+        }
+
+        const TimeTask = require('../models/TimeTask');
+        const orchestratorChatController = require('./orchestratorChatController');
+
+        const task = await TimeTask.findOne({ _id: taskId, userId: req.user._id });
+        if (!task) {
+            return res.status(404).json({ success: false, message: "Task not found." });
+        }
+
+        // Generate a context string based on history
+        let historyContext = "";
+        if (task.stateHistory && task.stateHistory.length > 0) {
+            historyContext = `\n\nTask History:\n` + task.stateHistory.map(h => 
+                `- [${new Date(h.modifiedAt).toLocaleDateString()}] Status: ${h.status}, Deadline: ${new Date(h.deadline).toLocaleDateString()} (${h.note})`
+            ).join('\n');
+        }
+
+        const systemMessage = `I have restored the task **${task.title}** from your Time Agent Global Memory.\n\nThe current status is **${task.status}** with a deadline of **${new Date(task.deadline).toLocaleString()}**.${historyContext}\n\nHow would you like to proceed?`;
+
+        // 1. Create a brand new chat session
+        const chatPrompt = `Resume task: ${task.title}`;
+        const newChat = await orchestratorChatController.getOrCreateChat(req.user._id, null, chatPrompt);
+
+        // 2. Inject the system message into the new chat
+        await orchestratorChatController.saveMessage(newChat._id, null, systemMessage, "system");
+
+        res.json({
+            success: true,
+            chatId: newChat._id,
+            message: "Task successfully resumed in a new session."
+        });
+
+    } catch (error) {
+        console.error("[TimeAgent] Failed to resume task:", error);
+        res.status(500).json({ success: false, message: "Failed to resume task.", error: error.message });
+    }
+};
+
+module.exports = { planTask, getTasks, resumeTask };

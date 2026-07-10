@@ -38,13 +38,14 @@ exports.getOrCreateChat = async (userId, chatId, firstPrompt) => {
 /**
  * Shared helper to save a message
  */
-exports.saveMessage = async (chatId, senderId, content, type = "text") => {
+exports.saveMessage = async (chatId, senderId, content, type = "text", metadata = {}) => {
     if (!chatId) return null;
     return await Message.create({
         chat: chatId,
         sender: senderId, // null for assistant
         content: content,
-        type: type
+        type: type,
+        metadata: metadata
     });
 };
 
@@ -58,7 +59,6 @@ exports.getChats = async (req, res) => {
         const chats = await Chat.find({
             users: userId,
             isGroupChat: false,
-            // We can filter by chatName starts with or has some metadata if needed
         })
         .sort({ updatedAt: -1 })
         .limit(20);
@@ -119,6 +119,7 @@ exports.deleteChat = async (req, res) => {
         res.status(500).json({ error: "Failed to delete chat" });
     }
 };
+
 /**
  * Get simplified history for AI context
  */

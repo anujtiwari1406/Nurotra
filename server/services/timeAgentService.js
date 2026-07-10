@@ -265,6 +265,26 @@ User Message: "${prompt}"
         return { action: "continue" };
     }
 
+    // ── Vagueness Check (Topic First) ──────────────────────────────────────
+    // If the user typed a one-word vague doc-type keyword with no clear topic,
+    // ask for the TOPIC before asking for a deadline.
+    // Correct order: Topic → Deadline → Execution
+    const lowerPromptCheck = prompt.toLowerCase().trim();
+    const vagueDocKeywords = ['ppt', 'presentation', 'report', 'doc', 'document', 'slide', 'slides'];
+    const isVagueOneWord = vagueDocKeywords.some(k => lowerPromptCheck === k || lowerPromptCheck === `make a ${k}` || lowerPromptCheck === `create a ${k}`);
+    const wordCount = prompt.trim().split(/\s+/).length;
+
+    if (isVagueOneWord || (wordCount <= 2 && vagueDocKeywords.some(k => lowerPromptCheck.includes(k)))) {
+        const docType = (lowerPromptCheck.includes('ppt') || lowerPromptCheck.includes('presentation') || lowerPromptCheck.includes('slide'))
+            ? 'presentation'
+            : 'document';
+        return {
+            action: "demand_topic",
+            message: `Got it! I'll create a **${docType}** for you. 📋\n\n**What should it be about?** Give me a topic and I'll get started.`
+        };
+    }
+    // ───────────────────────────────────────────────────────────────────────
+
     if (!data.hasDeadline) {
         return { 
             action: "demand_deadline", 

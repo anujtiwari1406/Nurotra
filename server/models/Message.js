@@ -8,6 +8,7 @@ const MessageSchema = new mongoose.Schema(
         readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
         attachments: [{ type: String }], // Array of URLs
         type: { type: String, default: "text" }, // text, image, file, system
+        metadata: { type: Object } // Store taskId, snapshot data, etc.
     },
     { timestamps: true }
 );
