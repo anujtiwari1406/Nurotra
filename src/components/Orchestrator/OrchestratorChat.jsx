@@ -1058,6 +1058,33 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }
   };
 
+  const handleConnectSlack = async () => {
+    if (!user) {
+      setShowLoginModal(true);
+      return;
+    }
+    try {
+      let token = null;
+      try {
+        const userDataStr = localStorage.getItem('nurotra_user');
+        if (userDataStr) {
+          const userData = JSON.parse(userDataStr);
+          token = userData.token;
+        }
+      } catch (e) {
+        console.error("Slack Auth: LocalStorage parse failed", e);
+      }
+      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+      const res = await axios.get('/api/integrations/slack/auth', config);
+      if (res.data.url) {
+        window.location.href = res.data.url;
+      }
+    } catch (e) {
+      console.error("Slack Auth Error", e);
+      alert("Failed to start Slack connection. Make sure backend is running.");
+    }
+  };
+
   const executePrompt = async (payloadPrompt) => {
     if (!payloadPrompt.trim() || isLoading || isExecuting) return;
     if (!user) {
@@ -1633,6 +1660,15 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                 ) : (
                   <button className="intent-btn" onClick={handleConnectGmail} style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', border: '1px solid currentColor' }} disabled={isLoading || isExecuting}>
                     Connect Gmail
+                  </button>
+                )}
+                {user?.slackIntegration?.accessToken ? (
+                  <button className="intent-btn" style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)', cursor: 'default' }}>
+                    Linked: Slack
+                  </button>
+                ) : (
+                  <button className="intent-btn" onClick={handleConnectSlack} style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid currentColor' }} disabled={isLoading || isExecuting}>
+                    Connect Slack
                   </button>
                 )}
               </div>

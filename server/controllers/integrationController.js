@@ -277,8 +277,8 @@ exports.authSlack = async (req, res) => {
 
         const slackAuthUrl = new URL("https://slack.com/oauth/v2/authorize");
         slackAuthUrl.searchParams.set("client_id", process.env.SLACK_CLIENT_ID);
-        slackAuthUrl.searchParams.set("scope", "chat:write,im:write,users:read,search:read,channels:history");
-        slackAuthUrl.searchParams.set("user_scope", "identify");
+        slackAuthUrl.searchParams.set("scope", "chat:write,im:write,users:read,channels:history");
+        slackAuthUrl.searchParams.set("user_scope", "identify,search:read");
         slackAuthUrl.searchParams.set("redirect_uri", redirectUri);
         slackAuthUrl.searchParams.set("state", userId.toString());
 
@@ -334,12 +334,14 @@ exports.callbackSlack = async (req, res) => {
         // data.access_token = Bot token for the workspace
         const slackUserId = data.authed_user?.id;
         const slackBotAccessToken = data.access_token;
+        const slackUserAccessToken = data.authed_user?.access_token;
 
         console.log(`[SlackCallback] Slack connected for user ${userId}. Slack UID: ${slackUserId}`);
 
         // Save to the user's profile in MongoDB
         await User.findByIdAndUpdate(userId, {
             slackBotAccessToken,
+            slackUserAccessToken,
             slackUserId
         });
 

@@ -439,8 +439,65 @@ const stepExecutors = {
 
     // ----- DATA FETCHING -----
     "fetch_data": async (step, context) => {
-        // Use AI to synthesize data based on the request
-        const query = step.params?.query || step.label;
+        const query = step.params?.query || step.label || context.originalPrompt;
+        const lowercaseDesc = (step.description || query || "").toLowerCase();
+        const userId = context.userId;
+        let retrievedData = "";
+        let sources = [];
+
+        try {
+            if (lowercaseDesc.includes('slack')) {
+                const SlackAdapter = require('./communication/adapters/SlackAdapter');
+                const slack = new SlackAdapter();
+                const slackData = await slack.searchHistory(userId, query);
+                if (slackData && !slackData.includes('Error')) {
+                    retrievedData += slackData + "\\n\\n";
+                    sources.push('Slack');
+                }
+            }
+
+            if (lowercaseDesc.includes('gmail') || lowercaseDesc.includes('email') || lowercaseDesc.includes('google')) {
+                const EmailAdapter = require('./communication/adapters/EmailAdapter');
+                const email = new EmailAdapter();
+                const emailData = await email.searchHistory(userId, query);
+                if (emailData && !emailData.includes('Error')) {
+                    retrievedData += emailData + "\\n\\n";
+                    sources.push('Gmail');
+                }
+            }
+
+            if (lowercaseDesc.includes('drive') || lowercaseDesc.includes('document') || lowercaseDesc.includes('google')) {
+                const googleDriveService = require('./googleDriveService');
+                
+                // Fetch the real user object from DB to ensure we have the token
+                const User = require('../models/User');
+                const realUser = await User.findById(userId);
+                
+                if (realUser && realUser.googleAccessToken) {
+                    const actualDriveData = await googleDriveService.searchDrive(realUser, query);
+                    if (actualDriveData && !actualDriveData.includes('Error')) {
+                        retrievedData += actualDriveData + "\\n\\n";
+                        sources.push('Google Drive');
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("[ActionExec] Data Fetch Error:", e.message);
+        }
+
+        if (retrievedData) {
+            return {
+                success: true,
+                message: `Successfully retrieved real data from: ${sources.join(', ')}`,
+                data: {
+                    answer: retrievedData, // Maps back to the orchestrator handoff format
+                    extractedText: retrievedData
+                },
+                metadata: { source: sources.join(', ') }
+            };
+        }
+
+        // Use AI to synthesize data based on the request (Fallback for generic queries)
         const prompt = `The user asked to fetch: "${query}". Synthesize realistic sample data for this request. Return as JSON array with 5-10 items.`;
         let result = await generateWithFallback(prompt, "You are a data retrieval engine. Return realistic JSON data.");
         try {

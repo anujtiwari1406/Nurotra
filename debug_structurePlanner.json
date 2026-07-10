@@ -1,120 +1,69 @@
 {
   "sections": [
     {
-      "title": "network protocols",
-      "objective": "Cover Page",
-      "layoutType": "TITLE_COVER"
-    },
-    {
-      "title": "Session Agenda",
-      "objective": "Session Outline",
-      "layoutType": "AGENDA"
-    },
-    {
-      "title": "Learning Outcomes",
-      "objective": "Expected Outcomes",
-      "layoutType": "LEARNING_OUTCOMES"
-    },
-    {
-      "title": "Key Concepts of Session No. 1: Definition",
-      "objective": "Define network protocols and their role in communication.",
+      "title": "Email Drafting for Personal Communication: Recipient Details",
+      "objective": "Identify the recipient of the email, Mukund Tiwari.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Importance",
-      "objective": "Explain why network protocols are essential for data exchange.",
+      "title": "Email Drafting for Personal Communication: Subject Line",
+      "objective": "Craft a clear and professional subject line for the email.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types",
-      "objective": "Introduce the various types of network protocols.",
-      "layoutType": "SECTION_DIVIDER",
-      "imageQuery": ""
-    },
-    {
-      "title": "Key Concepts of Session No. 1: Types - TCP/IP",
-      "objective": "Describe the TCP/IP protocol suite and its significance.",
+      "title": "Email Drafting for Personal Communication: Email Body",
+      "objective": "Draft a concise and respectful email body addressing the recipient.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types - HTTP",
-      "objective": "Explain the Hypertext Transfer Protocol (HTTP) and its use in web communication.",
+      "title": "Components of a Professional Email: Greeting",
+      "objective": "Discuss the importance of a proper greeting in professional emails.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types - FTP",
-      "objective": "Discuss the File Transfer Protocol (FTP) and its applications.",
+      "title": "Components of a Professional Email: Main Message",
+      "objective": "Outline how to structure the main message clearly and effectively.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types - SMTP",
-      "objective": "Outline the Simple Mail Transfer Protocol (SMTP) and its function in email transmission.",
+      "title": "Components of a Professional Email: Closing",
+      "objective": "Explain how to conclude the email politely.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types - DNS",
-      "objective": "Explain the Domain Name System (DNS) and its role in resolving domain names.",
+      "title": "Components of a Professional Email: Signature",
+      "objective": "Highlight the elements to include in a professional email signature.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Comparison",
-      "objective": "Compare TCP/IP, HTTP, FTP, SMTP, and DNS protocols.",
-      "layoutType": "THREE_COLUMNS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Key Concepts of Session No. 1: Protocols Overview",
-      "objective": "Summarize the key features of various network protocols.",
-      "layoutType": "SECTION_DIVIDER",
-      "imageQuery": ""
-    },
-    {
-      "title": "Key Concepts of Session No. 1: Protocols Overview - TCP/IP",
-      "objective": "Highlight the key features and functionalities of TCP/IP.",
+      "title": "Best Practices for Email Communication: Clarity",
+      "objective": "Emphasize the need for clarity in email communication.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Protocols Overview - HTTP",
-      "objective": "Discuss the key features of HTTP.",
+      "title": "Best Practices for Email Communication: Conciseness",
+      "objective": "Discuss the importance of being concise in emails.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Protocols Overview - FTP",
-      "objective": "Outline the main features of FTP.",
+      "title": "Best Practices for Email Communication: Tone",
+      "objective": "Explain how to maintain an appropriate tone in emails.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Protocols Overview - SMTP",
-      "objective": "Describe the key functionalities of SMTP.",
+      "title": "Best Practices for Email Communication: Proofreading",
+      "objective": "Highlight the necessity of proofreading before sending.",
       "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Key Concepts of Session No. 1: Protocols Overview - DNS",
-      "objective": "Summarize the main features of DNS.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Activities (Group Activities)",
-      "objective": "",
-      "layoutType": "EMPTY_ACTIVITY",
-      "imageQuery": ""
-    },
-    {
-      "title": "Review and Reflections",
-      "objective": "",
-      "layoutType": "EMPTY_REVIEW",
       "imageQuery": ""
     }
   ]

@@ -100,6 +100,94 @@ class GoogleDriveService {
             return false;
         }
     }
+
+    /**
+     * Search Google Drive based on a query and extract text from matching docs
+     */
+    async searchDrive(user, query) {
+        try {
+            const drive = this.getDriveClient(user);
+            console.log(`[DriveService] Searching drive for query: "${query}"`);
+
+            // Escape single quotes for the query to avoid API errors
+            const safeQuery = query.replace(/'/g, "\\'");
+            
+            // Search for files containing the query (exclude folders)
+            const listRes = await drive.files.list({
+                q: `fullText contains '${safeQuery}' and mimeType != 'application/vnd.google-apps.folder'`,
+                fields: 'files(id, name, mimeType, webViewLink)',
+                pageSize: 3, // Only pull top 3 to avoid massive LLM context overload
+                orderBy: 'relevance' // Sort by Google's relevance engine
+            });
+
+            const files = listRes.data.files || [];
+            if (files.length === 0) {
+                return `[Google Drive Data] No relevant files found in Drive for query: "${query}".`;
+            }
+
+            let compiledContext = `### [GOOGLE DRIVE CONTEXT FOR: "${query}"] ###\\n\\n`;
+
+            for (const file of files) {
+                compiledContext += `--- Document: ${file.name} ---\\n`;
+                compiledContext += `Link: ${file.webViewLink}\\n`;
+                
+                try {
+                    let textContent = "";
+                    
+                    // Google Workspace Documents require "export"
+                    if (file.mimeType.includes('google-apps.document')) {
+                        const exportRes = await drive.files.export({
+                            fileId: file.id,
+                            mimeType: 'text/plain'
+                        });
+                        textContent = exportRes.data;
+                    } 
+                    // Spreadsheets
+                    else if (file.mimeType.includes('google-apps.spreadsheet')) {
+                        const exportRes = await drive.files.export({
+                            fileId: file.id,
+                            mimeType: 'text/csv'
+                        });
+                        textContent = exportRes.data;
+                    }
+                    // Presentations
+                    else if (file.mimeType.includes('google-apps.presentation')) {
+                        const exportRes = await drive.files.export({
+                            fileId: file.id,
+                            mimeType: 'text/plain'
+                        });
+                        textContent = exportRes.data;
+                    }
+                    // Plain text files
+                    else if (file.mimeType.includes('text/plain') || file.mimeType.includes('application/json')) {
+                        const getRes = await drive.files.get({
+                            fileId: file.id,
+                            alt: 'media'
+                        }, { responseType: 'text' });
+                        textContent = getRes.data;
+                    } else {
+                        textContent = `[Binary or Unsupported format: ${file.mimeType}. Cannot extract text automatically.]`;
+                    }
+
+                    // Trim to avoid massive context blowouts
+                    const maxChars = 2000;
+                    if (textContent && textContent.length > maxChars) {
+                        textContent = textContent.substring(0, maxChars) + `... [TRUNCATED for context size]`;
+                    }
+                    
+                    compiledContext += `Extracted Content:\\n${textContent || "Empty document"}\\n\\n`;
+                } catch (e) {
+                    console.warn(`[DriveService] Failed to extract text for ${file.name}:`, e.message);
+                    compiledContext += `Extracted Content: [Failed to extract: ${e.message}]\\n\\n`;
+                }
+            }
+
+            return compiledContext;
+        } catch (error) {
+            console.error("[DriveService] Failed to search Drive:", error.message);
+            return `[Google Drive Error] Could not retrieve Drive context: ${error.message}`;
+        }
+    }
 }
 
 module.exports = new GoogleDriveService();

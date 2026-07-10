@@ -226,6 +226,58 @@ class EmailAdapter extends CommunicationAdapter {
             return []; // Non-fatal: return empty so worker continues
         }
     }
+
+    /**
+     * Search Gmail history based on a query string to fetch context.
+     * Maps to Autonomous Data Gatherer intent.
+     */
+    async searchHistory(userId, query) {
+        try {
+            const gmail = await this._getGmailClient(userId);
+            
+            // Search top 10 relevant emails
+            const listRes = await gmail.users.messages.list({
+                userId: "me",
+                q: query,
+                maxResults: 10
+            });
+
+            const messages = listRes.data.messages || [];
+            if (messages.length === 0) {
+                return `[Google Data] No relevant emails found for query: "${query}".`;
+            }
+
+            let compiledContext = `### [GOOGLE/GMAIL CONTEXT FOR: "${query}"] ###\n\n`;
+            
+            for (const msg of messages) {
+                try {
+                    const content = await gmail.users.messages.get({ 
+                        userId: "me", 
+                        id: msg.id, 
+                        format: "full" 
+                    });
+                    
+                    const headers = content.data.payload.headers;
+                    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "No Subject";
+                    const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "Unknown Sender";
+                    const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "Unknown Date";
+                    const bodySnippet = content.data.snippet || "No text available.";
+
+                    compiledContext += `--- Email from ${from} ---\n`;
+                    compiledContext += `Date: ${date}\n`;
+                    compiledContext += `Subject: ${subject}\n`;
+                    compiledContext += `Content Snippet: ${bodySnippet}\n\n`;
+                } catch (e) {
+                    console.warn(`[EmailAdapter] Failed to fetch individual email ${msg.id}:`, e.message);
+                }
+            }
+
+            return compiledContext;
+        } catch (error) {
+            console.error("[EmailAdapter] Failed to search Gmail history:", error.message);
+            return `[Google Data Error] Could not retrieve Gmail context: ${error.message}`;
+        }
+    }
 }
 
 module.exports = EmailAdapter;

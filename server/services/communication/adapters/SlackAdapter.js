@@ -92,9 +92,9 @@ class SlackAdapter extends CommunicationAdapter {
         let slackToken = process.env.SLACK_BOT_TOKEN;
         if (userId && userId !== "test") {
             try {
-                const user = await User.findById(userId).select("slackBotAccessToken");
-                if (user?.slackBotAccessToken) {
-                    slackToken = user.slackBotAccessToken;
+                const user = await User.findById(userId).select("slackUserAccessToken");
+                if (user?.slackUserAccessToken) {
+                    slackToken = user.slackUserAccessToken;
                 }
             } catch (e) {
                 console.warn(`[SlackAdapter] DB lookup failed:`, e.message);

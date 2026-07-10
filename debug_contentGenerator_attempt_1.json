@@ -1,345 +1,177 @@
 {
   "slides": [
     {
-      "slide_number": 1,
-      "layoutType": "TITLE_COVER",
-      "background": "dark",
-      "type_scale": "XL",
-      "title": "Network Protocols",
-      "subtitle": "Understanding the Framework of Communication",
-      "eyebrow_label": "Introduction to Networking",
-      "structured_notes": "Definition\nNetwork protocols are rules that determine how data is transmitted over a network.\n\nPurpose:\n- Ensure reliable communication\n- Facilitate data exchange\n\nExample:\nProtocols like TCP/IP govern internet communication.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This is an introductory title slide, no visual is needed.",
-        "diagram_data": {}
-      }
+      "title": "Email Drafting for Personal Communication: Recipient Details",
+      "paragraphs": [
+        "The first step in drafting a professional email is to clearly identify the recipient. In this case, the email is directed to Mukund Tiwari. It is essential to ensure that the recipient's name is spelled correctly and that their email address is accurate to avoid any miscommunication.",
+        "Understanding the recipient's role and relationship to the sender can also help tailor the message appropriately. Mukund Tiwari may hold a specific position or title that could influence the tone and content of the email. This consideration is crucial for establishing a respectful and professional rapport.",
+        "Additionally, if there are multiple recipients, it is important to determine whether Mukund should be addressed individually or as part of a group. This clarity will enhance the effectiveness of the communication and ensure that the message is received as intended."
+      ],
+      "slide_number": 1
     },
     {
-      "slide_number": 2,
-      "layoutType": "AGENDA",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Session Agenda",
-      "structured_notes": "Overview of Topics\n- Introduction to Network Protocols\n- Types of Network Protocols\n- Importance of Protocols in Networking\n- Real-world Applications\n- Summary and Q&A",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "An agenda slide does not require a visual.",
-        "diagram_data": {}
-      }
+      "title": "Email Drafting for Personal Communication: Subject Line",
+      "paragraphs": [
+        "Crafting a clear and professional subject line is vital for ensuring that the email captures the recipient's attention. A well-structured subject line should succinctly convey the purpose of the email, allowing Mukund Tiwari to understand the context before opening it.",
+        "For instance, a subject line such as 'Request for Information' or 'Follow-Up on Previous Discussion' can provide immediate clarity. It is important to avoid vague or overly complex subject lines that may confuse the recipient or lead to the email being overlooked.",
+        "Moreover, keeping the subject line concise while still informative is key. A good rule of thumb is to limit the subject line to 6-10 words, ensuring it is direct and to the point. This practice not only respects the recipient's time but also enhances the likelihood of a prompt response."
+      ],
+      "slide_number": 2
     },
     {
-      "slide_number": 3,
-      "layoutType": "LEARNING_OUTCOMES",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Learning Outcomes",
-      "structured_notes": "Expected Knowledge Gain\n- Understand what network protocols are and their significance.\n- Identify different types of network protocols.\n- Explain how protocols facilitate communication.\n- Apply knowledge to real-world networking scenarios.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "Learning outcomes are best presented as text without a visual.",
-        "diagram_data": {}
-      }
+      "title": "Email Drafting for Personal Communication: Email Body",
+      "paragraphs": [
+        "The body of the email is where the main message is conveyed, and it should be crafted with care to maintain professionalism. It is essential to start with a polite greeting, addressing Mukund Tiwari directly to establish a personal connection.",
+        "Following the greeting, the purpose of the email should be clearly stated. This could involve outlining the reason for reaching out, whether it is to request information, provide updates, or discuss a specific topic. Clarity and brevity are crucial to ensure that the message is easily understood.",
+        "Additionally, it is important to express gratitude or appreciation where appropriate. A simple acknowledgment of Mukund's time or assistance can foster goodwill and encourage a positive response. Finally, the email should conclude with a courteous closing statement, inviting further communication if needed."
+      ],
+      "slide_number": 3
     },
     {
-      "slide_number": 4,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Definition of Network Protocols",
-      "structured_notes": "Definition\nNetwork protocols are rules governing data communication.\n\nKey Points:\n- Establish how data is transmitted.\n- Ensure data integrity and security.\n- Facilitate communication between devices.\n\nExample:\nProtocols like HTTP and FTP define how data is exchanged over the internet.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a definition and key points, which do not require a visual.",
-        "diagram_data": {}
-      }
+      "title": "Components of a Professional Email: Greeting",
+      "paragraphs": [
+        "A proper greeting sets the tone for the entire email and establishes a level of professionalism. It is essential to address the recipient appropriately, using their correct title and name. For instance, using 'Dear Mr. Smith' or 'Dear Dr. Johnson' shows respect and acknowledges their position.",
+        "In cases where the recipient's title is unknown, a neutral greeting such as 'Hello' or 'Greetings' can be used. However, it is always preferable to do some research to find the correct name and title, as this demonstrates attention to detail and respect for the recipient.",
+        "Additionally, the greeting should be followed by a comma, and it is advisable to start the body of the email on a new line. This formatting helps in maintaining clarity and professionalism throughout the correspondence."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/professional_email_greeting?width=800&height=400&nologo=true",
+      "slide_number": 4
     },
     {
-      "slide_number": 5,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Importance of Network Protocols",
-      "structured_notes": "Importance\nNetwork protocols are crucial for effective data exchange.\n\nReasons:\n- Standardize communication methods.\n- Enable interoperability between different systems.\n- Optimize data transfer efficiency.\n\nExample:\nWithout protocols, devices from different manufacturers would struggle to communicate.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide discusses the importance of protocols, which does not necessitate a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 6,
-      "layoutType": "SECTION_DIVIDER",
-      "background": "dark",
-      "type_scale": "LG",
-      "title": "Types of Network Protocols",
-      "structured_notes": "Overview\nNetwork protocols can be categorized into various types.\n\nCategories:\n- Communication protocols (e.g., TCP, UDP)\n- Application protocols (e.g., HTTP, FTP)\n- Network management protocols (e.g., SNMP)\n\nNext Steps:\nWe will explore each type in detail in the following slides.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide serves as a section divider, summarizing the types of protocols without needing a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 7,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Types - TCP/IP",
-      "structured_notes": "Definition\nTCP/IP is a suite of communication protocols used to interconnect network devices.\n\nImportance:\n- Foundation of the internet\n- Enables diverse networks to communicate\n- Supports various applications\n\nExample:\nUsed for data transmission across the internet.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a textual overview of TCP/IP without the need for a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will explore the TCP/IP protocol suite. TCP/IP stands for Transmission Control Protocol/Internet Protocol. It is the foundational technology that enables communication over the internet. Understanding TCP/IP is crucial because it allows different types of networks to communicate with each other, regardless of their underlying technology. For instance, when you send an email or browse a website, TCP/IP is at work ensuring that your data is transmitted accurately and efficiently."
-    },
-    {
-      "slide_number": 8,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Types - HTTP",
-      "structured_notes": "Definition\nHTTP is the protocol used for transferring hypertext requests and information on the internet.\n\nFunctionality:\n- Facilitates web communication\n- Operates on a request-response model\n- Supports various methods like GET and POST\n\nExample:\nWhen you enter a URL in your browser, HTTP is used to fetch the webpage.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide focuses on explaining HTTP without requiring a visual representation.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "Now, let's discuss the Hypertext Transfer Protocol, commonly known as HTTP. HTTP is the foundation of data communication on the World Wide Web. It operates on a request-response model, meaning that when you request a webpage, your browser sends an HTTP request to the server, which then responds with the requested content. This protocol is essential for web browsing, as it allows users to access and interact with web pages seamlessly."
-    },
-    {
-      "slide_number": 9,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Types - FTP",
-      "structured_notes": "Definition\nFTP is a standard network protocol used to transfer files from one host to another.\n\nApplications:\n- Uploading and downloading files\n- Managing files on remote servers\n- Supports both anonymous and authenticated access\n\nExample:\nUsed by web developers to upload website files to a server.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a comprehensive overview of FTP without the need for a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "Finally, we will cover the File Transfer Protocol, or FTP. FTP is widely used for transferring files between computers over a network. It allows users to upload and download files, manage files on remote servers, and supports both anonymous and authenticated access. For example, web developers frequently use FTP to upload their website files to a server, ensuring that their content is accessible to users online."
-    },
-    {
-      "slide_number": 10,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Types - SMTP",
-      "structured_notes": "Definition\nSMTP is a protocol for sending emails.\n\nFunction:\n- Facilitates email transmission between servers.\n- Uses a client-server model.\n\nKey Points:\n- Operates over TCP port 25.\n- Supports text-based communication.\n- Essential for email delivery.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a textual overview of SMTP, no visual is needed.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will discuss the Simple Mail Transfer Protocol, commonly known as SMTP. SMTP is crucial for sending emails across the internet. It operates on a client-server model, where the email client communicates with the server to send messages. SMTP primarily uses TCP port 25 for transmission and supports text-based communication, making it essential for email delivery."
-    },
-    {
-      "slide_number": 11,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Types - DNS",
-      "structured_notes": "Definition\nDNS translates domain names into IP addresses.\n\nRole:\n- Essential for navigating the internet.\n- Converts user-friendly names to machine-readable addresses.\n\nKey Points:\n- Operates on UDP port 53.\n- Hierarchical structure with domains.\n- Caches results for efficiency.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a textual overview of DNS, no visual is needed.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "Now, let's explore the Domain Name System, or DNS. DNS is vital for navigating the internet as it translates user-friendly domain names into machine-readable IP addresses. It operates on UDP port 53 and has a hierarchical structure that organizes domains. Additionally, DNS caches results to improve efficiency, allowing for quicker access to frequently visited sites."
-    },
-    {
-      "slide_number": 12,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Comparison",
-      "structured_notes": "Protocols Overview\nTCP/IP\n- Foundation of internet communication.\n- Reliable, connection-oriented.\n\nHTTP\n- Protocol for web content.\n- Operates over TCP.\n\nFTP\n- File transfer protocol.\n- Uses separate control and data connections.\n\nSMTP\n- Email transmission protocol.\n- Operates over TCP port 25.\n\nDNS\n- Resolves domain names.\n- Operates on UDP port 53.",
-      "visual": {
-        "needed": true,
-        "category": "diagram",
-        "subtype": "comparison_table",
-        "reasoning": "This slide compares multiple protocols, making a comparison table appropriate.",
-        "diagram_data": {
-          "headers": [
-            "Protocol",
-            "Function",
-            "Port"
+      "title": "Components of a Professional Email: Main Message",
+      "paragraphs": [
+        "The main message of the email is where you convey your purpose clearly and effectively. It is crucial to be concise and to the point, avoiding unnecessary jargon or overly complex sentences. Start with a brief introduction of the topic before diving into the details.",
+        "Organizing the main message into clear paragraphs can enhance readability. Each paragraph should focus on a single idea or point, making it easier for the recipient to follow your thoughts. Use bullet points or numbered lists if you have multiple items to discuss, as this can help in breaking down information into digestible parts.",
+        "Finally, ensure that your tone remains professional and courteous throughout the main message. This not only reflects well on you but also encourages a positive response from the recipient."
+      ],
+      "table": {
+        "headers": [
+          "Structure",
+          "Description"
+        ],
+        "rows": [
+          [
+            "Introduction",
+            "Briefly state the purpose of the email."
           ],
-          "rows": [
-            [
-              "TCP/IP",
-              "Foundation of internet communication",
-              "N/A"
-            ],
-            [
-              "HTTP",
-              "Protocol for web content",
-              "80"
-            ],
-            [
-              "FTP",
-              "File transfer protocol",
-              "21"
-            ],
-            [
-              "SMTP",
-              "Email transmission protocol",
-              "25"
-            ],
-            [
-              "DNS",
-              "Resolves domain names",
-              "53"
-            ]
+          [
+            "Body",
+            "Provide detailed information or requests."
+          ],
+          [
+            "Conclusion",
+            "Summarize key points and state any actions required."
           ]
-        }
+        ]
       },
-      "speaker_notes": "In this slide, we will compare several key network protocols: TCP/IP, HTTP, FTP, SMTP, and DNS. Each protocol serves a unique function in network communication. TCP/IP is the foundation of internet communication, while HTTP is used for web content delivery. FTP facilitates file transfers, SMTP is essential for email transmission, and DNS resolves domain names into IP addresses. This comparison highlights the distinct roles each protocol plays in the network ecosystem."
+      "slide_number": 5
     },
     {
-      "slide_number": 13,
-      "layoutType": "SECTION_DIVIDER",
-      "background": "light",
-      "type_scale": "LG",
-      "title": "Key Concepts of Session No. 1: Protocols Overview",
-      "structured_notes": "Definition\nNetwork protocols are rules that determine how data is transmitted over a network.\n\nPurpose:\n- Ensure reliable communication\n- Facilitate data exchange\n\nExample:\nProtocols like TCP/IP and HTTP govern how devices communicate.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide serves as a section divider, summarizing the topic without needing a visual.",
-        "diagram_data": {}
-      }
+      "title": "Components of a Professional Email: Closing",
+      "paragraphs": [
+        "Concluding your email politely is just as important as starting it with a proper greeting. A well-crafted closing reinforces your message and leaves a positive impression. Common phrases such as 'Thank you for your time' or 'I look forward to your response' can effectively convey appreciation and anticipation.",
+        "It is also advisable to include a call to action if you require a specific response or action from the recipient. For example, you might say, 'Please let me know your availability for a meeting next week.' This clarity helps the recipient understand what is expected of them.",
+        "Finally, ensure that the closing is followed by a comma, and leave space for your signature. A professional closing not only wraps up your email neatly but also encourages ongoing communication."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/professional_email_closing?width=800&height=400&nologo=true",
+      "slide_number": 6
     },
     {
-      "slide_number": 14,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Protocols Overview - TCP/IP",
-      "structured_notes": "Definition\nTCP/IP is a suite of communication protocols used to interconnect network devices.\n\nKey Features:\n- **Layered Architecture**: Divided into four layers (Application, Transport, Internet, Link).\n- **Connection-Oriented**: Ensures reliable data transmission through error checking.\n- **Scalability**: Supports a vast number of devices and networks.\n\nExample:\nUsed in the internet for data transmission between computers.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "The content is descriptive and does not require a visual representation.",
-        "diagram_data": {}
-      }
+      "title": "Components of a Professional Email: Signature",
+      "paragraphs": [
+        "A professional email signature is a crucial element that provides the recipient with your contact information and establishes your identity. It typically includes your full name, job title, company name, and contact number. Additionally, including your company's logo can enhance brand recognition and add a visual element to your signature.",
+        "Incorporating links to your professional social media profiles, such as LinkedIn, can also be beneficial. This allows recipients to connect with you on multiple platforms and view your professional background. However, ensure that these links are relevant and up-to-date to maintain professionalism.",
+        "Lastly, consider adding a legal disclaimer if your company requires it. This can protect sensitive information and clarify the confidentiality of the email. A well-structured signature not only provides essential information but also reflects your professionalism and attention to detail."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/professional_email_signature?width=800&height=400&nologo=true",
+      "slide_number": 7
     },
     {
-      "slide_number": 15,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Protocols Overview - HTTP",
-      "structured_notes": "Definition\nHTTP (Hypertext Transfer Protocol) is the foundation of data communication on the web.\n\nKey Features:\n- **Stateless Protocol**: Each request from a client to server is treated as an independent transaction.\n- **Request-Response Model**: Clients send requests, and servers respond with data.\n- **Supports Various Methods**: GET, POST, PUT, DELETE for different operations.\n\nExample:\nUsed for loading web pages and transferring data over the internet.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "The slide provides a clear overview of HTTP without needing a visual.",
-        "diagram_data": {}
-      }
+      "title": "Best Practices for Email Communication: Clarity",
+      "paragraphs": [
+        "Clarity in email communication is paramount to ensure that your message is understood as intended. Start with a clear subject line that summarizes the content of your email. This helps the recipient prioritize their reading and understand the context before opening the email.",
+        "When composing the body of the email, use simple and straightforward language. Avoid jargon or overly complex sentences that may confuse the reader. Break down your message into short paragraphs or bullet points to enhance readability and make it easier for the recipient to grasp the key points quickly.",
+        "Additionally, consider using headings or subheadings to organize your content logically. This structure not only aids in clarity but also allows the recipient to navigate through the email efficiently, ensuring that important information is not overlooked."
+      ],
+      "table": {
+        "headers": [
+          "Best Practices",
+          "Description"
+        ],
+        "rows": [
+          [
+            "Clear Subject Line",
+            "Summarizes the email content."
+          ],
+          [
+            "Simple Language",
+            "Avoids jargon and complex sentences."
+          ],
+          [
+            "Short Paragraphs",
+            "Enhances readability."
+          ],
+          [
+            "Headings/Subheadings",
+            "Organizes content logically."
+          ]
+        ]
+      },
+      "slide_number": 8
     },
     {
-      "slide_number": 16,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Protocols Overview - FTP",
-      "structured_notes": "Definition\nFTP (File Transfer Protocol) is a standard network protocol used for transferring files between a client and server.\n\nKey Features:\n- Supports both binary and ASCII file transfers.\n- Allows for user authentication via username and password.\n- Operates over TCP, ensuring reliable data transfer.\n- Can be used in active or passive mode for data connections.\n\nExample:\nTransferring a large software package from a server to a local machine.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a straightforward overview of FTP without the need for a visual.",
-        "diagram_data": {}
-      }
+      "title": "Best Practices for Email Communication: Conciseness",
+      "paragraphs": [
+        "Conciseness is a vital aspect of effective email communication. In a world where time is of the essence, recipients appreciate emails that get straight to the point. Aim to convey your message in as few words as possible while still providing all necessary information.",
+        "To achieve conciseness, eliminate unnecessary words and phrases that do not add value to your message. Focus on the main points and avoid lengthy explanations unless absolutely necessary. This not only respects the recipient's time but also increases the likelihood of your email being read in its entirety.",
+        "Furthermore, consider using bullet points or numbered lists to present information succinctly. This format allows the recipient to quickly scan the email and grasp the essential details without wading through dense paragraphs. Remember, a concise email is often more impactful and memorable."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/concise_email_communication?width=800&height=400&nologo=true",
+      "slide_number": 9
     },
     {
-      "slide_number": 17,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Protocols Overview - SMTP",
-      "structured_notes": "Definition\nSMTP (Simple Mail Transfer Protocol) is a protocol for sending emails across networks.\n\nKey Functionalities:\n- Facilitates the sending of emails from a client to a server.\n- Uses a store-and-forward mechanism to relay messages.\n- Operates primarily over TCP port 25.\n- Supports authentication and encryption for secure email transmission.\n\nExample:\nSending an email from a user's email client to a recipient's mail server.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide effectively communicates SMTP functionalities without requiring a visual.",
-        "diagram_data": {}
-      }
+      "title": "Best Practices for Email Communication: Tone",
+      "paragraphs": [
+        "Maintaining an appropriate tone in emails is crucial for effective communication. The tone sets the mood of the message and can significantly influence how the recipient perceives the content. A professional tone is essential, especially in business communications, as it reflects respect and consideration for the recipient. It is important to strike a balance between being formal and approachable, ensuring that the message is received positively.",
+        "To achieve the right tone, consider the relationship with the recipient. For colleagues or clients with whom you have a friendly rapport, a slightly informal tone may be acceptable. However, when addressing superiors or new clients, it is advisable to adopt a more formal approach. Using polite language, avoiding slang, and being mindful of cultural differences can help in crafting a message that resonates well with the audience.",
+        "Additionally, the use of positive language can enhance the tone of your email. Phrasing requests in a way that emphasizes collaboration and support can foster goodwill. For instance, instead of saying 'I need this by Friday,' you might say, 'Could you please provide this by Friday? Your assistance would be greatly appreciated.' This subtle shift can make a significant difference in how your message is received."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/email%20communication%20tone%20professionalism?width=800&height=400&nologo=true",
+      "slide_number": 10
     },
     {
-      "slide_number": 18,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Protocols Overview - DNS",
-      "structured_notes": "Definition\nDNS (Domain Name System) is a hierarchical system for naming resources on the internet.\n\nMain Features:\n- Translates human-readable domain names into IP addresses.\n- Provides a distributed database for domain name resolution.\n- Supports various record types, including A, AAAA, MX, and CNAME.\n- Enhances internet usability by allowing easy navigation.\n\nExample:\nResolving 'www.example.com' to its corresponding IP address for web access.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide presents DNS features clearly, making a visual unnecessary.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 19,
-      "layoutType": "EMPTY_ACTIVITY",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Group Activities",
-      "structured_notes": "Engagement Activity\nParticipants will break into small groups to discuss key concepts.\n\nFlow:\n- Form groups of 4-5.\n- Discuss the importance of DNS in network protocols.\n- Share insights with the larger group.\n\nExample:\nConsider how DNS impacts web browsing speed and reliability.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide is focused on group activities and does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 20,
-      "layoutType": "EMPTY_REVIEW",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Review and Reflections",
-      "structured_notes": "Session Summary\nReflect on the key points discussed during the session.\n\nFlow:\n- Recap the main features of DNS.\n- Discuss how DNS fits into the broader context of network protocols.\n- Encourage participants to share their thoughts on the session.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide serves as a summary and reflection, which does not necessitate a visual.",
-        "diagram_data": {}
-      }
+      "title": "Best Practices for Email Communication: Proofreading",
+      "paragraphs": [
+        "Proofreading is an essential step in the email writing process that should never be overlooked. A well-proofread email not only reflects professionalism but also ensures that the message is clear and free from errors. Typos, grammatical mistakes, and unclear phrasing can lead to misunderstandings and may undermine the sender's credibility. Taking the time to review your email before hitting 'send' can prevent these issues.",
+        "When proofreading, it is helpful to read the email aloud. This technique allows you to catch awkward phrasing and errors that may not be immediately apparent when reading silently. Additionally, consider using tools such as grammar checkers to assist in identifying mistakes. However, these tools should not replace manual proofreading, as they may not catch every error or context-specific issue.",
+        "Another effective strategy is to take a break after writing the email before proofreading it. This pause can provide a fresh perspective, making it easier to spot errors and assess the overall tone and clarity of the message. Remember, a well-crafted email can enhance communication and foster positive relationships, while a hastily sent one can have the opposite effect."
+      ],
+      "table": {
+        "headers": [
+          "Common Errors",
+          "Impact",
+          "Correction Strategy"
+        ],
+        "rows": [
+          [
+            "Typos",
+            "Can lead to misunderstandings",
+            "Use spell check and read aloud"
+          ],
+          [
+            "Grammatical mistakes",
+            "May undermine professionalism",
+            "Review grammar rules and use tools"
+          ],
+          [
+            "Unclear phrasing",
+            "Can confuse the recipient",
+            "Simplify language and clarify intent"
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/proofreading%20email%20importance?width=800&height=400&nologo=true",
+      "slide_number": 11
     }
   ]
 }

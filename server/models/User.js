@@ -70,6 +70,7 @@ const UserSchema = new mongoose.Schema({
 
     // Slack Multi-Tenant OAuth Fields
     slackBotAccessToken: { type: String },  // User-specific bot token from their Slack workspace
+    slackUserAccessToken: { type: String }, // User token for searching
     slackUserId: { type: String }           // The Slack member ID (e.g. U12345) of this user
 });
 

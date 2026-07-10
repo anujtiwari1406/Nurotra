@@ -44,6 +44,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         3. Implicit Inference: If the user mentions "report", "article", or "constitution", output_format is "docx".
         4. TOPIC EXTRACTION: Be specific. Extract the actual subject (e.g., "Indian Constitution"). If the user is merely answering a clarification question about metadata (e.g., providing an instructor name or course code like "Smith, CS101"), DO NOT extract that as the topic. Leave topic as null unless they explicitly state a subject.
         5. GALGOTIAS INFERENCE: If the user explicitly mentions words like "galgotias", "lecture", "teaching", "teach", or "classroom", you MUST infer this is for Galgotias University, and set client_context to "Galgotias". Do NOT infer Galgotias for general academic terms like "faculty", "university", or "project" unless explicitly instructed.
+        6. CORPORATE TEMPLATES: If the user mentions "McKinsey", "Deloitte", "BCG", "Bain", or "Stripe", you MUST set client_context to that exact company name.
         
         [TEMPORAL CONTEXT]:
         ${temporalContext || "No specific temporal context provided."}
@@ -138,6 +139,18 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
 
         if (isGalgotias) {
             parsed.client_context = 'Galgotias';
+        }
+
+        // 6. Corporate Template Intercept
+        const corporateKeywords = ['mckinsey', 'deloitte', 'bcg', 'bain', 'stripe'];
+        const matchedCorporate = corporateKeywords.find(kw => new RegExp(`\\b${kw}\\b`, 'i').test(lowerPrompt));
+        if (matchedCorporate && !isGalgotias) {
+            // Capitalize the first letter for the registry
+            parsed.client_context = matchedCorporate.charAt(0).toUpperCase() + matchedCorporate.slice(1);
+            if (matchedCorporate === 'bcg') parsed.client_context = 'BCG';
+        }
+
+        if (isGalgotias) {
             const gm = parsed.galgotias_metadata || {};
             const missing = [];
             

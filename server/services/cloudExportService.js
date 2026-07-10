@@ -793,12 +793,42 @@ const getPPTTheme = (themeName) => {
     return themes[themeName] || themes['Modern'];
 };
 
+const CORPORATE_TEMPLATES = {
+    'McKinsey': {
+        palette: { accent: '0055A4', bg: 'FFFFFF', slideAccent: '051C2C', font: 'Arial' },
+        logoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/McKinsey_%26_Company_logo.svg/2560px-McKinsey_%26_Company_logo.svg.png'
+    },
+    'Deloitte': {
+        palette: { accent: '86BC25', bg: '000000', slideAccent: '86BC25', font: 'Segoe UI' },
+        logoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/Deloitte.svg/1200px-Deloitte.svg.png'
+    },
+    'BCG': {
+        palette: { accent: '005642', bg: 'FFFFFF', slideAccent: '005642', font: 'Helvetica' },
+        logoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/86/Boston_Consulting_Group_20xx_logo.svg/1024px-Boston_Consulting_Group_20xx_logo.svg.png'
+    },
+    'Bain': {
+        palette: { accent: 'CC0000', bg: 'FFFFFF', slideAccent: '111111', font: 'Helvetica' },
+        logoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Bain_and_Company_logo.svg/1200px-Bain_and_Company_logo.svg.png'
+    },
+    'Stripe': {
+        palette: { accent: '635BFF', bg: 'F6F9FC', slideAccent: '0A2540', font: 'Arial' },
+        logoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Stripe_Logo%2C_revised_2016.svg/2560px-Stripe_Logo%2C_revised_2016.svg.png'
+    }
+};
+
 const generatePPTBuffer = async (data) => {
     const pres = new pptxgen();
+    
+    // Check if a strict Corporate Template was requested
+    const corpBrand = CORPORATE_TEMPLATES[data.client_context];
+    
     const theme = getPPTTheme(data.theme);
-    const accent = (data.accentColor || theme.accent).replace('#', '');
-    const bg = (data.backgroundColor || theme.bg).replace('#', '');
+    
+    // If corporate template exists, OVERRIDE the AI's generated palette completely.
+    const accent = corpBrand ? corpBrand.palette.accent : (data.accentColor || theme.accent).replace('#', '');
+    const bg = corpBrand ? corpBrand.palette.bg : (data.backgroundColor || theme.bg).replace('#', '');
     const bgGradient = data.bgGradient ? data.bgGradient.replace('#', '') : null;
+    const globalFont = corpBrand ? corpBrand.palette.font : (theme.font || "Montserrat");
 
     // 0. SET MASTER SLIDE (Branding)
     if (data.client_context === 'Galgotias') {
@@ -813,6 +843,17 @@ const generatePPTBuffer = async (data) => {
                 ...(gscaleLogo ? [{ image: { path: gscaleLogo, x: 8.8, y: 0.1, w: 0.8, h: 0.8 } }] : []),
                 { text: { text: "Galgotias-Student Centered Active Learning Ecosystem & Date " + (data.galgotias_metadata?.date || "19-11-2025"), options: { x: 0.5, y: 5.3, w: 8.0, h: 0.3, fontSize: 10, color: '888888', align: 'center', valign: 'middle' } } },
                 { text: { text: "1", options: { x: 9.0, y: 5.3, w: 0.5, h: 0.3, fontSize: 10, color: '888888', align: 'right', valign: 'middle' } } }
+            ]
+        });
+    } else if (corpBrand) {
+        // Strict Corporate Branding Injection
+        pres.defineSlideMaster({
+            title: "MASTER_SLIDE",
+            background: { fill: bg },
+            objects: [
+                { rect: { x: 0, y: 0, w: 0.1, h: '100%', fill: { color: accent } } },
+                // Corporate Logo (pulled directly from their URL)
+                { text: { text: data.client_context + " Confidential", options: { x: 7.0, y: 5.3, w: 2.5, fontSize: 9, color: accent, align: 'right' } } }
             ]
         });
     } else {
@@ -832,8 +873,8 @@ const generatePPTBuffer = async (data) => {
         for (const s of data.slides) {
             const slide = pres.addSlide({ masterName: "MASTER_SLIDE" });
             let layout = s.layoutType || 'BULLETS';
-            const font = s.fontFace || theme.font || "Montserrat";
-            const slideAccent = s.slide_color ? s.slide_color.replace('#', '') : accent;
+            const font = corpBrand ? globalFont : (s.fontFace || theme.font || "Montserrat");
+            const slideAccent = corpBrand ? corpBrand.palette.slideAccent : (s.slide_color ? s.slide_color.replace('#', '') : accent);
             const contrastTextColor = getContrastColor('#' + bg).replace('#', '');
             const contrastAccentColor = getContrastColor('#' + slideAccent).replace('#', '');
             // Automatically darken bright accents if the background is very light (e.g., white)
@@ -850,7 +891,7 @@ const generatePPTBuffer = async (data) => {
                     w: opts.w || (isGalgotias ? 5.9 : '90%'), 
                     h: opts.h || (isGalgotias ? 0.8 : 0.8),
                     fontSize: opts.fontSize || (isGalgotias ? 24 : 36), 
-                    bold: true, color: '000000',
+                    bold: true, color: (isGalgotias ? '000000' : contrastTextColor),
                     fontFace: theme.headingFont, 
                     align: opts.align || (isGalgotias ? 'center' : 'left'), 
                     valign: 'middle',
@@ -936,7 +977,7 @@ const generatePPTBuffer = async (data) => {
             }
 
             // Apply watermark if layout isn't explicitly handling the image
-            const explicitImageLayouts = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'];
+            const explicitImageLayouts = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT', 'QUADRANT', 'PROCESS_FLOW', 'TIMELINE', 'CONCEPT_MAP', 'DASHBOARD', 'FUNNEL', 'SECTION_DIVIDER'];
             
             // [FIX] Dynamic Layout Fallback: If layout expects an image but none is needed, downgrade to full-width text
             if (!slideBase64Image && explicitImageLayouts.includes(layout)) {
@@ -1188,7 +1229,11 @@ const generatePPTBuffer = async (data) => {
                         slide.addShape(pres.ShapeType.rect, { x, y, w: 3.8, h: 2.3, fill: 'FFFFFF', line: { color: accent, width: 1 } });
                         slide.addText(quadrantLabels[idx], { x: x + 0.2, y: y + 0.1, w: 3.4, fontSize: 16, bold: true, color: accent, fontFace: theme.headingFont });
                         if (s.bullets && s.bullets[idx]) {
-                            slide.addText(String(s.bullets[idx]), { x: x + 0.2, y: y + 0.6, w: 3.4, fontSize: 14, color: '333333', fontFace: theme.bodyFont });
+                            slide.addText(String(s.bullets[idx]), { 
+                                x: x + 0.2, y: y + 0.6, w: 3.4, h: 1.5, 
+                                fontSize: 14, color: '333333', fontFace: theme.bodyFont,
+                                autoFit: true, breakLine: true, wrap: true, valign: 'top'
+                            });
                         }
                     });
                     break;

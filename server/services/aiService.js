@@ -838,10 +838,11 @@ ${composition_profile === 'GOLDEN_RATIO' ? `
         - Available Layouts: "TITLE_COVER", "SECTION_DIVIDER", "BULLETS", "THREE_COLUMNS", "DIAGONAL_SPLIT", "DATA_GRID", "COMPARISON", "QUADRANT", "BIG_FACT", "IMAGE_RIGHT", "IMAGE_LEFT", "IMAGE_FULL", "TIMELINE", "PROCESS_FLOW", "INFOGRAPHIC", "DASHBOARD", "FUNNEL", "QUOTE".
 
         PIPELINE STAGE 3: CONTENT MINIMIZATION & GENERATION
-        - Presentations are visual. You MUST restrict text length.
+        - Presentations are visual. Restrict text length but NEVER at the cost of data accuracy.
         - ABSOLUTE MAXIMUM: 4-5 bullet points per slide.
-        - ABSOLUTE MAXIMUM: 8-10 words per bullet or text block. 
-        - DO NOT generate paragraphs. Focus entirely on keywords and concise statements. Each slide communicates ONE core idea.
+        - DATA ACCURACY FIRST: Provide comprehensive bullet points (up to 20-30 words) when dealing with metrics, financial summaries, or detailed reports.
+        - Never truncate important statistics, names, or financial numbers just to save space.
+        - DO NOT generate large paragraphs. Focus on clear, substantive statements. Each slide communicates ONE core idea.
         - LAYOUT DIVERSITY CRITICAL: If you use "BULLETS" for slide 2, slide 3 MUST be "THREE_COLUMNS" or "DATA_GRID" or "BIG_FACT". FORCE VARIETY.
 
         PIPELINE STAGE 4: VISUAL INTELLIGENCE & DESIGN STYLING
