@@ -23,9 +23,14 @@ const classifyType = async (prompt, intentData, multimediaContext = [], temporal
         - storytelling
         - general_business
  
+        CRITICAL RULES:
+        1. If the Intent Data explicitly states a client_context (e.g., "Galgotias" or "MSTP standard"), you MUST echo it back in the template_mode field.
+        2. If no client_context is provided, set template_mode to null.
+
         Output STRICT JSON:
         {
-          "presentation_type": "..."
+          "presentation_type": "...",
+          "template_mode": "..."
         }
     `;
 

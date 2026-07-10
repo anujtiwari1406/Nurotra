@@ -3,6 +3,7 @@ const WhatsAppAdapter = require('./adapters/WhatsAppAdapter');
 const TeamsAdapter = require('./adapters/TeamsAdapter');
 const InstagramAdapter = require('./adapters/InstagramAdapter');
 const SMSAdapter = require('./adapters/SMSAdapter');
+const SlackAdapter = require('./adapters/SlackAdapter');
 
 class CommunicationFactory {
     /**
@@ -20,6 +21,8 @@ class CommunicationFactory {
                 return new TeamsAdapter();
             case 'instagram':
                 return new InstagramAdapter();
+            case 'slack':
+                return new SlackAdapter();
             case 'sms':
                 return new SMSAdapter();
             default:

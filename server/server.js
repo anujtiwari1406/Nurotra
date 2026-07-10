@@ -117,6 +117,7 @@ app.use("/api/integrations", require("./routes/integrationRoutes"));
 app.use("/api/resources", require("./routes/resourceRoutes"));
 app.use("/api/action-agent", require("./routes/actionAgentRoutes"));
 app.use("/api/actions", require("./routes/actionRoutes"));
+app.use("/api/external", require("./routes/communicationWebhookRoutes"));
 
 // Global Error Handler
 app.use((err, req, res, next) => {
@@ -153,10 +154,11 @@ connectDB().then(() => {
     }).catch(err => console.error("[RECOVERY] Failed to reset tasks:", err.message));
 
     server.listen(PORT, () => {
+
         console.log(`\n================================================`);
-        console.log(`🚀 NUROTRA BACKEND ACTIVE ON PORT ${PORT}`);
-        console.log(`🕒 System Time: ${new Date().toISOString()}`);
-        console.log(`📡 OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
+        console.log(` NUROTRA BACKEND ACTIVE ON PORT ${PORT}`);
+        console.log(` System Time: ${new Date().toISOString()}`);
+        console.log(` OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
         console.log(`================================================\n`);
 
         // Start Temporal Worker (scheduled orchestrator missions)
@@ -170,6 +172,9 @@ connectDB().then(() => {
         // Start Follow-Up Worker (Phase 2 Follow-Up Tracker)
         const followUpWorker = require("./services/followUpWorkerService");
         followUpWorker.start();
+
+        // Start Proactive Agency background listener
+        require("./services/orchestratorService").startProactiveAgency();
     });
 });
 

@@ -17,6 +17,12 @@ router.get("/zoom/auth", protect, integrationController.authZoom);
 // /api/integrations/zoom/callback - redirect from Zoom
 router.get("/zoom/callback", integrationController.callbackZoom);
 
+// /api/integrations/microsoft/auth - requires user to be logged in
+router.get("/microsoft/auth", protect, integrationController.authMicrosoft);
+
+// /api/integrations/microsoft/callback - redirect from Microsoft
+router.get("/microsoft/callback", integrationController.callbackMicrosoft);
+
 // --- AGENT IDENTITY ROUTES (New: Dedicated for Action Agent) ---
 router.get("/agent/google/auth", protect, integrationController.authGoogleAgent);
 router.get("/agent/google/callback", integrationController.callbackGoogleAgent);
@@ -25,5 +31,9 @@ router.get("/agent/google/callback", integrationController.callbackGoogleAgent);
 router.get("/sync/activity", protect, syncController.getSyncActivity);
 router.get("/sync/mappings", protect, syncController.getMappings);
 router.post("/sync/verify", protect, syncController.verifyMapping);
+
+// --- SLACK OAUTH ROUTES ---
+router.get("/slack/auth", protect, integrationController.authSlack);
+router.get("/slack/callback", integrationController.callbackSlack);
 
 module.exports = router;

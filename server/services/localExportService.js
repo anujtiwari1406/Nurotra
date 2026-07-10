@@ -14,30 +14,24 @@ const ExcelJS = require('exceljs');
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
+const imageService = require('./imageService');
 
 /**
  * Robustly fetches an image and returns it as a Base64 string for embedding.
  * Fixes the "Red X" remote path issue in Node.js.
  */
-const fetchImageAsBase64 = (url) => {
-    return new Promise((resolve, reject) => {
-        const client = url.startsWith('https') ? https : http;
-        client.get(url, (res) => {
-            if (res.statusCode !== 200) {
-                res.resume();
-                return resolve(null);
-            }
-            const data = [];
-            res.on('data', (chunk) => data.push(chunk));
-            res.on('end', () => {
-                const buffer = Buffer.concat(data);
-                resolve(`data:${res.headers['content-type']};base64,${buffer.toString('base64')}`);
-            });
-        }).on('error', (err) => {
-            console.error("Image Fetch Failure:", err.message);
-            resolve(null);
-        });
-    });
+const fetchImageAsBase64 = async (url) => {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        return `data:${contentType};base64,${buffer.toString('base64')}`;
+    } catch (err) {
+        console.error("Image Fetch Failure:", err.message);
+        return null;
+    }
 };
 
 // Use a dynamic base path relative to the project root
@@ -293,7 +287,7 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 slide.addText(String(titleText || "Slide"), {
                     x: opts.x || SAFE_MARGIN, y: opts.y || 0.4, w: opts.w || '90%', h: opts.h || 0.8,
                     fontSize: opts.fontSize || 36, bold: true, color: finalColor,
-                    fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top'
+                    fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top', autoFit: true
                 });
                 if (!opts.noUnderline) {
                     slide.addShape(pres.ShapeType.rect, {
@@ -310,7 +304,7 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 const options = {
                     x: opts.x || SAFE_MARGIN, y: opts.y || 1.5, w: opts.w || '90%', h: opts.h || 5.0,
                     fontSize: opts.fontSize || 18, color: finalTextColor,
-                    fontFace: theme.bodyFont, lineSpacing: 32, valign: 'top',
+                    fontFace: theme.bodyFont, lineSpacing: 32, valign: 'top', autoFit: true, breakLine: true,
                     ...opts.animation ? { animate: opts.animation } : {}
                 };
                 if (Array.isArray(textValue)) {
@@ -320,18 +314,28 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 }
             };
 
-            // 2. LIVE IMAGE FETCHING (Integrated with Base64 Fallback)
-            const imgQuery = s.imageQuery || s.imageHint || "";
+            // 2. LIVE IMAGE FETCHING (Intelligent Routing)
+            const isExplicitImage = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'].includes(layout);
+            const imgQuery = s.image_query || s.imageQuery || s.imageHint || (isExplicitImage ? s.title : "");
+            let slideBase64Image = null;
+            let imageSourceInfo = null;
             if (imgQuery) {
-                const stockUrl = `https://loremflickr.com/1280/720/${encodeURIComponent(imgQuery.split(' ')[0])}`;
                 try {
-                    const base64Data = await fetchImageAsBase64(stockUrl);
-                    if (base64Data) {
-                        slide.addImage({ data: base64Data, x: 0, y: 0, w: '100%', h: '100%', opacity: 15 });
+                    const imgResult = await imageService.getIntelligentImage(imgQuery);
+                    let stockUrl = imgResult ? imgResult.url : `https://image.pollinations.ai/prompt/${encodeURIComponent(imgQuery)}?width=1280&height=720&nologo=true`;
+                    if (imgResult) {
+                        imageSourceInfo = imgResult;
                     }
+                    slideBase64Image = await fetchImageAsBase64(stockUrl);
                 } catch (e) {
                     console.error("Async Image Fetch Error:", e.message);
                 }
+            }
+
+            // Apply watermark if layout isn't explicitly handling the image
+            const explicitImageLayouts = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'];
+            if (slideBase64Image && !explicitImageLayouts.includes(layout)) {
+                slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%', transparency: 85 });
             }
 
             // 3. NATIVE CHART ENGINE (Flexible Integration)
@@ -437,24 +441,28 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                 case 'IMAGE_SPLIT': {
                     const splitPos = s.splitRatio || 50; // percentage
                     const imgOnLeft = s.imageSide !== 'right';
-                    const textX = imgOnLeft ? (splitPos + 5) / 10 + '%' : '5%';
+                    const textX = imgOnLeft ? (splitPos + 5) + '%' : '5%';
                     const textW = (100 - splitPos - 10) + '%';
-                    const imgX = imgOnLeft ? 0 : (100 - splitPos) / 10;
+                    const imgX = imgOnLeft ? '0%' : (100 - splitPos) + '%';
 
-                    if (s.image_url) {
-                        try {
-                            const base64Data = await fetchImageAsBase64(s.image_url);
-                            if (base64Data) {
-                                slide.addImage({ data: base64Data, x: imgX, y: 0, w: splitPos / 10, h: '100%' });
-                            }
-                        } catch (e) {
-                            console.error("Async Image Split Error:", e.message);
-                        }
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: imgX, y: 0, w: splitPos + '%', h: '100%' });
                     }
                     slide.addText(String(s.title || ""), { x: textX, y: '20%', w: textW, fontSize: 32, bold: true, color: accent, fontFace: theme.headingFont });
                     addText(s.bullets || s.text || "", { x: textX, y: '35%', w: textW });
                     break;
                 }
+
+                case 'IMAGE_FULL':
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%' });
+                    }
+                    slide.addText(String(s.title || ""), {
+                        x: 0, y: '80%', w: '100%', h: 1.0,
+                        fontSize: 40, bold: true, color: 'FFFFFF',
+                        fontFace: font, align: 'center', fill: { color: '000000', transparency: 60 }
+                    });
+                    break;
 
                 case 'SWOT': {
                     addTitle("SWOT Analysis", { align: 'center' });
@@ -470,8 +478,50 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                         }
                     });
                     break;
+                case 'PROCESS_FLOW':
+                case 'CONCEPT_MAP': {
+                    addTitle(s.title);
+                    if (s.subtitle) addText(s.subtitle, { y: '20%', fontSize: 20 });
+                    
+                    const flowSteps = s.visual_instruction || s.bullets || [];
+                    if (flowSteps.length > 0) {
+                        const stepWidth = 80 / flowSteps.length;
+                        flowSteps.forEach((step, idx) => {
+                            const xPos = 10 + (idx * stepWidth);
+                            slide.addShape(pres.ShapeType.rect, { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fill: accent, 
+                                line: { color: 'FFFFFF', width: 2 } 
+                            });
+                            slide.addText(String(step), { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' 
+                            });
+                            
+                            // Draw connecting arrow if not last step
+                            if (idx < flowSteps.length - 1) {
+                                slide.addShape(pres.ShapeType.rightArrow, {
+                                    x: `${xPos + stepWidth - 2.5}%`, y: '48%', w: '3%', h: '8%',
+                                    fill: 'AAAAAA', line: { color: 'AAAAAA' }
+                                });
+                            }
+                        });
+                    }
+                    break;
                 }
 
+            }
+
+            // 5. ADD IMAGE SOURCE ATTRIBUTION
+            if (imageSourceInfo) {
+                try {
+                    const attributionText = `Image Source: ${imageSourceInfo.provider} | License: ${imageSourceInfo.license}`;
+                    slide.addText(attributionText, {
+                        x: 0.1, y: 7.2, w: 7.0, fontSize: 8, color: '888888', fontFace: theme.bodyFont, align: 'left'
+                    });
+                } catch (attrErr) {
+                    console.warn(`[PPTX] Failed to add image attribution`, attrErr.message);
+                }
             }
         }
     }

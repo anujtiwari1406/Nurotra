@@ -1,12 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, MessageSquare, Menu } from 'lucide-react';
+import { motion } from 'framer-motion';
 import OrchestratorChat from './OrchestratorChat';
 import SmartInboxWidget from './SmartInboxWidget';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config';
 import '../../styles/orchestrator.css'; 
 import '../../styles/header.css';
+
+const typeWriterVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      delay: 1.6, // Start after chat animations
+      staggerChildren: 0.1,
+    },
+  },
+};
+
+const charVariants = {
+  hidden: { opacity: 0, textShadow: '0 0 0px transparent' },
+  visible: { opacity: 1, textShadow: '0 0 12px #a855f7, 0 0 24px #3b82f6' },
+};
 
 const OrchestratorLayout = () => {
   const navigate = useNavigate();
@@ -85,9 +102,29 @@ const OrchestratorLayout = () => {
       <div className="orchestrator-main">
         {/* Thin Header */}
         <div className="orchestrator-header">
-          <button className="hamburger-btn" onClick={toggleSidebar} title="Open Menu">
-            <Menu size={24} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '15px', marginRight: 'auto' }}>
+            <button className="hamburger-btn" onClick={toggleSidebar} title="Open Menu" style={{ marginRight: 0 }}>
+              <Menu size={24} />
+            </button>
+            <motion.div
+               variants={typeWriterVariants}
+               initial="hidden"
+               animate="visible"
+               style={{
+                 fontSize: '1.25rem',
+                 fontWeight: '900',
+                 letterSpacing: '2px',
+                 color: '#fff',
+                 display: 'flex',
+                 alignItems: 'center'
+               }}
+            >
+               <motion.span variants={charVariants} style={{ marginRight: '8px', color: '#a855f7' }}>✦</motion.span>
+               {"NUROTRA".split('').map((char, index) => (
+                 <motion.span key={index} variants={charVariants}>{char}</motion.span>
+               ))}
+            </motion.div>
+          </div>
 
           <button 
             className="operate-agents-btn"

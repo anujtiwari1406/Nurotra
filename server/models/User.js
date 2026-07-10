@@ -20,6 +20,8 @@ const UserSchema = new mongoose.Schema({
     googleRefreshToken: { type: String },
     zoomAccessToken: { type: String },
     zoomRefreshToken: { type: String },
+    microsoftAccessToken: { type: String },
+    microsoftRefreshToken: { type: String },
     seenMatches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
     // Admin Control Room Fields
@@ -64,7 +66,11 @@ const UserSchema = new mongoose.Schema({
         of: String,
         default: {}
     },
-    extensionToken: { type: String }
+    extensionToken: { type: String },
+
+    // Slack Multi-Tenant OAuth Fields
+    slackBotAccessToken: { type: String },  // User-specific bot token from their Slack workspace
+    slackUserId: { type: String }           // The Slack member ID (e.g. U12345) of this user
 });
 
 // Encrypt password before save

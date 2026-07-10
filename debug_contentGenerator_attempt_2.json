@@ -1,0 +1,337 @@
+{
+  "slides": [
+    {
+      "slide_number": 1,
+      "layoutType": "TITLE_COVER",
+      "background": "dark",
+      "type_scale": "XL",
+      "title": "network protocols",
+      "structured_notes": "Definition\nNetwork protocols are rules that determine how data is transmitted over a network.\n\nImportance:\n- Enable communication between devices\n- Ensure data integrity and security\n\nExample:\nTCP/IP is a foundational protocol for internet communication.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This is an introductory title slide, no visual is needed.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 2,
+      "layoutType": "AGENDA",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Session Agenda",
+      "structured_notes": "Overview of Topics\n- Introduction to Network Protocols\n- Types of Network Protocols\n- Importance of Protocols in Networking\n- Real-World Applications\n- Summary and Q&A",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines the session agenda, no visual is needed.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 3,
+      "layoutType": "LEARNING_OUTCOMES",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Learning Outcomes",
+      "structured_notes": "Expected Knowledge Gain\n- Understand the definition of network protocols\n- Identify different types of network protocols\n- Recognize the importance of protocols in data communication\n- Apply knowledge to real-world networking scenarios",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide presents learning outcomes, no visual is needed.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 4,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Definition",
+      "structured_notes": "Definition\nNetwork protocols are rules governing data communication.\n\nRole:\n- Ensure data integrity\n- Manage data transmission\n- Facilitate communication between devices\n\nExample:\nProtocols like HTTP and FTP define how data is transmitted over the internet.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a definition and explanation, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 5,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Importance",
+      "structured_notes": "Importance\nNetwork protocols are crucial for effective communication.\n\nWhy Needed:\n- Standardize communication methods\n- Enable interoperability between devices\n- Ensure reliable data transfer\n\nExample:\nWithout protocols, devices from different manufacturers would struggle to communicate.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide discusses the importance of protocols, which does not necessitate a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 6,
+      "layoutType": "SECTION_DIVIDER",
+      "background": "light",
+      "type_scale": "LG",
+      "title": "Key Concepts of Session No. 1: Types",
+      "structured_notes": "Types of Network Protocols\nProtocols can be categorized based on their function and application.\n\nExamples:\n- Communication protocols (e.g., TCP, UDP)\n- Application protocols (e.g., HTTP, FTP)\n- Network management protocols (e.g., SNMP)\n\nNext Steps:\n- Explore TCP/IP protocol suite in detail.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide serves as a transition to the next topic and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 7,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Types - TCP/IP",
+      "structured_notes": "Definition\nTCP/IP is a suite of communication protocols used to interconnect network devices on the internet.\n\nImportance:\n- Foundation of internet communication\n- Enables diverse networks to communicate\n\nComponents:\n- TCP (Transmission Control Protocol)\n- IP (Internet Protocol)\n\nExample:\nUsed for data transmission across the internet.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a foundational overview of TCP/IP without requiring a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 8,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Types - HTTP",
+      "structured_notes": "Definition\nHTTP is the protocol used for transferring hypertext requests and information on the internet.\n\nFunctionality:\n- Facilitates communication between web browsers and servers\n- Supports various methods like GET and POST\n\nExample:\nWhen you enter a URL in a browser, HTTP requests the web page from the server.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide explains HTTP's role in web communication, which does not necessitate a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 9,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Types - FTP",
+      "structured_notes": "Definition\nFTP is a standard network protocol used to transfer files from one host to another.\n\nApplications:\n- Uploading and downloading files to/from servers\n- Managing files on remote servers\n\nExample:\nUsed by web developers to upload website files to a hosting server.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide discusses FTP's applications, which do not require a visual representation.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 10,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Types - SMTP",
+      "structured_notes": "Definition\nSMTP is a protocol for sending emails.\n\nKey Functions:\n- Facilitates email transmission between servers.\n- Uses a store-and-forward mechanism.\n- Operates over TCP port 25.\n\nExample:\nSending an email from a client to a mail server.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a textual overview of SMTP, no visual is needed.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 11,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Types - DNS",
+      "structured_notes": "Definition\nDNS translates domain names into IP addresses.\n\nKey Functions:\n- Resolves human-readable addresses to machine-readable IPs.\n- Provides redundancy and load balancing.\n- Operates over UDP port 53.\n\nExample:\nAccessing a website by typing its domain name.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide explains DNS concepts clearly, no visual is required.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 12,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Comparison",
+      "structured_notes": "Comparison of Protocols:\n- TCP/IP: Core protocol suite for internet communication.\n- HTTP: Protocol for transferring web pages.\n- FTP: Protocol for file transfers.\n- SMTP: Protocol for sending emails.\n- DNS: Protocol for resolving domain names.\n\nFlow:\n- TCP/IP forms the backbone.\n- HTTP, FTP, SMTP, and DNS serve specific functions.",
+      "visual": {
+        "needed": true,
+        "category": "diagram",
+        "subtype": "comparison_table",
+        "reasoning": "This slide compares multiple protocols, making a table visual appropriate.",
+        "diagram_data": {
+          "headers": [
+            "Protocol",
+            "Function",
+            "Port"
+          ],
+          "rows": [
+            [
+              "TCP/IP",
+              "Core internet communication",
+              "N/A"
+            ],
+            [
+              "HTTP",
+              "Web page transfer",
+              "80"
+            ],
+            [
+              "FTP",
+              "File transfer",
+              "21"
+            ],
+            [
+              "SMTP",
+              "Email sending",
+              "25"
+            ],
+            [
+              "DNS",
+              "Domain name resolution",
+              "53"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "slide_number": 13,
+      "layoutType": "SECTION_DIVIDER",
+      "background": "light",
+      "type_scale": "LG",
+      "title": "Key Concepts of Session No. 1: Protocols Overview",
+      "structured_notes": "Definition\nNetwork protocols are rules that determine how data is transmitted over a network.\n\nPurpose:\n- Ensure reliable communication\n- Define data formats\n- Manage data transmission\n\nExample:\nProtocols like TCP/IP and HTTP govern internet communication.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide serves as a section divider and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 14,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Protocols Overview - TCP/IP",
+      "structured_notes": "Definition\nTCP/IP is a suite of communication protocols used to interconnect network devices on the internet.\n\nKey Features:\n- **Layered Architecture**: Divided into four layers (Application, Transport, Internet, Link).\n- **Connection-Oriented**: TCP ensures reliable delivery of data packets.\n- **Routing**: IP handles addressing and routing of packets.\n\nExample:\nUsed for internet communication, enabling web browsing and email.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide lists key features of TCP/IP and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 15,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Protocols Overview - HTTP",
+      "structured_notes": "Definition\nHTTP (Hypertext Transfer Protocol) is the foundation of data communication on the World Wide Web.\n\nKey Features:\n- **Stateless Protocol**: Each request from a client to server is treated as independent.\n- **Request/Response Model**: Clients send requests, servers respond with resources.\n- **Supports Methods**: GET, POST, PUT, DELETE for various operations.\n\nExample:\nUsed for loading web pages and transferring data over the internet.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide discusses HTTP features and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 16,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Protocols Overview - FTP",
+      "structured_notes": "Definition\nFTP (File Transfer Protocol) is a standard network protocol used to transfer files from one host to another over a TCP-based network.\n\nKey Features:\n- Supports both binary and ASCII file transfers.\n- Allows for both anonymous and authenticated access.\n- Operates on a client-server model.\n- Uses two channels: command and data.\n\nExample:\nTransferring a large software package from a server to a local machine.\n\nAdvantages:\n- Efficient for large file transfers.\n- Supports resuming interrupted transfers.\n\nDisadvantages:\n- Less secure than modern protocols (e.g., SFTP).",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines features and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 17,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Protocols Overview - SMTP",
+      "structured_notes": "Definition\nSMTP (Simple Mail Transfer Protocol) is a protocol for sending emails across networks.\n\nKey Functionalities:\n- Facilitates the sending of emails from client to server.\n- Supports email relay between servers.\n- Operates over TCP, typically on port 25.\n\nExample:\nSending an email from a user’s email client to a mail server.\n\nAdvantages:\n- Reliable delivery of messages.\n- Supports attachments and rich content.\n\nDisadvantages:\n- Vulnerable to spam and phishing attacks.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines functionalities and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 18,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Protocols Overview - DNS",
+      "structured_notes": "Definition\nDNS (Domain Name System) is a hierarchical system for naming resources on the internet.\n\nMain Features:\n- Translates human-readable domain names to IP addresses.\n- Provides a distributed database for domain name resolution.\n- Supports various record types (A, AAAA, CNAME, MX).\n\nExample:\nResolving www.example.com to its corresponding IP address.\n\nAdvantages:\n- Simplifies navigation on the internet.\n- Enables load balancing and redundancy.\n\nDisadvantages:\n- Can be a target for attacks (e.g., DNS spoofing).",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines features and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 19,
+      "layoutType": "EMPTY_ACTIVITY",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Activities (Group Activities)",
+      "structured_notes": "Group Activity\nEngage in discussions about network protocols.\n\nFlow:\n- Form groups of 4-5.\n- Discuss the importance of protocols in networking.\n- Share examples of protocols used in real-world scenarios.\n\nExample:\nConsider how HTTP and FTP serve different purposes in data transfer.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide is focused on group activities and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 20,
+      "layoutType": "EMPTY_REVIEW",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Review and Reflections",
+      "structured_notes": "Reflection Session\nReflect on the key takeaways from today's session.\n\nFlow:\n- What did you learn about network protocols?\n- How can you apply this knowledge?\n- Discuss any questions or uncertainties.\n\nExample:\nThink about how understanding protocols can improve network security.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide is a review and reflection slide, which does not require a visual.",
+        "diagram_data": {}
+      }
+    }
+  ]
+}

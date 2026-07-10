@@ -51,6 +51,7 @@ const breakDownTask = async (prompt, contextIntent) => {
     try {
         const systemPrompt = `You are the Nurotra Orchestrator Task Engine.
 The user has provided a prompt, and the internal engine classified the primary intent as: ${contextIntent.intent} with content type: ${contextIntent.docType}.
+Data Sources Requested: ${contextIntent.data_sources && contextIntent.data_sources.length > 0 ? contextIntent.data_sources.join(', ') : 'None'}.
 
 Your job is to break the user goal into the MINIMUM number of tasks needed — no more, no less.
 You MUST include the word "json" in your response.
@@ -105,6 +106,7 @@ Return JSON:
     }
   ]
 }
+
 
 User Prompt: "${prompt}"`;
 
@@ -227,9 +229,32 @@ Avoid generic phrases. Be situational.`;
     }
 };
 
+/**
+ * Proactive Agency Engine
+ * Listens for external workspace events (e.g., Google Calendar) and injects autonomous prep missions.
+ */
+const startProactiveAgency = () => {
+    console.log('🔮 Proactive Agency Listener started. Monitoring external workspaces.');
+    
+    // Simulate background polling for active user integrations
+    setInterval(async () => {
+        try {
+            // Production logic would:
+            // 1. Fetch active users with 'google_agent' connected
+            // 2. Poll their Calendar for new meetings in the next 2 hours
+            // 3. Inject a "Meeting Preparation Document" workflow directly into the Orchestrator Queue
+            
+            // console.log('[ProactiveAgency] Checking for proactive triggers...');
+        } catch (error) {
+            console.error('[ProactiveAgency] Background listener error:', error);
+        }
+    }, 5 * 60 * 1000); // 5 minutes
+};
+
 module.exports = {
     breakDownTask,
     synthesizeFinalResult,
     generateIdleBanter,
+    startProactiveAgency,
     engine
 };

@@ -135,7 +135,8 @@ const downloadFile = async (req, res) => {
         }
 
         console.log(`[Download] Sending file: ${finalFileName} (${finalMimeType})`);
-        res.setHeader('Content-Disposition', `attachment; filename="${finalFileName}"`);
+        const encodedFileName = encodeURIComponent(finalFileName);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodedFileName}"; filename*=UTF-8''${encodedFileName}`);
         res.setHeader('Content-Type', finalMimeType);
         res.setHeader('Content-Length', finalBuffer.length);
         res.send(finalBuffer);

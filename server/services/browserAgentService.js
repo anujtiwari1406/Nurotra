@@ -17,6 +17,7 @@ const ActionWorkflow = require("../models/ActionWorkflow");
 const { generateWithFallback } = require("./aiService");
 const agentResourceService = require("./agentResourceService");
 const NuroMemory = require("../models/NuroMemory");
+const CommunicationFactory = require("./communication/CommunicationFactory");
 
 class BrowserAgentService {
     constructor() {
@@ -57,13 +58,8 @@ class BrowserAgentService {
                 this.browser = null;
             }
 
-            // Force kill any orphaned chrome processes to release file locks
-            const { exec } = require('child_process');
-            if (process.platform === 'win32') {
-                exec('taskkill /F /IM chrome.exe /T', (err) => {
-                    if (!err) console.log("[BrowserAgent] Orphaned Chrome processes purged.");
-                });
-            }
+            // Session closed on the remote Browserless instance automatically
+            console.log("[BrowserAgent] Remote context closed.");
 
             this.stopStreaming(userId);
             console.log(`[BrowserAgent] [${userId}] Session cleared.`);
@@ -228,49 +224,30 @@ class BrowserAgentService {
         }
 
         if (!this.browser) {
-            console.log("[BrowserAgent] Starting Persistent Chromium engine (Extreme Stealth Mode)...");
+            console.log("[BrowserAgent] Connecting to remote Browserless instance...");
             
-            const path = require('path');
-            const fs = require('fs');
-            const userDataDir = path.join(process.cwd(), 'user_session');
-
-            // Find Real Chrome path on Windows (support both x64 and x86 paths)
-            const chromePaths = [
-                'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-                'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-                path.join(process.env.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe')
-            ];
+            const browserlessUrl = process.env.BROWSERLESS_URL || 'ws://localhost:3000';
             
-            let executablePath = chromePaths.find(p => fs.existsSync(p));
-            console.log(`[BrowserAgent] Resolved Chrome Path: ${executablePath || 'NOT FOUND (Using default Chromium)'}`);
-
             try {
-                this.browser = await chromium.launchPersistentContext(userDataDir, {
-                    headless: false,
-                    executablePath: executablePath || undefined,
-                    viewport: { width: 1280, height: 800 },
-                    acceptDownloads: true,
-                    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                    ignoreDefaultArgs: ['--enable-automation'],
-                    args: [
-                        '--no-sandbox', 
-                        '--disable-setuid-sandbox',
-                        '--disable-blink-features=AutomationControlled',
-                        '--start-maximized',
-                        '--disable-infobars',
-                        '--disable-dev-shm-usage',
-                        '--disable-browser-side-navigation',
-                        '--disable-features=IsolateOrigins',
-                        '--window-position=0,0'
-                    ]
+                this.browser = await chromium.connect({
+                    wsEndpoint: browserlessUrl
                 });
             } catch (launchErr) {
-                console.error("[BrowserAgent] FATAL LAUNCH ERROR:", launchErr.message);
+                console.error("[BrowserAgent] FATAL BROWSERLESS CONNECTION ERROR:", launchErr.message);
                 throw launchErr;
             }
+        }
+
+        if (!this.activeContexts.has(userId.toString())) {
+            console.log(`[BrowserAgent] Creating isolated context for user ${userId}...`);
+            const context = await this.browser.newContext({
+                viewport: { width: 1280, height: 800 },
+                acceptDownloads: true,
+                userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+            });
 
             // Mask automation properties at the context level
-            await this.browser.addInitScript(() => {
+            await context.addInitScript(() => {
                 // 1. Hide navigator.webdriver (Softer approach)
                 Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
                 
@@ -292,7 +269,7 @@ class BrowserAgentService {
                 Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
             });
             
-            this.activeContexts.set(userId.toString(), this.browser);
+            this.activeContexts.set(userId.toString(), context);
         }
     }
 
@@ -337,11 +314,10 @@ class BrowserAgentService {
      * Get or create a persistent context for a user
      */
     async getContext(userId) {
-        // Ensure browser is initialised as a persistent context
+        // Ensure browser is initialised and context created
         await this.init(userId);
         
-        // In persistent mode, this.browser is the context
-        return this.browser; 
+        return this.activeContexts.get(userId.toString());
     }
 
 
@@ -1162,6 +1138,15 @@ class BrowserAgentService {
                         workflowId: wf?._id 
                     });
 
+                    // Send async Slack notification
+                    try {
+                        const slack = CommunicationFactory.getService("slack");
+                        slack.sendMessage(userId, { 
+                            subject: `Nurotra Intervention Required`, 
+                            body: `*Agent Needs Info:* "${question}"\n\n_Reply to this message to resume the agent._` 
+                        }).catch(e => console.log("Slack Notification skipped:", e.message));
+                    } catch (err) {}
+
                     return { success: true, status: "intervention", message: question };
                 } else if (decision.startsWith("COMPLETE")) {
                     completed = true;
@@ -1418,6 +1403,15 @@ class BrowserAgentService {
             this.safeSaveMessage(userId, "agent", "⚠️ I've hit a CAPTCHA or bot detection wall. Please click inside the Live Monitor to help me solve it!", "text", { type: 'captcha_alert', url });
             socket.emit("chat_update", { userId });
         }
+
+        // Send async Slack notification
+        try {
+            const slack = CommunicationFactory.getService("slack");
+            slack.sendMessage(userId, { 
+                subject: `Nurotra Blocked`, 
+                body: `⚠️ I've hit a CAPTCHA or security blockade. Open the Live Monitor in your Nurotra Dashboard to solve it.` 
+            }).catch(e => console.log("Slack Notification skipped:", e.message));
+        } catch (err) {}
 
         // --- LIVE OBSERVATION LOOP ---
         let isAwaitingSuccess = true;

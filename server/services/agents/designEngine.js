@@ -83,32 +83,41 @@ const simplifyQuery = (query) => {
  *   3. Try just the section title
  *   4. Skip gracefully (no crash)
  */
-const hydrateVisuals = async (slides) => {
+const hydrateVisuals = async (slides, intentData = {}) => {
     if (!Array.isArray(slides) || slides.length === 0) return slides;
 
     console.log(`[DesignEngine] Hydrating visuals for ${slides.length} sections...`);
+    const isAcademic = !!intentData.academic_level;
+    const academicContext = isAcademic ? (intentData.subject_domain || intentData.topic || "") : "";
 
     const usedUrls = new Set();
     const hydrated = [];
 
     for (const slide of slides) {
+        // [NEW] Respect structural visual routing
+        if (slide.visual && slide.visual.type && slide.visual.type !== 'illustration') {
+            console.log(`[DesignEngine] Skipping hydration for "${slide.title}" (visual type: ${slide.visual.type})`);
+            hydrated.push(slide);
+            continue;
+        }
+
         const rawQuery = slide.image_query || slide.design?.image_query;
         const titleQuery = slide.title;
 
         // Build a prioritized list of queries to try
         const queries = [];
-        if (rawQuery) queries.push(rawQuery);
         if (rawQuery) {
+            queries.push(isAcademic ? `${rawQuery} ${academicContext}`.trim() : rawQuery);
             const simplified = simplifyQuery(rawQuery);
-            if (simplified && simplified !== rawQuery) queries.push(simplified);
+            if (simplified && simplified !== rawQuery) queries.push(isAcademic ? `${simplified} ${academicContext}`.trim() : simplified);
         }
         if (titleQuery) {
             const simplifiedTitle = simplifyQuery(titleQuery);
-            if (simplifiedTitle) queries.push(simplifiedTitle);
+            if (simplifiedTitle) queries.push(isAcademic ? `${simplifiedTitle} ${academicContext}`.trim() : simplifiedTitle);
         }
         
-        // Final Global Fallback for professional context
-        queries.push("business professional");
+        // Final Global Fallback
+        queries.push(isAcademic ? `academic education ${academicContext}`.trim() : "business professional");
 
         let imageUrl = null;
 

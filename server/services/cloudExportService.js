@@ -17,30 +17,27 @@ const https = require("https");
 const http = require("http");
 const pptxgen = require("pptxgenjs");
 const ExcelJS = require('exceljs');
+const qrcode = require('qrcode');
+const fs = require('fs');
+const path = require('path');
+const { resolveVisual } = require('./visualResolver');
 
 /**
  * Robustly fetches an image and returns it as a Base64 string for embedding.
  * Fixes the "Red X" remote path issue in Node.js.
  */
-const fetchImageAsBase64 = (url) => {
-    return new Promise((resolve, reject) => {
-        const client = url.startsWith('https') ? https : http;
-        client.get(url, (res) => {
-            if (res.statusCode !== 200) {
-                res.resume();
-                return resolve(null);
-            }
-            const data = [];
-            res.on('data', (chunk) => data.push(chunk));
-            res.on('end', () => {
-                const buffer = Buffer.concat(data);
-                resolve(`data:${res.headers['content-type']};base64,${buffer.toString('base64')}`);
-            });
-        }).on('error', (err) => {
-            console.error("Cloud Image Fetch Failure:", err.message);
-            resolve(null);
-        });
-    });
+const fetchImageAsBase64 = async (url) => {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        return `data:${contentType};base64,${buffer.toString('base64')}`;
+    } catch (err) {
+        console.error("Cloud Image Fetch Failure:", err.message);
+        return null;
+    }
 };
 // dashboardExportService is now required inside generateBuffer to avoid circular dependency
 // const dashboardExportService = require('./dashboardExportService');
@@ -314,7 +311,9 @@ const rescueToFormat = (docData, ext) => {
         // image-less documents during communication fallbacks.
         if (rescued.slides && (Array.isArray(rescued.slides) && rescued.slides.length > 0)) {
             rescued.sections = rescued.slides.map(s => {
-                const blocks = (s.bullets || s.bullet_points || []).map(b => ({ type: 'paragraph', text: String(b) }));
+                const rawTextSources = s.paragraphs || s.bullets || s.bullet_points || s.content || s.text || [];
+                const textArray = Array.isArray(rawTextSources) ? rawTextSources : [rawTextSources];
+                const blocks = textArray.filter(b => typeof b === 'string' && b.trim().length > 0).map(b => ({ type: 'paragraph', text: String(b) }));
                 
                 // Use the hydrated Unsplash image_url if available
                 const imageUrl = s.image_url || null;
@@ -788,6 +787,7 @@ const getPPTTheme = (themeName) => {
         'Dark': { color: 'FFFFFF', accent: '00CEC9', font: 'Montserrat', bg: '1E272E', altBg: '2D3436', headingFont: 'Montserrat', bodyFont: 'Open Sans' },
         'Creative': { color: '2D3436', accent: '6C5CE7', font: 'Montserrat', bg: 'FFFFFF', altBg: 'F8F9FA', headingFont: 'Montserrat', bodyFont: 'Montserrat' },
         'Luxury': { color: 'D4AF37', accent: 'D4AF37', font: 'Playfair Display', bg: '1A1A1A', altBg: '2D3436', headingFont: 'Playfair Display', bodyFont: 'Lora' },
+        'MSTP': { color: '111111', accent: '003366', font: 'Arial', bg: 'FFFFFF', altBg: 'F2F2F2', headingFont: 'Georgia', bodyFont: 'Arial' },
         'Vibrant': { color: 'FFFFFF', accent: 'FF007F', font: 'Montserrat', bg: '4834D4', altBg: '686DE0', headingFont: 'Montserrat', bodyFont: 'Open Sans' }
     };
     return themes[themeName] || themes['Modern'];
@@ -801,45 +801,69 @@ const generatePPTBuffer = async (data) => {
     const bgGradient = data.bgGradient ? data.bgGradient.replace('#', '') : null;
 
     // 0. SET MASTER SLIDE (Branding)
-    pres.defineSlideMaster({
-        title: "MASTER_SLIDE",
-        background: bgGradient
-            ? { fill: bg, type: 'gradient', color: bg, rot: 90, stop: bgGradient }
-            : { fill: bg },
-        objects: [
-            { rect: { x: 0, y: 0, w: 0.1, h: '100%', fill: { color: accent } } },
-            { text: { text: "Nurotra Intelligence Suite", options: { x: 7.5, y: 7.1, w: 2.0, fontSize: 10, color: accent, italic: true, align: 'right' } } }
-        ]
-    });
+    if (data.client_context === 'Galgotias') {
+        const galgotiasLogo = fs.existsSync(path.join(__dirname, '../assets/galgotias_logo.png')) ? path.join(__dirname, '../assets/galgotias_logo.png') : null;
+        const gscaleLogo = fs.existsSync(path.join(__dirname, '../assets/gscale_logo.png')) ? path.join(__dirname, '../assets/gscale_logo.png') : null;
+        
+        pres.defineSlideMaster({
+            title: "MASTER_SLIDE",
+            background: { fill: 'FFFFFF' },
+            objects: [
+                ...(galgotiasLogo ? [{ image: { path: galgotiasLogo, x: 0.2, y: 0.1, w: 2.5, h: 0.7 } }] : []),
+                ...(gscaleLogo ? [{ image: { path: gscaleLogo, x: 8.8, y: 0.1, w: 0.8, h: 0.8 } }] : []),
+                { text: { text: "Galgotias-Student Centered Active Learning Ecosystem & Date " + (data.galgotias_metadata?.date || "19-11-2025"), options: { x: 0.5, y: 5.3, w: 8.0, h: 0.3, fontSize: 10, color: '888888', align: 'center', valign: 'middle' } } },
+                { text: { text: "1", options: { x: 9.0, y: 5.3, w: 0.5, h: 0.3, fontSize: 10, color: '888888', align: 'right', valign: 'middle' } } }
+            ]
+        });
+    } else {
+        pres.defineSlideMaster({
+            title: "MASTER_SLIDE",
+            background: bgGradient
+                ? { fill: bg, type: 'gradient', color: bg, rot: 90, stop: bgGradient }
+                : { fill: bg },
+            objects: [
+                { rect: { x: 0, y: 0, w: 0.1, h: '100%', fill: { color: accent } } },
+                { text: { text: "Nurotra Intelligence Suite", options: { x: 7.5, y: 5.3, w: 2.0, fontSize: 10, color: accent, italic: true, align: 'right' } } }
+            ]
+        });
+    }
 
     if (data.slides) {
         for (const s of data.slides) {
             const slide = pres.addSlide({ masterName: "MASTER_SLIDE" });
-            const layout = s.layoutType || 'BULLETS';
+            let layout = s.layoutType || 'BULLETS';
             const font = s.fontFace || theme.font || "Montserrat";
+            const slideAccent = s.slide_color ? s.slide_color.replace('#', '') : accent;
             const contrastTextColor = getContrastColor('#' + bg).replace('#', '');
-            const contrastAccentColor = getContrastColor('#' + accent).replace('#', '');
-            const safeAccentForLightBg = getLuminance(accent) > 0.6 ? '333333' : accent;
+            const contrastAccentColor = getContrastColor('#' + slideAccent).replace('#', '');
+            // Automatically darken bright accents if the background is very light (e.g., white)
+            const safeAccentForLightBg = (getLuminance(slideAccent) > 0.6 && getLuminance(bg) > 0.8) ? '1A1A1A' : slideAccent;
             const SAFE_MARGIN = 0.5;
 
             // 1. HELPERS FOR DYNAMIC COMPONENTS
             const addTitle = (titleText, opts = {}) => {
-                const finalColor = (contrastTextColor === 'FFFFFF' && accent === 'FFFFFF') ? '00D2D3' : accent;
-                slide.addText(String(titleText || "Slide"), {
-                    x: opts.x || SAFE_MARGIN, y: opts.y || 0.4, w: opts.w || '90%', h: opts.h || 0.8,
-                    fontSize: opts.fontSize || 36, bold: true, color: finalColor,
-                    fontFace: theme.headingFont, align: opts.align || 'left', valign: 'top'
+                const textStr = String(titleText || "Slide");
+                const isGalgotias = data.client_context === 'Galgotias';
+                slide.addText(textStr, {
+                    x: opts.x || (isGalgotias ? 2.8 : SAFE_MARGIN), 
+                    y: opts.y || (isGalgotias ? 0.2 : 0.4), 
+                    w: opts.w || (isGalgotias ? 5.9 : '90%'), 
+                    h: opts.h || (isGalgotias ? 0.8 : 0.8),
+                    fontSize: opts.fontSize || (isGalgotias ? 24 : 36), 
+                    bold: true, color: '000000',
+                    fontFace: theme.headingFont, 
+                    align: opts.align || (isGalgotias ? 'center' : 'left'), 
+                    valign: 'middle',
+                    wrap: true, autoFit: true, breakLine: true
                 });
-                if (!opts.noUnderline) {
-                    slide.addShape(pres.ShapeType.rect, { x: opts.x || SAFE_MARGIN, y: (opts.y || 0.4) + 0.7, w: 3.0, h: 0.05, fill: { color: finalColor, alpha: 40 } });
-                }
             };
 
             const addText = (textValue, opts = {}) => {
+                const isGalgotias = data.client_context === 'Galgotias';
                 const options = {
-                    x: opts.x || SAFE_MARGIN, y: opts.y || 1.5, w: opts.w || '90%', h: opts.h || 5.0,
-                    fontSize: opts.fontSize || 18, color: contrastTextColor,
-                    fontFace: theme.bodyFont, lineSpacing: 32, valign: 'top',
+                    x: opts.x || SAFE_MARGIN, y: opts.y || (isGalgotias ? 1.4 : 1.5), w: opts.w || '90%', h: opts.h || (isGalgotias ? 5.6 : 5.0),
+                    fontSize: opts.fontSize || 16, color: contrastTextColor,
+                    fontFace: theme.bodyFont, lineSpacing: opts.lineSpacing || 20, valign: 'top', autoFit: true, breakLine: true,
                     ...opts.animation ? { animate: opts.animation } : {}
                 };
                 if (Array.isArray(textValue)) {
@@ -849,50 +873,195 @@ const generatePPTBuffer = async (data) => {
                 }
             };
 
-            // 2. LIVE IMAGE FETCHING (Integrated with Base64 Fallback)
-            const imgQuery = s.imageQuery || s.imageHint || "";
-            if (imgQuery) {
-                const stockUrl = `https://loremflickr.com/1280/720/${encodeURIComponent(imgQuery.split(' ')[0])}`;
-                try {
-                    const base64Data = await fetchImageAsBase64(stockUrl);
-                    if (base64Data) {
-                        slide.addImage({ data: base64Data, x: 0, y: 0, w: '100%', h: '100%', opacity: 15 });
+            // 2. CONTEXTUAL VISUAL ENGINE
+            const resolvedVisual = await resolveVisual(s.visual);
+            let slideBase64Image = null;
+            let imageSourceInfo = null;
+
+            // Determine if slide has substantial text
+            const hasBulletsData = s.bullets && s.bullets.length > 0;
+            const hasCoreText = s.structured_notes || s.core_explanation;
+            const hasTextContent = hasBulletsData || hasCoreText;
+            const isNativeVisual = resolvedVisual && resolvedVisual.type === 'diagram' && ['bar_chart', 'comparison_table'].includes(resolvedVisual.subtype);
+            
+            // By default, visuals exist on the right half. If empty slide, take the center.
+            const fullWidthLayouts = ['DATA_GRID', 'THREE_COLUMNS', 'CONCEPT_MAP', 'PROCESS_FLOW', 'TIMELINE'];
+            const isFullWidthVisual = fullWidthLayouts.includes(layout) || !hasTextContent;
+            
+            const visualX = isFullWidthVisual ? 1.0 : 5.2; // Move slightly right to prevent overlap
+            const visualW = isFullWidthVisual ? 8.0 : 4.3; // Reduce width to prevent overlap
+            const visualY = isFullWidthVisual ? 1.6 : 1.2;
+            const visualH = isFullWidthVisual ? 5.0 : 4.5;
+            
+            if (resolvedVisual) {
+                if (resolvedVisual.type === 'photo') {
+                    try {
+                        slideBase64Image = await fetchImageAsBase64(resolvedVisual.url);
+                        imageSourceInfo = { source: resolvedVisual.credit };
+                    } catch (e) {
+                        console.error("Cloud Photo Fetch Error:", e.message);
                     }
-                } catch (e) {
-                    console.error("Cloud Async Image Fetch Error:", e.message);
+                } else if (resolvedVisual.type === 'diagram') {
+                    try {
+                        if (resolvedVisual.subtype === 'bar_chart') {
+                            // NATIVE CHART ENGINE
+                            const cData = resolvedVisual.data;
+                            if (cData && cData.labels && cData.values) {
+                                slide.addChart(pres.ChartType.bar, [{ name: cData.unit || '', labels: cData.labels, values: cData.values }], {
+                                    x: visualX, y: visualY, w: visualW, h: visualH,
+                                    title: s.title, showTitle: true,
+                                    chartColors: [accent, '555555', '999999'],
+                                    legendPos: 'b'
+                                });
+                            }
+                        } else if (resolvedVisual.subtype === 'comparison_table') {
+                            // NATIVE TABLE ENGINE
+                            const tData = resolvedVisual.data;
+                            if (tData && tData.headers && tData.rows) {
+                                const tableRows = [
+                                    tData.headers.map(h => ({ text: h, options: { bold: true, color: 'FFFFFF', fill: accent } })),
+                                    ...tData.rows.map(row => row.map(cell => ({ text: String(cell) })))
+                                ];
+                                slide.addTable(tableRows, { x: visualX, y: visualY, w: visualW, fontSize: 14, color: '333333' });
+                            }
+                        } else {
+                            // process_flow, timeline, quadrant -> generated PNG base64
+                            const generateDiagramSVG = require('./diagramGenerators');
+                            slideBase64Image = await generateDiagramSVG(resolvedVisual.subtype, resolvedVisual.data);
+                        }
+                    } catch (diagErr) {
+                        console.error("Diagram Generation Error:", diagErr.message);
+                    }
                 }
             }
 
-            // 3. NATIVE CHART ENGINE (Standardized)
-            if (s.chart_config) {
-                const c = s.chart_config;
-                const chartTypes = {
-                    'bar': pres.ChartType.bar,
-                    'line': pres.ChartType.line,
-                    'pie': pres.ChartType.pie,
-                    'area': pres.ChartType.area
-                };
-                slide.addChart(chartTypes[c.type] || pres.ChartType.bar, c.data, {
-                    x: c.x || SAFE_MARGIN, y: c.y || 1.6, w: c.w || 9, h: c.h || 5,
-                    title: c.title, showTitle: true,
-                    chartColors: [accent, '555555', '999999'],
-                    legendPos: 'b'
-                });
+            // Apply watermark if layout isn't explicitly handling the image
+            const explicitImageLayouts = ['IMAGE_SPLIT', 'IMAGE_FULL', 'DIAGONAL_SPLIT'];
+            
+            // [FIX] Dynamic Layout Fallback: If layout expects an image but none is needed, downgrade to full-width text
+            if (!slideBase64Image && explicitImageLayouts.includes(layout)) {
+                layout = 'BULLETS';
             }
+
+            if (slideBase64Image && !explicitImageLayouts.includes(layout)) {
+                slide.addImage({ data: slideBase64Image, x: visualX, y: visualY, w: visualW, h: visualH });
+            }
+
 
             // 4. LAYOUT SUITE OVERHAUL
             switch (layout) {
                 case 'TITLE_COVER':
-                    slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: '40%', h: '100%', fill: accent });
-                    slide.addShape(pres.ShapeType.rect, { x: '40%', y: 0, w: '60%', h: '100%', fill: bg });
-                    slide.addText(String(s.title || "Untitled"), {
-                        x: '45%', y: '35%', w: '50%', h: '20%',
-                        fontSize: 54, bold: true, color: contrastTextColor,
+                    if (data.client_context === 'Galgotias') {
+                        slide.addText(String(s.title || "Untitled"), {
+                            x: 0.5, y: 1.5, w: 9.0, h: 1.5,
+                            fontSize: 44, bold: true, color: '000000',
+                            fontFace: font, align: 'left', valign: 'middle'
+                        });
+                        
+                        const meta = data.galgotias_metadata || {};
+                        const metaText = [
+                            { text: "Session No.: ", options: { bold: true } },
+                            { text: String(meta.session || "1") + "\n" },
+                            { text: "Course Name: ", options: { bold: true } },
+                            { text: String(meta.course_name || "") + "\n" },
+                            { text: "Course Code: ", options: { bold: true } },
+                            { text: String(meta.course_code || "") + "\n" },
+                            { text: "Instructor Name: ", options: { bold: true } },
+                            { text: String(meta.instructor || "") + "\n" },
+                            { text: "Duration: ", options: { bold: true } },
+                            { text: String(meta.duration || "50 Minutes") + "\n" },
+                            { text: "Date of Conduction of Class: ", options: { bold: true } },
+                            { text: String(meta.date || "") }
+                        ];
+                        
+                        slide.addText(metaText, {
+                            x: 0.5, y: 3.2, w: 6.0, h: 2.0,
+                            fontSize: 14, color: '000000',
+                            fontFace: font, align: 'left', valign: 'top', lineSpacing: 18
+                        });
+                    } else {
+                        slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: '40%', h: '100%', fill: accent });
+                        slide.addShape(pres.ShapeType.rect, { x: '40%', y: 0, w: '60%', h: '100%', fill: bg });
+                        slide.addText(String(s.title || "Untitled"), {
+                            x: '45%', y: '35%', w: '50%', h: '20%',
+                            fontSize: 54, bold: true, color: contrastTextColor,
+                            fontFace: font, align: 'left', valign: 'middle'
+                        });
+                        const eyebrowLabel = s.eyebrow_label || s.category || "";
+                        if (eyebrowLabel) {
+                            slide.addText(eyebrowLabel, {
+                                x: '45%', y: '30%', w: '50%', fontSize: 14, color: contrastTextColor, fontFace: font, italic: true
+                            });
+                        }
+                    }
+                    break;
+
+                case 'AGENDA':
+                    addTitle(s.title || "Session Agenda");
+                    let agendaItems = [];
+                    if (s.bullets && s.bullets.length > 0) {
+                        agendaItems = s.bullets;
+                    } else if (s.structured_notes) {
+                        agendaItems = s.structured_notes.split('\n').map(l => l.replace(/^[-\d.]+\s*/, '').trim()).filter(l => l && !l.toLowerCase().includes('overview') && l.length > 3);
+                    }
+                    if (agendaItems.length > 0) {
+                        const colors = ['F26E2B', '359336', '0FA9DA', '9B3186'];
+                        let startY = 1.8;
+                        agendaItems.slice(0, 8).forEach((b, idx) => {
+                            const yPos = startY + (idx * 0.45);
+                            slide.addText(String(idx + 1 + " " + b), {
+                                x: 1.0, y: yPos, w: 8.0, h: 0.4,
+                                fontSize: 16, color: '000000',
+                                fontFace: font, align: 'left', valign: 'middle'
+                            });
+                            slide.addShape(pres.ShapeType.line, {
+                                x: 1.0, y: yPos + 0.35, w: 7.0, h: 0,
+                                line: { color: colors[idx % colors.length], width: 1.5 }
+                            });
+                        });
+                    }
+                    break;
+
+                case 'LEARNING_OUTCOMES':
+                    addTitle(s.title || "Learning Outcomes");
+                    let loItems = [];
+                    if (s.bullets && s.bullets.length > 0) {
+                        loItems = s.bullets;
+                    } else if (s.structured_notes) {
+                        loItems = s.structured_notes.split('\n').map(l => l.replace(/^[-\d.]+\s*/, '').trim()).filter(l => l && l.length > 10 && !l.includes(':'));
+                    }
+                    const lo1 = loItems[0] || "Understand the core concepts and principles of the topic.";
+                    const lo2 = loItems[1] || "Apply the methodologies effectively in real-world scenarios.";
+
+                    slide.addShape(pres.ShapeType.roundRect, { 
+                        x: 0.5, y: 1.5, w: 8.0, h: 1.2, 
+                        fill: 'ED7D31', rectRadius: 0.1 
+                    });
+                    slide.addText(String(lo1), {
+                        x: 0.6, y: 1.6, w: 7.8, h: 1.0,
+                        fontSize: 20, bold: true, color: 'FFFFFF',
                         fontFace: font, align: 'left', valign: 'middle'
                     });
-                    slide.addText("PROJECT PROPOSAL", {
-                        x: '45%', y: '30%', w: '50%', fontSize: 14, color: contrastTextColor, fontFace: font, italic: true
+
+                    slide.addShape(pres.ShapeType.downArrow, {
+                        x: 7.5, y: 2.2, w: 0.8, h: 1.2,
+                        fill: 'FADCD1', line: { type: 'none' }
                     });
+
+                    slide.addShape(pres.ShapeType.roundRect, {
+                        x: 1.5, y: 2.9, w: 8.0, h: 1.2,
+                        fill: '2F7533', rectRadius: 0.1
+                    });
+                    slide.addText(String(lo2), {
+                        x: 1.6, y: 3.0, w: 7.8, h: 1.0,
+                        fontSize: 20, bold: true, color: 'FFFFFF',
+                        fontFace: font, align: 'left', valign: 'middle'
+                    });
+                    break;
+
+                case 'EMPTY_ACTIVITY':
+                case 'EMPTY_REVIEW':
+                    addTitle(s.title || (layout === 'EMPTY_ACTIVITY' ? "Activities (Group Activities)" : "Review and Reflections"));
                     break;
 
                 case 'DIAGONAL_SPLIT':
@@ -907,21 +1076,55 @@ const generatePPTBuffer = async (data) => {
 
                 case 'THREE_COLUMNS':
                     addTitle(s.title);
+                    if (isNativeVisual) break; // Fix: Don't double render fallback columns if native comparison table exists
+
+                    
+                    // Fallback for LLM hallucinating col_1, col_2, col_3 instead of threeColumns
+                    if (!s.threeColumns && (s.col_1 || s.col_2 || s.col_3)) {
+                        s.threeColumns = [
+                            s.col_1 || {},
+                            s.col_2 || {},
+                            s.col_3 || {}
+                        ].map(c => ({
+                            title: c.heading || c.title || "",
+                            text: (c.bullets || []).join('\n') || c.text || ""
+                        }));
+                    }
+                    
                     if (s.threeColumns) {
                         const colW = 2.8;
                         const colH = 4.2;
                         const startY = 1.6;
                         s.threeColumns.slice(0, 3).forEach((col, idx) => {
                             const x = SAFE_MARGIN + (idx * 3.1);
-                            slide.addShape(pres.ShapeType.rect, { x, y: startY, w: colW, h: colH, fill: 'FFFFFF', line: { color: accent, width: 1 } });
-                            slide.addText(String(col.title || ""), { x: x + 0.1, y: startY + 0.2, w: colW - 0.2, fontSize: 16, bold: true, color: accent, align: 'center', fontFace: theme.headingFont });
-                            slide.addText(String(col.text || ""), { x: x + 0.1, y: startY + 0.7, w: colW - 0.2, fontSize: 13, color: '333333', align: 'center', fontFace: theme.bodyFont });
+                            slide.addShape(pres.ShapeType.rect, { x, y: startY, w: colW, h: colH, fill: 'FFFFFF', line: { color: slideAccent, width: 1 } });
+                            slide.addText(String(col.title || ""), { 
+                                x: x + 0.1, y: startY + 0.2, w: colW - 0.2, h: 0.6,
+                                fontSize: 16, bold: true, color: safeAccentForLightBg, align: 'center', valign: 'middle', 
+                                fontFace: theme.headingFont, wrap: true, shrinkText: true 
+                            });
+                            slide.addText(String(col.text || ""), { 
+                                x: x + 0.1, y: startY + 0.8, w: colW - 0.2, h: colH - 1.0, 
+                                fontSize: 13, color: '333333', align: 'center', valign: 'top', 
+                                fontFace: theme.bodyFont, wrap: true, breakLine: true, shrinkText: true 
+                            });
                         });
                     }
                     break;
 
                 case 'DATA_GRID':
                     addTitle(s.title);
+                    if (isNativeVisual) break; // Fix: Don't double render fallback grid if native comparison table exists
+
+                    // Normalize: if LLM gave a table instead of dataGrid, convert it
+                    if (!s.dataGrid && s.table && s.table.headers && s.table.rows) {
+                        s.dataGrid = s.table.rows.slice(0, 8).map(row => {
+                            const cells = Array.isArray(row) ? row : Object.values(row);
+                            return { label: cells[0] || "", value: cells[1] || "", detail: cells[2] || "" };
+                        });
+                        // Render as table instead for data_grid with tables
+                        if (!s.dataGrid.length) s.dataGrid = null;
+                    }
                     if (s.dataGrid) {
                         s.dataGrid.slice(0, 8).forEach((item, idx) => {
                             const row = Math.floor(idx / 4);
@@ -936,23 +1139,33 @@ const generatePPTBuffer = async (data) => {
                     break;
 
                 case 'BIG_FACT':
-                    addTitle(s.title || "");
+                    addTitle(s.title || s.stat_label || "");
+                    // Normalize LLM hallucinated field names → bigFact
+                    if (!s.bigFact && (s.stat_value || s.bigFact_value)) {
+                        s.bigFact = { value: s.stat_value || s.bigFact_value || "—", label: s.stat_label || s.context_line || s.title || "" };
+                    }
                     if (s.bigFact) {
                         slide.addText(String(s.bigFact.value || "0%"), {
-                            x: 0, y: '30%', w: '100%', h: 1.5,
-                            fontSize: 110, bold: true, color: accent,
-                            fontFace: font, align: 'center'
+                            x: 0, y: 2.0, w: '100%', h: 2.5,
+                            fontSize: 70, bold: true, color: safeAccentForLightBg,
+                            fontFace: font, align: 'center', valign: 'middle',
+                            wrap: true, shrinkText: true
                         });
                         slide.addText(String(s.bigFact.label || "Key Metric"), {
-                            x: 0, y: '55%', w: '100%', h: 0.5,
-                            fontSize: 28, color: contrastTextColor,
-                            fontFace: font, align: 'center'
+                            x: 0, y: 5.0, w: '100%', h: 1.0,
+                            fontSize: 24, color: contrastTextColor,
+                            fontFace: font, align: 'center', valign: 'top',
+                            wrap: true, shrinkText: true
                         });
                     }
                     break;
 
                 case 'PROCESS_FLOW':
                     addTitle(s.title || "Process");
+                    // Normalize LLM hallucinated field names
+                    if (!s.processFlow && s.steps) {
+                        s.processFlow = s.steps.map(st => ({ label: st.label || st.title || "", detail: st.description || st.detail || "" }));
+                    }
                     if (s.processFlow) {
                         s.processFlow.slice(0, 4).forEach((step, idx) => {
                             const x = SAFE_MARGIN + (idx * 2.45);
@@ -987,8 +1200,9 @@ const generatePPTBuffer = async (data) => {
                     slide.addShape(pres.ShapeType.line, { x: SAFE_MARGIN, y: 4.0, w: 9.0, h: 0, line: { color: accent, width: 3 } });
                     steps.slice(0, 5).forEach((step, idx) => {
                         const x = SAFE_MARGIN + (idx * 1.8);
+                        const stepStr = typeof step === 'object' ? `${step.date || step.label || ''}\n${step.detail || step.title || step.text || ''}`.trim() : String(step);
                         slide.addShape(pres.ShapeType.ellipse, { x: x + 0.7, y: 3.8, w: 0.4, h: 0.4, fill: accent });
-                        slide.addText(String(step), { x: x, y: idx % 2 === 0 ? 3.0 : 4.5, w: 1.8, fontSize: 12, color: contrastTextColor, align: 'center', fontFace: theme.bodyFont });
+                        slide.addText(stepStr, { x: x, y: idx % 2 === 0 ? 3.0 : 4.5, w: 1.8, fontSize: 12, color: contrastTextColor, align: 'center', fontFace: theme.bodyFont });
                     });
                     break;
                 }
@@ -1022,7 +1236,10 @@ const generatePPTBuffer = async (data) => {
                     slide.addShape(pres.ShapeType.rect, { x: '30%', y: '65%', w: 2.0, h: 0.1, fill: accent });
                     break;
 
-                case 'QUOTE':
+                case 'QUOTE': {
+                    // Normalize LLM hallucinated field names
+                    if (!s.title && s.quote_text) s.title = s.quote_text;
+                    if (!s.bullets && s.attribution) s.bullets = ["", s.attribution];
                     slide.addShape(pres.ShapeType.rect, { x: '10%', y: '20%', w: 0.1, h: '60%', fill: accent });
                     slide.addText(String(`"${s.title || s.bullets?.[0] || 'Quote'}"`), {
                         x: '15%', y: '25%', w: '75%', h: '40%',
@@ -1035,8 +1252,27 @@ const generatePPTBuffer = async (data) => {
                         });
                     }
                     break;
+                }
+
+                case 'IMAGE_SPLIT': {
+                    const splitPos = s.splitRatio || 50; // percentage
+                    const imgOnLeft = s.imageSide !== 'right';
+                    const textX = imgOnLeft ? (splitPos + 5) + '%' : '5%';
+                    const textW = (100 - splitPos - 10) + '%';
+                    const imgX = imgOnLeft ? '0%' : (100 - splitPos) + '%';
+
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: imgX, y: 0, w: splitPos + '%', h: '100%' });
+                    }
+                    slide.addText(String(s.title || ""), { x: textX, y: '20%', w: textW, fontSize: 32, bold: true, color: accent, fontFace: theme.headingFont });
+                    addText(s.bullets || s.text || "", { x: textX, y: '35%', w: textW });
+                    break;
+                }
 
                 case 'IMAGE_FULL':
+                    if (slideBase64Image) {
+                        slide.addImage({ data: slideBase64Image, x: 0, y: 0, w: '100%', h: '100%' });
+                    }
                     slide.addText(String(s.title || ""), {
                         x: 0, y: '80%', w: '100%', h: 1.0,
                         fontSize: 40, bold: true, color: 'FFFFFF',
@@ -1044,11 +1280,214 @@ const generatePPTBuffer = async (data) => {
                     });
                     break;
 
-                case 'BULLETS':
-                default:
+                case 'PROCESS_FLOW':
+                case 'CONCEPT_MAP': {
                     addTitle(s.title);
-                    addText(s.bullets || s.text || "");
+                    if (s.subtitle) addText(s.subtitle, { y: '20%', fontSize: 20 });
+                    
+                    const flowSteps = s.visual_instruction || s.bullets || [];
+                    if (flowSteps.length > 0) {
+                        const stepWidth = 80 / flowSteps.length;
+                        flowSteps.forEach((step, idx) => {
+                            const xPos = 10 + (idx * stepWidth);
+                            slide.addShape(pres.ShapeType.rect, { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fill: accent, 
+                                line: { color: 'FFFFFF', width: 2 } 
+                            });
+                            slide.addText(String(step), { 
+                                x: `${xPos}%`, y: '40%', w: `${stepWidth - 2}%`, h: '25%', 
+                                fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' 
+                            });
+                            
+                            // Draw connecting arrow if not last step
+                            if (idx < flowSteps.length - 1) {
+                                slide.addShape(pres.ShapeType.rightArrow, {
+                                    x: `${xPos + stepWidth - 2.5}%`, y: '48%', w: '3%', h: '8%',
+                                    fill: 'AAAAAA', line: { color: 'AAAAAA' }
+                                });
+                            }
+                        });
+                    }
                     break;
+                }
+
+
+
+                case 'BULLETS':
+                default: {
+                    addTitle(s.title);
+                    const hasCodeBlock = s.code_snippet && typeof s.code_snippet === 'string' && s.code_snippet.trim();
+                    const hasSlideTable = s.table && s.table.headers && s.table.rows;
+                    const blockHeight = (hasCodeBlock || hasSlideTable) ? 2.3 : 5.0;
+                    
+                    let currentY = 1.6; // start below title
+                    
+                    // Determine text block width dynamically based on visuals
+                    const hasVisualOnRight = (slideBase64Image || isNativeVisual) && hasTextContent && !explicitImageLayouts.includes(layout);
+                    const textW = hasVisualOnRight ? 4.3 : 8.5; // if visual, half width. Else full width
+                    
+                    if (s.structured_notes || s.core_explanation) {
+                        const contentToRender = String(s.structured_notes || s.core_explanation);
+                        slide.addText(contentToRender, {
+                            x: SAFE_MARGIN, y: currentY, w: textW, h: 5.2, // Tighter height to avoid footer
+                            fontSize: 14, color: contrastTextColor, fontFace: theme.bodyFont,
+                            lineSpacing: 18, valign: 'top', wrap: true, autoFit: true, breakLine: true
+                        });
+                    } else {
+                        // Absolute fallback for plain bullets
+                        let b = s.bullets || s.text || s.content || s.description || s.details || [];
+                        addText(b, { h: 5.2, w: textW, fontSize: 14, lineSpacing: 18 });
+                    }
+                    
+                    // Render visual data if present
+                    if (s.visual && s.visual.type === 'process_flow' && Array.isArray(s.visual.data)) {
+                        const flowSteps = s.visual.data;
+                        const stepWidth = 8.0 / Math.max(1, flowSteps.length);
+                        flowSteps.slice(0, 5).forEach((step, idx) => {
+                            const x = SAFE_MARGIN + (idx * stepWidth);
+                            const stepText = typeof step === 'string' ? step : step.label || step.title || JSON.stringify(step);
+                            slide.addShape(pres.ShapeType.rect, { x, y: 4.5, w: stepWidth - 0.2, h: 1.2, fill: accent, line: { color: 'FFFFFF' } });
+                            slide.addText(String(stepText), { x, y: 4.5, w: stepWidth - 0.2, h: 1.2, fontSize: 14, color: 'FFFFFF', align: 'center', valign: 'middle' });
+                        });
+                    }
+                    break;
+                }
+            }
+
+            // 5. CODE SNIPPET RENDERING (IDE-style dark code block)
+            if (s.code_snippet && typeof s.code_snippet === 'string' && s.code_snippet.trim()) {
+                let codeContent = s.code_snippet.trim();
+                
+                // Truncate excessively long code
+                const lines = codeContent.split('\n');
+                const maxLines = 18;
+                if (lines.length > maxLines) {
+                    codeContent = lines.slice(0, maxLines).join('\n') + '\n\n// ... (Code truncated for slide brevity) ...';
+                }
+
+                const hasBullets = s.bullets && Array.isArray(s.bullets) && s.bullets.length > 0;
+                const codeY = hasBullets ? 4.0 : 1.8;
+                
+                // Ensure code box doesn't overflow slide bottom (7.5 is slide height)
+                const maxH = 7.1 - codeY;
+                const codeH = hasBullets ? Math.min(3.0, maxH) : Math.min(5.2, maxH);
+
+                // Dark background box (VS Code Dark+ theme)
+                slide.addShape(pres.ShapeType.roundRect, {
+                    x: SAFE_MARGIN, y: codeY, w: 9.0, h: codeH,
+                    fill: { color: '1E1E1E' },
+                    line: { color: '3C3C3C', width: 1 },
+                    rectRadius: 0.1
+                });
+
+                // Code editor title bar
+                slide.addShape(pres.ShapeType.rect, {
+                    x: SAFE_MARGIN, y: codeY, w: 9.0, h: 0.35,
+                    fill: { color: '2D2D2D' }
+                });
+
+                // macOS-style window dots (red, yellow, green)
+                slide.addShape(pres.ShapeType.ellipse, { x: SAFE_MARGIN + 0.15, y: codeY + 0.1, w: 0.15, h: 0.15, fill: { color: 'FF5F56' } });
+                slide.addShape(pres.ShapeType.ellipse, { x: SAFE_MARGIN + 0.38, y: codeY + 0.1, w: 0.15, h: 0.15, fill: { color: 'FFBD2E' } });
+                slide.addShape(pres.ShapeType.ellipse, { x: SAFE_MARGIN + 0.61, y: codeY + 0.1, w: 0.15, h: 0.15, fill: { color: '27C93F' } });
+
+                // Code text in monospaced font
+                slide.addText(codeContent, {
+                    x: SAFE_MARGIN + 0.2, y: codeY + 0.45, w: 8.6, h: codeH - 0.55,
+                    fontSize: 11, fontFace: 'Consolas',
+                    color: 'D4D4D4', valign: 'top',
+                    lineSpacing: 18, paraSpaceAfter: 2,
+                    wrap: true, breakLine: true, shrinkText: true
+                });
+            }
+
+            // 6. TABLE RENDERING ON SLIDE (Clean alternating-row table)
+            if (s.table && s.table.headers && s.table.rows) {
+                const hasBullets = s.bullets && Array.isArray(s.bullets) && s.bullets.length > 0;
+                const hasCode = s.code_snippet && typeof s.code_snippet === 'string' && s.code_snippet.trim();
+                let tableY = 1.8;
+                if (hasBullets) tableY = 4.0;
+                if (hasCode) tableY = Math.max(tableY, 4.0);
+
+                const tableRows = [];
+
+                // Header row with accent color
+                tableRows.push(s.table.headers.map(h => ({
+                    text: String(h || ''),
+                    options: { bold: true, color: 'FFFFFF', fill: { color: accent }, fontSize: 11, fontFace: theme.bodyFont, align: 'center' }
+                })));
+
+                // Data rows with zebra striping
+                s.table.rows.forEach((row, rowIdx) => {
+                    const cells = Array.isArray(row) ? row : Object.values(row);
+                    tableRows.push(cells.map(cell => ({
+                        text: String(cell || ''),
+                        options: { fontSize: 10, color: '333333', fill: { color: rowIdx % 2 === 0 ? 'F8F9FA' : 'FFFFFF' }, fontFace: theme.bodyFont }
+                    })));
+                });
+
+                slide.addTable(tableRows, {
+                    x: SAFE_MARGIN, y: tableY, w: 9.0,
+                    border: { type: 'solid', pt: 0.5, color: 'DDDDDD' },
+                    colW: Array(s.table.headers.length).fill(9.0 / s.table.headers.length),
+                    autoPage: false
+                });
+            }
+
+            // 7. GALGOTIAS QR CODE RENDERING
+            if (s.is_activity || s.qr_url || String(s.title || '').toLowerCase().includes('activity') || String(s.title || '').toLowerCase().includes('reflection')) {
+                try {
+                    let qrDataUri;
+                    
+                    // If user uploaded images, pop the first one for this slide
+                    if (data.assetMap && Object.keys(data.assetMap).length > 0) {
+                        // Find the first image file
+                        const imageKeys = Object.keys(data.assetMap).filter(k => k.match(/\.(png|jpg|jpeg|gif)$/i));
+                        if (imageKeys.length > 0) {
+                            const firstKey = imageKeys[0];
+                            const buffer = data.assetMap[firstKey];
+                            delete data.assetMap[firstKey]; // Pop it so next activity gets next image
+                            
+                            qrDataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+                            console.log(`[PPTX] Bound uploaded image ${firstKey} to slide ${s.title}`);
+                        }
+                    } 
+                    
+                    // Fallback to generating QR code if no image was uploaded but a URL exists
+                    if (!qrDataUri && s.qr_url && s.qr_url.startsWith('http')) {
+                        qrDataUri = await qrcode.toDataURL(s.qr_url, { width: 150, margin: 1 });
+                    }
+
+                    if (qrDataUri) {
+                        // Place QR code in the bottom right area of the slide
+                        slide.addImage({ data: qrDataUri, x: 8.0, y: 5.5, w: 1.5, h: 1.5 });
+                        slide.addText("Scan for Activity", { x: 8.0, y: 7.1, w: 1.5, fontSize: 10, align: 'center', color: '333333', fontFace: theme.bodyFont });
+                    }
+                } catch (qrErr) {
+                    console.warn(`[PPTX] Failed to render QR/uploaded image`, qrErr.message);
+                }
+            }
+
+            // 8. ADD SPEAKER NOTES (For Engaging Lectures)
+            if (s.speaker_notes) {
+                try {
+                    slide.addNotes(String(s.speaker_notes));
+                } catch (notesErr) {
+                    console.warn(`[PPTX] Failed to add speaker notes`, notesErr.message);
+                }
+            }
+
+            // 9. ADD IMAGE SOURCE ATTRIBUTION
+            if (imageSourceInfo) {
+                try {
+                    const attributionText = `Image Source: ${imageSourceInfo.provider} | License: ${imageSourceInfo.license}`;
+                    slide.addText(attributionText, {
+                        x: 0.1, y: 7.2, w: 7.0, fontSize: 8, color: '888888', fontFace: theme.bodyFont, align: 'left'
+                    });
+                } catch (attrErr) {
+                    console.warn(`[PPTX] Failed to add image attribution`, attrErr.message);
+                }
             }
         }
     }
