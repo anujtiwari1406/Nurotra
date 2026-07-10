@@ -213,7 +213,7 @@
     align-items: center;
     border-radius: 50%;
     background: conic-gradient(var(--nuro-blue) var(--score, 0%), rgba(255, 255, 255, 0.1) 0);
-    transition: --score 1s ease-out;
+    /* transition: --score 1s ease-out; - removed, not supported by esbuild */
 }
 
 .score-inner {

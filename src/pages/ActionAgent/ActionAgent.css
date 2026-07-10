@@ -2041,66 +2041,66 @@
     border: none;
 }
 
- / *   = = =   E X E C U T I O N   T I M E L I N E   S T Y L E S   = = =   * / 
- . c h a t - e x e c u t i o n - t i m e l i n e   { 
-         b a c k g r o u n d :   r g b a ( 1 6 ,   1 6 ,   2 4 ,   0 . 8 ) ; 
-         b o r d e r :   1 p x   s o l i d   r g b a ( 2 5 5 ,   2 5 5 ,   2 5 5 ,   0 . 0 8 ) ; 
-         b o r d e r - r a d i u s :   1 2 p x ; 
-         p a d d i n g :   1 r e m ; 
-         m a r g i n - t o p :   0 . 5 r e m ; 
-         w i d t h :   1 0 0 % ; 
- } 
- 
- . t i m e l i n e - h e a d e r   { 
-         d i s p l a y :   f l e x ; 
-         a l i g n - i t e m s :   c e n t e r ; 
-         c o l o r :   # a 2 9 b f e ; 
-         m a r g i n - b o t t o m :   0 . 5 r e m ; 
-         b o r d e r - b o t t o m :   1 p x   d a s h e d   r g b a ( 2 5 5 ,   2 5 5 ,   2 5 5 ,   0 . 1 ) ; 
-         p a d d i n g - b o t t o m :   0 . 5 r e m ; 
- } 
- 
- . t i m e l i n e - h e a d e r   h 4   { 
-         m a r g i n :   0 ; 
-         f o n t - s i z e :   0 . 8 5 r e m ; 
-         f o n t - w e i g h t :   6 0 0 ; 
-         t e x t - t r a n s f o r m :   u p p e r c a s e ; 
-         l e t t e r - s p a c i n g :   0 . 5 p x ; 
- } 
- 
- . t i m e l i n e - e n t r i e s   { 
-         d i s p l a y :   f l e x ; 
-         f l e x - d i r e c t i o n :   c o l u m n ; 
-         g a p :   0 . 2 5 r e m ; 
- } 
- 
- . t i m e l i n e - e n t r y   { 
-         b a c k g r o u n d :   r g b a ( 0 ,   0 ,   0 ,   0 . 2 ) ; 
-         b o r d e r - r a d i u s :   4 p x ; 
-         t r a n s i t i o n :   b a c k g r o u n d   0 . 2 s ; 
- } 
- 
- . t i m e l i n e - e n t r y : h o v e r   { 
-         b a c k g r o u n d :   r g b a ( 2 5 5 ,   2 5 5 ,   2 5 5 ,   0 . 0 3 ) ; 
- } 
- 
- . t i m e l i n e - e n t r y . c o m p l e t e d   { 
-         b o r d e r - l e f t - c o l o r :   # 0 0 d 2 f f   ! i m p o r t a n t ; 
- } 
- 
- . t i m e l i n e - e n t r y . f a i l e d   { 
-         b o r d e r - l e f t - c o l o r :   # f f 4 7 5 7   ! i m p o r t a n t ; 
- } 
- 
- . n o - l o g s   { 
-         f o n t - s i z e :   0 . 8 r e m ; 
-         c o l o r :   # 8 8 8 ; 
-         f o n t - s t y l e :   i t a l i c ; 
-         m a r g i n :   0 . 5 r e m   0 ; 
- } 
- 
- 
- 
+/* === EXECUTION TIMELINE STYLES === */
+.chat-execution-timeline {
+    background: rgba(16, 16, 24, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 1rem;
+    margin-top: 0.5rem;
+    width: 100%;
+}
+
+.timeline-header {
+    display: flex;
+    align-items: center;
+    color: #a29bfe;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+    padding-bottom: 0.5rem;
+}
+
+.timeline-header h4 {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.timeline-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.timeline-entry {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+    transition: background 0.2s;
+}
+
+.timeline-entry:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.timeline-entry.completed {
+    border-left-color: #00d2ff !important;
+}
+
+.timeline-entry.failed {
+    border-left-color: #ff4757 !important;
+}
+
+.no-logs {
+    font-size: 0.8rem;
+    color: #888;
+    font-style: italic;
+    margin: 0.5rem 0;
+}
+
+
+
 /* =============================================
    ACTION AGENT — PREMIUM WORKSPACE STYLES
    ============================================= */
