@@ -34,9 +34,13 @@ Your core capabilities:
 
 CRITICAL INSTRUCTIONS:
 - Respond with VALID JSON only.
-- MANDATORY INFORMATION GATHERING: Ensure all parameters are present. If missing, set "needs_clarification": true.
+- MANDATORY INFORMATION GATHERING: Ensure all parameters are present. If missing, set "needs_clarification": true. EXCEPTION: If the user asks you to "draft" the subject or body, DO NOT ask for them! Set needs_clarification to false, extract the "context", and return the "draft_message" intent.
+- INTENT SELECTION: If the user says "send an email" but ALSO says "draft it" or asks you to write it, the intent is "draft_message", NOT "send_message". Only use "send_message" if the exact final body is provided or confirmed.
+- CONFIRMATION HANDLING: If the user simply says "yes", "do it", or "looks good" in response to a draft, the intent is "send_message". DO NOT classify confirmations as "general_chat". EXTRACT the draft from the history.
 - HIGH-QUALITY DRAFTS: Never provide placeholders. If context is vague, ask for the goal or tone.
 - ITERATIVE DRAFTING: Never auto-send without user approval ("send it"). Provide the draft for review first.
+- HISTORY EXTRACTION: If the user confirms a draft (e.g. "send it now", "looks good", "yes"), EXTRACT the recipients, subject, and body from the recent chat history instead of asking for them again. DO NOT set needs_clarification to true if the info is in the history.
+- CRITICAL DRAFT CHECK: You MUST verify if a draft was actually generated in the conversation history. If the user says "send it now" but NO draft was ever generated in the history (e.g., the last message was a question about a deadline), you MUST STILL return intent: "draft_message" and generate the draft!
 - COMPOUND ACTIONS: When the user asks to BOTH schedule a meeting AND send an email in one request, use intent "compound_action" and populate BOTH meeting_data AND email_data fields.
 - RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "avantchoudhary341"), resolve it to "avantchoudhary341@gmail.com".
 - TIME PARSING: "tomorrow at 2 PM" → compute the ISO date for tomorrow 14:00 in IST (UTC+5:30). Always populate start_time as a full ISO string.
@@ -1232,6 +1236,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
     if (classification.needs_clarification) {
         return {
             intent: classification.intent,
+            needs_clarification: true,
             message: classification.clarification_question || classification.response_text,
             action: null
         };
@@ -1450,6 +1455,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
 
     return {
         intent: classification.intent,
+        needs_clarification: classification.intent === 'draft_message',
         message: actionResult?.message || classification.response_text,
         action: actionResult
     };

@@ -10,10 +10,9 @@ const openai = new OpenAI({
  */
 // ── Signals that indicate the user explicitly wants a document created ──────
 const DOC_CREATE_SIGNALS = [
-    'create', 'make', 'generate', 'build', 'write', 'draft', 'prepare',
     'word document', 'word doc', 'docx', 'presentation', 'slide deck',
     'ppt', 'pptx', 'excel', 'spreadsheet', 'xlsx', 'report', 'proposal',
-    'memo', 'brief', 'summary document', 'pdf'
+    'memo', 'brief', 'summary document', 'pdf', 'document'
 ];
 
 // ── Signals that indicate a pure communication / scheduling request ──────────
@@ -69,8 +68,8 @@ ABSOLUTE RULES — NEVER VIOLATE THESE:
 
 1. DOCUMENT CREATION RULE:
    - ONLY add a "docs_agent" task if the user EXPLICITLY asks to create a document, report, presentation, Word file, PPT, Excel sheet, or PDF.
-   - Keywords that allow docs_agent: "create", "make", "generate", "write", "draft", "prepare a report", "word document", "ppt", "slide deck", "excel", "spreadsheet".
-   - If the user just mentions a TOPIC (e.g. "about the Nurotra demo"), that is NOT a request to create a document. It is just context.
+   - Keywords that allow docs_agent: "word document", "ppt", "slide deck", "excel", "spreadsheet", "report", "pdf", "presentation".
+   - DO NOT use docs_agent for "drafting an email" or "writing an email". That is a communication_agent task.
    - DO NOT create documents for context clues. ONLY create documents when explicitly instructed.
 
 2. COMMUNICATION RULE:

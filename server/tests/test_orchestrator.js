@@ -8,8 +8,8 @@ const testPassword = 'TestPassword123!';
 
 async function runTest() {
     try {
-        console.log(`Starting test...`);
-        require('dotenv').config({ path: '../.env' });
+        const path = require('path');
+        require('dotenv').config({ path: path.join(__dirname, '../.env') });
         await mongoose.connect(process.env.MONGO_URI);
         
         // 1. Register
@@ -60,12 +60,29 @@ async function runTest() {
             body: form
         });
 
-        const reader = execRes.body.getReader();
-        const decoder = new TextDecoder();
+        console.log(`\n--- Calling Execute with "now" ---`);
+        const form2 = new FormData();
+        form2.append('prompt', 'now');
+        form2.append('history', JSON.stringify([
+            { role: 'user', content: 'Create a report on the topic of Effect of Ai on human brain' },
+            { role: 'assistant', content: 'Task captured: **Create a report on the topic of "Effect of AI on human brain"**. **Set a deadline.** When exactly must this be finished?' }
+        ]));
+        form2.append('guardDecision', JSON.stringify({"classification":"TASK_REQUEST","response_strategy":"ROUTE_TO_SYSTEM","response":"","confidence":1,"chatId":"6a50cf07d8a834e5fe03ca79"})); // Pass the guard decision we got
+
+        const execRes2 = await fetch(ORCHESTRATOR_URL, {
+            method: 'POST',
+            headers: { 
+                Authorization: `Bearer ${token}` 
+            },
+            body: form2
+        });
+
+        const reader2 = execRes2.body.getReader();
+        const decoder2 = new TextDecoder();
         while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await reader2.read();
             if (done) break;
-            console.log(decoder.decode(value));
+            console.log(decoder2.decode(value));
         }
 
         console.log(`\n--- Stream Ended ---`);

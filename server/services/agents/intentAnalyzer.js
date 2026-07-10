@@ -104,17 +104,21 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         // 3. Fallback logic for extraction misses
         const weakTopics = ['topic', 'research topic', 'lecture', 'presentation', 'ppt', 'deck', 'slides', 'document', 'report', 'lecture ppt', 'the lecture ppt', 'a lecture ppt'];
         const isWeakTopic = !parsed.topic || parsed.topic.length < 3 || weakTopics.includes(parsed.topic.toLowerCase().trim());
-        
-        if (parsed.is_conversational) {
+        if (!parsed.topic && !parsed.deadline && parsed.is_conversational) {
             parsed.is_vague = false;
             parsed.clarification_prompt = null;
-        } else if (isWeakTopic && !parsed.is_revision) {
+        } else if (isWeakTopic && !parsed.is_revision && parsed.requires_docs) {
             parsed.is_vague = true;
             parsed.clarification_prompt = "What specifically should the presentation or document be about?";
             parsed.topic = null;
         } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline && !parsed.requires_docs && !/\b(doc|docx|report|article|word|ppt|pptx|presentation|slides?|deck)\b/i.test(lowerPrompt)) {
-            parsed.is_vague = true;
-            parsed.clarification_prompt = "When do you need this completed?";
+            // If it's a pure communication task (send email, schedule, replace etc), assume deadline is 'now' if not specified
+            if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft)\b/i.test(lowerPrompt) || parsed.is_revision) {
+                parsed.deadline = "now";
+            } else {
+                parsed.is_vague = true;
+                parsed.clarification_prompt = "When do you need this completed?";
+            }
         } else if (parsed.is_vague && (promptHasDeadline || historyHasDeadline)) {
             // If we have a deadline but AI marked as vague, it's likely just missing a specific topic
             if (parsed.topic && !parsed.topic.toLowerCase().includes('topic')) {

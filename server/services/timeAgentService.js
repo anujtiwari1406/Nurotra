@@ -286,6 +286,10 @@ User Message: "${prompt}"
     // ───────────────────────────────────────────────────────────────────────
 
     if (!data.hasDeadline) {
+        // [FIX]: If it's a pure communication task or quick edit, don't demand a deadline. Assume "now".
+        if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft)\b/i.test(prompt)) {
+            return { action: "continue" };
+        }
         return { 
             action: "demand_deadline", 
             message: `Task captured: **${data.taskTitle}**. \n\n**Set a deadline.** When exactly must this be finished?` 

@@ -182,30 +182,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         assetMap[f.originalname] = f.buffer;
     }
 
-    // STEP 0: Omnipresent Task Capture (Time Agent)
-    // We MUST skip this if the worker is resuming a mission or triggering a failsafe,
-    // otherwise the Time Agent will endlessly re-capture its own automated prompts!
-    if (!sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
-        const timeAgentService = require('../services/timeAgentService');
-        try {
-            const timeResponse = await timeAgentService.processUserPrompt(userId, prompt);
-            if (timeResponse.action === 'demand_deadline' || timeResponse.action === 'demand_topic') {
-                // Use 'chatter' phase so frontend renders it as a chat message
-                sendUpdate('chatter', timeResponse.message, false, { agent: 'time_agent', role: 'assistant' });
-                if (activeChatId) {
-                    await orchestratorChatController.saveMessage(activeChatId, null, timeResponse.message);
-                }
-                return; // Halt mission execution, wait for user to reply
-            } else if (timeResponse.action === 'instant_orientation') {
-                // Save it to context to emit AFTER we get the task breakdown!
-                sharedContext.timeTask = timeResponse.timeTask;
-                sharedContext.timeMessage = timeResponse.message;
-                // DO NOT RETURN. Continue mission execution so the Action Agent can do its job!
-            }
-        } catch (e) {
-            console.error("[NOO] Time Agent interception failed:", e);
-        }
-    }
+    // Time Agent interception moved down to preserve partial_intent
 
     // STEP 1: Intent Analysis
     const [intentResult, docTypeResult, riskResult] = await Promise.all([
@@ -224,51 +201,14 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     // STEP 2: Task Breakdown was moved below to use fully merged intent
 
-    // Emit the Time Agent UI Card now that we have the tasks array!
-    if (sharedContext.timeTask) {
-        // 1. Emit the main UI Card
-        sendUpdate('time_scheduled', sharedContext.timeMessage, false, { 
-            scheduledAt: sharedContext.timeTask.deadline,
-            title: sharedContext.timeTask.title,
-            tasks: tasks
-        });
-        
-        // 2. Emit the stunning Nurotra Space Calendar visual snapshot
-        sendUpdate('calendar_snapshot', 'Calendar Updated', false, { 
-            scheduledAt: sharedContext.timeTask.deadline,
-            taskTitle: sharedContext.timeTask.title
-        });
-        // 3. Emit the dynamic chat response
-        const responses = [
-            `That's the updated calendar and I will keep on reminding you regarding the work until it's done. You may relax now, because I don't forget, and I am there.`,
-            `Calendar locked in. I'll aggressively track this timeline and handle all reminders until execution is complete. You can step away and relax—I've got this.`,
-            `The Nurotra Space Calendar is synced. I will monitor the clock and remind you as the deadline approaches. You can relax now; my memory never fails, and I am always here.`
-        ];
-        const finalMsg = responses[Math.floor(Math.random() * responses.length)];
-        sendUpdate('chatter', finalMsg, false, { agent: 'time_agent', role: 'assistant' });
-        
-        if (activeChatId) {
-            await orchestratorChatController.saveMessage(activeChatId, null, sharedContext.timeMessage);
-            await orchestratorChatController.saveMessage(activeChatId, null, finalMsg, "calendar_snapshot", {
-                taskId: sharedContext.timeTask._id,
-                scheduledAt: sharedContext.timeTask.deadline,
-                taskTitle: sharedContext.timeTask.title
-            });
-        }
-        
-        // HALT EXECUTION! The mission is safely parked in the TimeTask database.
-        // It will be triggered autonomously by the Temporal Worker when the deadline approaches.
-        await emitEndSessionDebrief(userId, sendUpdate);
-        sendUpdate('complete', 'Mission parked in Temporal Vault. Execution triggers autonomously.');
-        return;
-    }
+    // The Time Agent UI Card emission block was moved down after tasks array is fully defined.
 
     const temporalContext = getTemporalContext();
 
     // COMM FAST-PATH: If all tasks are communication_agent tasks, skip the Docs Agent
     // vagueness check entirely. Comm tasks like "show history", "show contacts",
     // "give me digest" are perfectly valid with no document topic or deadline.
-    const isCommOnlyMission = tasks.length > 0 && tasks.every(t => t.suggested_agent === 'communication_agent');
+    const isCommOnlyMission = sharedContext.tasks && sharedContext.tasks.length > 0 && sharedContext.tasks.every(t => t.suggested_agent === 'communication_agent');
     const hasCommKeyword = hasCommIntent(prompt);
 
     let analyzerResult = { is_vague: false };
@@ -345,6 +285,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             }
         }
         console.log('[NOO] Merged partial_intent from history:', JSON.stringify(mergedIntentData.galgotias_metadata));
+        
+        if (prev.shared_context && !context) {
+            sharedContext.tasks = prev.shared_context.tasks;
+            sharedContext.outputs = prev.shared_context.outputs || {};
+            sharedContext.isResumed = true;
+            console.log('[NOO] Restored shared_context tasks and outputs from partial_intent');
+        }
     }
     
     // CEO REQUIREMENT: Handle Conversational Intent
@@ -373,6 +320,40 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         sendUpdate('narrative', 'Mission Control initialized. Establishing secure team link', true);
     }
 
+    // STEP 0: Omnipresent Task Capture (Time Agent)
+    // Moved here AFTER Intent Analysis so we can save the mergedIntentData if Time Agent interrupts!
+    if (!sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
+        const timeAgentService = require('../services/timeAgentService');
+        try {
+            const timeResponse = await timeAgentService.processUserPrompt(userId, prompt);
+            if (timeResponse.action === 'demand_deadline' || timeResponse.action === 'demand_topic') {
+                sendUpdate('thought', 'Mission requires a temporal anchor. Pausing for user input.', true);
+                sendUpdate('chatter', timeResponse.message, false, { agent: 'time_agent', role: 'assistant' });
+                if (activeChatId) {
+                    const attachedFilenames = uploadedFiles.map(f => f.originalname);
+                    mergedIntentData.shared_context = {
+                        tasks: sharedContext.tasks || null,
+                        outputs: sharedContext.outputs || {},
+                        is_paused: true
+                    };
+                    await orchestratorChatController.saveMessageWithIntent(
+                        activeChatId, null,
+                        timeResponse.message,
+                        mergedIntentData,      // <── Save the intent so follow-ups have context!
+                        attachedFilenames
+                    );
+                }
+                sendUpdate('complete', 'Awaiting deadline.', false, { chatId: activeChatId });
+                return; // Halt mission execution, wait for user to reply
+            } else if (timeResponse.action === 'instant_orientation') {
+                sharedContext.timeTask = timeResponse.timeTask;
+                sharedContext.timeMessage = timeResponse.message;
+            }
+        } catch (e) {
+            console.error("[NOO] Time Agent interception failed:", e);
+        }
+    }
+
     // CEO REQUIREMENT: Handle Confusion/Vagueness - STOP and ask user
     if (mergedIntentData.is_vague && mergedIntentData.clarification_prompt && !sharedContext.isResumed) {
         sendUpdate('thought', 'Mission parameters are underspecified. Pausing for human intelligence sync.', true);
@@ -380,6 +361,10 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         // Save the clarifying question WITH the partial_intent so next turn can resume
         if (activeChatId) {
             const attachedFilenames = uploadedFiles.map(f => f.originalname);
+            mergedIntentData.shared_context = {
+                tasks: sharedContext.tasks,
+                outputs: sharedContext.outputs
+            };
             await orchestratorChatController.saveMessageWithIntent(
                 activeChatId, null,
                 mergedIntentData.clarification_prompt,
@@ -395,15 +380,15 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
     
     // STEP 2: Task Breakdown (Moved here to use the FULLY MERGED intent, avoiding hallucinated plans on short replies)
+    const missionPrompt = mergedIntentData.topic || prompt;
     let tasks = sharedContext.tasks;
     if (!tasks) {
         // If it's explicitly a document generation, force deterministic routing to prevent LLM hallucinations
         if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format)) {
             tasks = [
-                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${mergedIntentData.topic || prompt}.`, suggested_agent: "docs_agent", is_delayed: false }
+                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${missionPrompt}.`, suggested_agent: "docs_agent", is_delayed: false }
             ];
         } else {
-            const missionPrompt = mergedIntentData.topic || prompt;
             tasks = await orchestratorService.breakDownTask(missionPrompt, mergedIntentData);
         }
     }
@@ -435,8 +420,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         if (scheduledAt.getTime() - Date.now() > 10000) {
             const timeAgentService = require('../services/timeAgentService');
             const scheduleResult = await timeAgentService.scheduleMission(user, {
-                prompt, history, context: { ...sharedContext, tasks }, chatId: activeChatId
-            }, scheduledAt, `Mission: ${prompt.substring(0, 30)}...`);
+                prompt: missionPrompt, history, context: { ...sharedContext, tasks }, chatId: activeChatId
+            }, scheduledAt, `Mission: ${missionPrompt.substring(0, 30)}...`);
             
             const requiredMinutes = (sharedContext.timeTask && sharedContext.timeTask.estimatedDurationMinutes) ? sharedContext.timeTask.estimatedDurationMinutes : 15;
             
@@ -458,7 +443,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 await orchestratorChatController.saveMessage(activeChatId, null, finalMsg, "calendar_snapshot", {
                     taskId: scheduleResult.task ? scheduleResult.task._id : null,
                     scheduledAt: scheduledAt.toISOString(),
-                    taskTitle: prompt.substring(0, 30) + "..."
+                    taskTitle: missionPrompt.substring(0, 30) + "..."
                 });
             }
             
@@ -471,12 +456,22 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     for (const task of tasks) {
         const agent = task.suggested_agent;
         const agentLabel = agent.replace('_', ' ').toUpperCase();
+        
+        if (sharedContext.outputs[`step_${task.step}`] && 
+            !sharedContext.outputs[`step_${task.step}`].needs_clarification &&
+            !sharedContext.outputs[`step_${task.step}`].is_vague &&
+            sharedContext.outputs[`step_${task.step}`].success !== false &&
+            !sharedContext.outputs[`step_${task.step}`].error) {
+            console.log(`[NOO] Skipping already completed task: step_${task.step} (${agentLabel})`);
+            continue;
+        }
+
         sendUpdate('narrative', `Orchestrating ${agentLabel} for "${task.action}"`, false);
 
         let result = null;
         try {
             if (agent === 'docs_agent') {
-                result = await docsAgentService.executeTask(prompt, {
+                result = await docsAgentService.executeTask(missionPrompt, {
                     ...task,
                     context: sharedContext,
                     uploadedFiles,          // Pass Multer file buffers
@@ -493,7 +488,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 result = await actionExecutionService.executeStep(task, sharedContext);
             }
             else if (agent === 'communication_agent') {
-                const enrichedPrompt = buildCommPrompt(prompt, sharedContext);
+                const enrichedPrompt = buildCommPrompt(missionPrompt, sharedContext);
                 const contextObjects = { outputs: sharedContext.outputs };
                 result = await communicationService.processMessage(userId, enrichedPrompt, history, contextObjects);
                 
@@ -510,7 +505,23 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 const clarifyMsg = result.message || result.clarification_prompt || "I need more details to proceed with this specific task.";
                 sendUpdate('thought', `${agentLabel} requires additional input. Pausing mission.`, true);
                 sendUpdate('narrative', clarifyMsg, false);
-                await orchestratorChatController.saveMessage(activeChatId, null, clarifyMsg);
+                
+                if (activeChatId) {
+                    mergedIntentData.shared_context = {
+                        tasks: sharedContext.tasks || null,
+                        outputs: sharedContext.outputs || {},
+                        is_paused: true
+                    };
+                    await orchestratorChatController.saveMessageWithIntent(
+                        activeChatId, null,
+                        clarifyMsg,
+                        mergedIntentData,
+                        uploadedFiles.map(f => f.originalname)
+                    );
+                } else {
+                    await orchestratorChatController.saveMessage(activeChatId, null, clarifyMsg);
+                }
+                
                 return; // Stop the sequence
             }
 
@@ -521,7 +532,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         }
     }
 
-    const finalSummary = await orchestratorService.synthesizeFinalResult(prompt, sharedContext.outputs);
+    const finalSummary = await orchestratorService.synthesizeFinalResult(missionPrompt, sharedContext.outputs);
     if (userId && finalSummary) {
         await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
         // Clear any partial_intent — mission is resolved
