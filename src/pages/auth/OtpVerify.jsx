@@ -59,7 +59,7 @@ export default function OtpVerify() {
             // Session is saved by authService.verifyOtp
             // Refresh page or context to sync
             setTimeout(() => {
-                window.location.href = "/"; // Force reload/redirect to dashboard
+            window.location.href = "/#/"; // HashRouter redirect to home
             }, 1000);
 
         } catch (err) {
