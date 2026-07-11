@@ -41,8 +41,10 @@ class EmailAdapter extends CommunicationAdapter {
                 console.log(`[EmailAdapter] Token refreshed and persisted for user ${userId}`);
             }
         } catch (refreshErr) {
-            // Non-fatal: googleapis will retry inline during the API call
-            console.warn(`[EmailAdapter] Proactive token refresh warning: ${refreshErr.message}`);
+            console.warn(`[EmailAdapter] Token refresh warning/error: ${refreshErr.message}`);
+            if (refreshErr.message && (refreshErr.message.includes("invalid_grant") || refreshErr.message.includes("expired"))) {
+                throw new Error("Your Gmail session has expired or been revoked. Please go to the Nurotra dashboard and click 'Connect Gmail' to re-authenticate.");
+            }
         }
 
         return google.gmail({ version: "v1", auth: oauth2Client });

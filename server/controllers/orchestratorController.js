@@ -88,6 +88,14 @@ const executeTask = async (req, res) => {
     if (typeof history === 'string') {
         try { history = JSON.parse(history); } catch(e) { history = []; }
     }
+    const normalizeHistory = (list) => {
+        return (Array.isArray(list) ? list : []).map(h => {
+            const role = (h.role === 'user' || h.type === 'user') ? 'user' : 'assistant';
+            const content = h.content || h.text || '';
+            return { role, content };
+        }).filter(h => h.content);
+    };
+    history = normalizeHistory(history);
 
     const userId = req.user?._id;
     const uploadedFiles = req.files || []; // Files from multer

@@ -1654,7 +1654,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                 <button type="button" className="intent-btn" onClick={() => handleIntentClick('Manage')} disabled={isLoading || isExecuting}>Manage</button>
                 <button type="button" className="intent-btn" onClick={() => handleIntentClick('Communicate')} disabled={isLoading || isExecuting}>Communicate</button>
                 {user?.gmailEmail ? (
-                  <button className="intent-btn" style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', border: '1px solid rgba(16, 227, 178, 0.3)', cursor: 'default' }}>
+                  <button className="intent-btn" onClick={handleConnectGmail} title="Click to connect a different Gmail account" style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', border: '1px solid rgba(16, 227, 178, 0.3)', cursor: 'pointer' }}>
                     Linked: {user.gmailEmail}
                   </button>
                 ) : (

@@ -50,6 +50,7 @@ FULL SYSTEM CAPABILITIES (use this list to decide TASK_REQUEST vs OUT_OF_SCOPE):
 6. MEMORY & CONTACTS: Show contacts, add contacts to groups, recall communication history, manage relationships.
 
 CRITICAL ROUTING RULES:
+- If the recent history contains a draft or task requiring user confirmation (e.g. "Would you like me to send this?", "Should I adjust anything?", "When do you need this completed?") and the user responds with "yes", "no", "send it", "do it", "looks good", "go ahead", "approve", "proceed", or any feedback/edit → ALWAYS classify as TASK_REQUEST.
 - If the user mentions "email", "send", "mail", "communicate", "history", "contacts", "follow-up", "followup", "meeting", "invite", "digest", "campaign", "broadcast", "inbox", "check inbox", "my emails", "unread", "triage", "important emails", "check my inbox" → ALWAYS classify as TASK_REQUEST.
 - If the user mentions "create", "make", "build", "generate", "write", "draft" a document/PPT/report → TASK_REQUEST.
 - If the user mentions "schedule", "remind", "deadline", "by tomorrow", "by 5pm" → TASK_REQUEST.
@@ -78,14 +79,14 @@ Output MUST be a valid JSON object matching this schema perfectly:
         // Save User Message
         await orchestratorChatController.saveMessage(activeChatId, req.user?._id, prompt);
 
-        // 1. Build messages array: system + history + current prompt
-        // [FIX] Filter out messages with null/undefined content to prevent OpenAI 400 errors
-        const historyMessages = history
-            .filter(h => h && h.role && h.content != null && h.content !== '')
-            .map(h => ({
-                role: h.role === 'user' ? 'user' : 'assistant',
-                content: String(h.content) // coerce to string for safety
-            }));
+        const normalizeHistory = (list) => {
+            return (Array.isArray(list) ? list : []).map(h => {
+                const role = (h.role === 'user' || h.type === 'user') ? 'user' : 'assistant';
+                const content = h.content || h.text || '';
+                return { role, content };
+            }).filter(h => h.content);
+        };
+        const historyMessages = normalizeHistory(history);
 
         const response = await openai.chat.completions.create({
             model: "gpt-4o-mini",

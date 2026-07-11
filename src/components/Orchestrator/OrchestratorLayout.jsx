@@ -27,7 +27,7 @@ const charVariants = {
 
 const OrchestratorLayout = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loginWithToken } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [chats, setChats] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
@@ -49,6 +49,15 @@ const OrchestratorLayout = () => {
 
   useEffect(() => {
     fetchHistory();
+    
+    // Check if returning from Google OAuth to refresh user context
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('gmail_connected') === 'true' && user?.token && loginWithToken) {
+      loginWithToken(user.token).then(() => {
+        // Clean up URL without reloading
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }).catch(console.error);
+    }
   }, [user]);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);

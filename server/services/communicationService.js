@@ -40,9 +40,10 @@ CRITICAL INSTRUCTIONS:
 - HIGH-QUALITY DRAFTS: Never provide placeholders. If context is vague, ask for the goal or tone.
 - ITERATIVE DRAFTING: Never auto-send without user approval ("send it"). Provide the draft for review first.
 - HISTORY EXTRACTION: If the user confirms a draft (e.g. "send it now", "looks good", "yes"), EXTRACT the recipients, subject, and body from the recent chat history instead of asking for them again. DO NOT set needs_clarification to true if the info is in the history.
+- ANTI-HALLUCINATION: NEVER extract recipient emails from system logs, previous error messages, or arrays showing "[SENT] email@domain.com". ONLY extract the recipient email if the USER explicitly typed it in their request (e.g., "send an email to X").
 - CRITICAL DRAFT CHECK: You MUST verify if a draft was actually generated in the conversation history. If the user says "send it now" but NO draft was ever generated in the history (e.g., the last message was a question about a deadline), you MUST STILL return intent: "draft_message" and generate the draft!
 - COMPOUND ACTIONS: When the user asks to BOTH schedule a meeting AND send an email in one request, use intent "compound_action" and populate BOTH meeting_data AND email_data fields.
-- RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "avantchoudhary341"), resolve it to "avantchoudhary341@gmail.com".
+- RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "username123"), resolve it to "username123@gmail.com".
 - TIME PARSING: "tomorrow at 2 PM" → compute the ISO date for tomorrow 14:00 in IST (UTC+5:30). Always populate start_time as a full ISO string.
 
 Respond with this exact JSON structure:

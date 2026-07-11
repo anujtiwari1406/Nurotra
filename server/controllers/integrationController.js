@@ -40,7 +40,7 @@ exports.authGmail = async (req, res) => {
         // Pass userId in state so we know who is connecting
         const url = oauth2Client.generateAuthUrl({
             access_type: "offline",
-            prompt: "consent", // Force consent to get refresh token
+            prompt: "consent select_account", // Force consent AND account selection
             scope: scopes,
             state: userId.toString()
         });
@@ -83,9 +83,9 @@ exports.callbackGmail = async (req, res) => {
             ...(tokens.refresh_token && { gmailRefreshToken: tokens.refresh_token })
         });
 
-        // Redirect back to frontend settings/dashboard
+        // Redirect back to frontend
         const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-        res.redirect(`${clientUrl}/dashboard?gmail_connected=true`);
+        res.redirect(`${clientUrl}/?gmail_connected=true`);
     } catch (error) {
         const fs = require('fs');
         const logPath = 'c:\\Users\\hp\\OneDrive\\Desktop\\Nurotra\\server\\gmail_debug.log';

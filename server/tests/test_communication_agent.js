@@ -13,11 +13,13 @@ async function runTest() {
         await mongoose.connect(process.env.MONGO_URI);
         
         // 1. Register
-        await fetch(`${BASE_URL}/register`, {
+        const regRes = await fetch(`${BASE_URL}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: 'Test Comm User', email: testEmail, password: testPassword, role: 'user' })
         });
+        const regData = await regRes.text();
+        console.log(`Register status: ${regRes.status}, Body: ${regData}`);
 
         // 2. Fetch OTP
         const PendingUser = require('../models/PendingUser');
@@ -116,12 +118,12 @@ async function runTest() {
         // TURN 1: Initial Request
         await sendTurn("send an email to 'tanuj1284@gmail.com'. draft the subject and body on ur own");
 
-        // TURN 2: Reply to Time Agent
-        await sendTurn("send it now");
+        // TURN 2: Confirm the draft directly
+        await sendTurn("yes");
 
         // TURN 3: If it drafted, confirm the draft
         if (history.length > 0 && history[history.length - 1].content.includes("Here's your draft")) {
-            await sendTurn("send it now");
+            await sendTurn("yes");
         }
 
         console.log(`\n=== TEST FINISHED ===`);
