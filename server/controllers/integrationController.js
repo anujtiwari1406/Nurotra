@@ -2,16 +2,22 @@ const { google } = require("googleapis");
 const User = require("../models/User");
 
 // Helper to create OAuth client
-// Determine backend URL for callback
-const getBackendUrl = () => process.env.NODE_ENV === "production"
-    ? "https://nurotra.online"
-    : "http://localhost:5000";
+// Determine backend URL dynamically based on the request host
+const getBackendUrl = (req) => {
+    if (process.env.BACKEND_URL) return process.env.BACKEND_URL;
+    if (req) {
+        // Trust x-forwarded-proto if behind a proxy (like Render/Heroku)
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+        return `${protocol}://${req.get('host')}`;
+    }
+    return process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000";
+};
 
-const getOAuthClient = () => {
+const getOAuthClient = (req) => {
     return new google.auth.OAuth2(
         process.env.GOOGLE_CLIENT_ID,
         process.env.GOOGLE_CLIENT_SECRET,
-        `${getBackendUrl()}/api/integrations/google/callback`
+        `${getBackendUrl(req)}/api/integrations/google/callback`
     );
 };
 
@@ -23,7 +29,7 @@ exports.authGmail = async (req, res) => {
     try {
         const userId = req.user._id;
         console.log(`[GmailAuth] Generating URL for user: ${userId}`);
-        const oauth2Client = getOAuthClient();
+        const oauth2Client = getOAuthClient(req);
         console.log(`[GmailAuth] Redirect URI: ${oauth2Client.redirectUri}`);
 
         const scopes = [
@@ -66,7 +72,7 @@ exports.callbackGmail = async (req, res) => {
     }
 
     try {
-        const oauth2Client = getOAuthClient();
+        const oauth2Client = getOAuthClient(req);
         const { tokens } = await oauth2Client.getToken(code);
         oauth2Client.setCredentials(tokens);
 
