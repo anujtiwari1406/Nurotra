@@ -1048,7 +1048,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         console.error("Gmail Auth: LocalStorage parse failed", e);
       }
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-      const res = await axios.get('/api/integrations/google/auth', config);
+      const res = await axios.get(`${API_BASE_URL}/api/integrations/google/auth`, config);
       if (res.data.url) {
         window.location.href = res.data.url;
       }
@@ -1075,7 +1075,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         console.error("Slack Auth: LocalStorage parse failed", e);
       }
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-      const res = await axios.get('/api/integrations/slack/auth', config);
+      const res = await axios.get(`${API_BASE_URL}/api/integrations/slack/auth`, config);
       if (res.data.url) {
         window.location.href = res.data.url;
       }
