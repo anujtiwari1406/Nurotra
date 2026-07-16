@@ -228,19 +228,31 @@ const scheduleMission = async (user, payload, scheduledAt, title) => {
 /**
  * 1. Omnipresent Task Capture & 2. Instant Orientation
  */
-const processUserPrompt = async (userId, prompt) => {
+const processUserPrompt = async (userId, prompt, history = []) => {
     const openai = getOpenAI();
     const temporalContext = getTemporalContext();
+
+    // Format history for context to allow contextual task/deadline resolution
+    const historyString = Array.isArray(history) && history.length > 0
+        ? history.map(m => {
+              const role = m.role === 'user' ? 'User' : 'Assistant';
+              const content = m.content || m.text || '';
+              return `${role}: ${content}`;
+          }).join("\n")
+        : "No previous history.";
 
     const analysisPrompt = `
 You are the Nurotra Time Agent.
 Analyze the following user message to determine if they are stating a task or project they need to do.
 Current Time Context: ${temporalContext}
 
+[CONVERSATION HISTORY]:
+${historyString}
+
 Output MUST be a valid JSON object with the following fields:
-1. isTask (boolean): true if a task is detected, false otherwise.
-2. taskTitle (string): A short, descriptive title of the task.
-3. hasDeadline (boolean): true if the user explicitly provided a deadline or timeframe.
+1. isTask (boolean): true if a task is detected in the current message OR if a task was established in the [CONVERSATION HISTORY], false otherwise.
+2. taskTitle (string): A short, descriptive title of the task. If not specified in the current prompt, inherit it from the [CONVERSATION HISTORY].
+3. hasDeadline (boolean): true if the user explicitly provided a deadline or timeframe in the current message OR if a deadline was already provided/agreed upon in the [CONVERSATION HISTORY].
 4. deadlineParsed (string): The ISO timestamp of the deadline, or a relative string like "tomorrow at 5 PM", if provided.
 5. isDelegatable (boolean): true if Nurotra can execute this (e.g. sending an email, creating a document, filing a form). false if it's a physical meeting, talking to people, etc.
 6. estimatedDurationMinutes (number): Your best guess of how many minutes this task will take to execute. Default 30.

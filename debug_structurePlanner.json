@@ -1,162 +1,93 @@
 {
   "sections": [
     {
-      "title": "Macroeconomics",
-      "objective": "Cover Page",
-      "layoutType": "TITLE_COVER"
-    },
-    {
-      "title": "Session Agenda",
-      "objective": "Session Outline",
-      "layoutType": "AGENDA"
-    },
-    {
-      "title": "Learning Outcomes",
-      "objective": "Expected Outcomes",
-      "layoutType": "LEARNING_OUTCOMES"
-    },
-    {
-      "title": "Key Concepts of Session No. 1: Definition",
-      "objective": "Define Macroeconomics and its scope in the economy.",
+      "title": "The Dawn of Space Exploration: Early Theories",
+      "objective": "Discuss early theories of space travel and notable figures like Konstantin Tsiolkovsky.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Importance",
-      "objective": "Discuss the significance of studying Macroeconomics.",
+      "title": "The Dawn of Space Exploration: World War II Advances",
+      "objective": "Explain how WWII technologies laid the groundwork for space exploration.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Goals",
-      "objective": "Outline the primary goals of Macroeconomic policy.",
+      "title": "The Dawn of Space Exploration: The Space Race",
+      "objective": "Detail the competition between the USA and USSR in the late 1950s and 1960s.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types",
-      "objective": "Introduce the different types of Macroeconomic theories.",
-      "layoutType": "SECTION_DIVIDER",
+      "title": "Key Milestones in Space Exploration: Launch of Sputnik",
+      "objective": "Outline the significance of the first artificial satellite launched in 1957.",
+      "layoutType": "TIMELINE",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Types of Macroeconomics",
-      "objective": "Compare Classical, Keynesian, and Monetarist theories.",
-      "layoutType": "THREE_COLUMNS",
+      "title": "Key Milestones in Space Exploration: First Human in Space",
+      "objective": "Describe Yuri Gagarin's historic flight in 1961.",
+      "layoutType": "TIMELINE",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Aggregate Demand",
-      "objective": "Explain the concept of Aggregate Demand and its components.",
+      "title": "Key Milestones in Space Exploration: Moon Landing",
+      "objective": "Detail the Apollo 11 mission and its impact on space exploration.",
+      "layoutType": "TIMELINE",
+      "imageQuery": ""
+    },
+    {
+      "title": "Pioneering Missions: Voyager Program",
+      "objective": "Discuss the objectives and discoveries of the Voyager missions.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Aggregate Supply",
-      "objective": "Define Aggregate Supply and its role in the economy.",
+      "title": "Pioneering Missions: Mars Rovers",
+      "objective": "Explain the significance of rovers like Spirit, Opportunity, and Curiosity.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Key Concepts of Session No. 1: Economic Indicators",
-      "objective": "Identify key Economic Indicators used in Macroeconomics.",
+      "title": "Pioneering Missions: International Space Station",
+      "objective": "Detail the collaborative efforts of multiple countries in building and operating the ISS.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Aggregate Demand: Definition",
-      "objective": "Define Aggregate Demand and its significance.",
+      "title": "Major Discoveries in Space Exploration: Exoplanets",
+      "objective": "Explain the methods used to discover exoplanets and their implications.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Aggregate Demand: Components",
-      "objective": "Detail the components of Aggregate Demand: Consumption, Investment, Government Spending, and Net Exports.",
-      "layoutType": "THREE_COLUMNS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Aggregate Demand: Shifts in AD",
-      "objective": "Explain what causes shifts in Aggregate Demand.",
+      "title": "Major Discoveries in Space Exploration: Black Holes",
+      "objective": "Discuss the discovery and significance of black holes in astrophysics.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Aggregate Demand: Factors Affecting AD",
-      "objective": "Discuss the factors that influence Aggregate Demand.",
+      "title": "Major Discoveries in Space Exploration: Dark Matter",
+      "objective": "Outline the evidence for dark matter and its role in the universe.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Aggregate Supply: Definition",
-      "objective": "Define Aggregate Supply and its importance in the economy.",
+      "title": "Future of Space Exploration: Mars Colonization",
+      "objective": "Discuss plans and challenges for human colonization of Mars.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Aggregate Supply: Short-Run vs Long-Run",
-      "objective": "Differentiate between Short-Run Aggregate Supply and Long-Run Aggregate Supply.",
-      "layoutType": "THREE_COLUMNS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Aggregate Supply: Shifts in AS",
-      "objective": "Explain the factors that cause shifts in Aggregate Supply.",
+      "title": "Future of Space Exploration: Commercial Space Travel",
+      "objective": "Explain the rise of private companies in space exploration.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Aggregate Supply: Factors Affecting AS",
-      "objective": "Discuss the factors that influence Aggregate Supply.",
+      "title": "Future of Space Exploration: Asteroid Mining",
+      "objective": "Detail the potential and challenges of mining asteroids for resources.",
       "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Economic Indicators: Definition",
-      "objective": "Define Economic Indicators and their role in Macroeconomics.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Economic Indicators: Types",
-      "objective": "Identify the different types of Economic Indicators: Leading, Lagging, and Coincident.",
-      "layoutType": "THREE_COLUMNS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Economic Indicators: Importance",
-      "objective": "Discuss the importance of Economic Indicators in policy-making.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Economic Indicators: Examples",
-      "objective": "Provide examples of key Economic Indicators such as GDP, unemployment rate, and inflation rate.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Activities (Group Activities)",
-      "objective": "",
-      "layoutType": "EMPTY_ACTIVITY",
-      "imageQuery": ""
-    },
-    {
-      "title": "Group Activity",
-      "objective": "",
-      "layoutType": "EMPTY_ACTIVITY",
-      "imageQuery": ""
-    },
-    {
-      "title": "Review and Reflections",
-      "objective": "",
-      "layoutType": "EMPTY_REVIEW",
-      "imageQuery": ""
-    },
-    {
-      "title": "Reflection",
-      "objective": "",
-      "layoutType": "EMPTY_REVIEW",
       "imageQuery": ""
     }
   ]

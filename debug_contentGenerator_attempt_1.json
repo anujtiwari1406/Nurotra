@@ -1,485 +1,411 @@
 {
   "slides": [
     {
-      "slide_number": 1,
-      "layoutType": "TITLE_COVER",
-      "background": "dark",
-      "type_scale": "XL",
-      "title": "Macroeconomics",
-      "subtitle": "Understanding the Bigger Picture of Economic Activity",
-      "eyebrow_label": "Economics Overview",
-      "structured_notes": "Definition\nMacroeconomics studies the economy as a whole.\n\nImportance:\n- Analyzes national income\n- Examines inflation rates\n- Evaluates unemployment levels\n\nExample:\nUnderstanding GDP and its impact on economic policy.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This is an introductory title slide, no visual is needed.",
-        "diagram_data": {}
-      }
+      "title": "The Dawn of Space Exploration: Early Theories",
+      "paragraphs": [
+        "The concept of space exploration can be traced back to early theoretical frameworks proposed by visionary thinkers. One of the most notable figures in this realm is Konstantin Tsiolkovsky, a Russian scientist who is often referred to as the father of astronautics. In the early 20th century, Tsiolkovsky formulated the rocket equation, which laid the mathematical foundation for space travel. His ideas about using rockets to reach outer space were revolutionary and inspired future generations of scientists and engineers.",
+        "Tsiolkovsky's work extended beyond mere equations; he envisioned the possibility of human life in space and the colonization of other planets. His writings, particularly the concept of space stations and the use of liquid propellants, were groundbreaking. He believed that humanity's destiny lay among the stars, a notion that would later fuel the ambitions of space agencies around the world.",
+        "Other early theorists, such as Hermann Oberth and Robert H. Goddard, also contributed significantly to the field. Oberth's work on rocket propulsion and Goddard's successful launch of the first liquid-fueled rocket in 1926 marked critical advancements. These pioneers laid the groundwork for the technological innovations that would eventually make space exploration a reality."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/early%20theories%20of%20space%20exploration?width=800&height=400&nologo=true",
+      "slide_number": 1
     },
     {
-      "slide_number": 2,
-      "layoutType": "AGENDA",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Session Agenda",
-      "structured_notes": "Overview of Topics\n- Introduction to Macroeconomics\n- Key Concepts\n- Economic Indicators\n- Policy Implications\n- Conclusion\n\nFlow:\n- Each topic builds on the previous one.\n- Interactive discussions after each section.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines the session agenda, no visual is needed.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 3,
-      "layoutType": "LEARNING_OUTCOMES",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Learning Outcomes",
-      "structured_notes": "Expected Knowledge Gains\n- Understand the definition of Macroeconomics.\n- Identify key economic indicators.\n- Analyze the impact of fiscal and monetary policies.\n- Evaluate real-world economic scenarios.\n\nExample:\nApplying concepts to current economic events.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide presents learning outcomes, no visual is needed.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 4,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Definition",
-      "structured_notes": "Definition\nMacroeconomics is the branch of economics that studies the behavior and performance of an economy as a whole.\n\nScope:\n- Examines aggregate indicators like GDP, unemployment rates, and inflation.\n- Analyzes how different sectors of the economy interact.\n\nImportance:\n- Helps in understanding economic cycles and trends.\n- Provides insights for policy-making and economic planning.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a definition and scope, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 5,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Importance",
-      "structured_notes": "Significance\nStudying Macroeconomics is crucial for several reasons:\n\n- Informs government policy decisions to stabilize the economy.\n- Helps businesses make informed decisions based on economic forecasts.\n- Aids individuals in understanding economic conditions affecting their lives.\n\nReal-World Context:\n- Economic downturns and booms impact employment and investment opportunities.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide discusses the importance of Macroeconomics, which does not necessitate a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 6,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Goals",
-      "structured_notes": "Primary Goals\nMacroeconomic policy aims to achieve several key objectives:\n\n- Economic Growth: Sustaining a healthy growth rate of GDP.\n- Full Employment: Achieving low unemployment rates.\n- Price Stability: Controlling inflation to maintain purchasing power.\n\nContext:\n- These goals guide policymakers in crafting effective economic strategies.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines the goals of Macroeconomic policy, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 7,
-      "layoutType": "SECTION_DIVIDER",
-      "background": "dark",
-      "type_scale": "LG",
-      "title": "Key Concepts of Session No. 1: Types",
-      "structured_notes": "Definition\nTypes of Macroeconomic theories categorize the approaches to understanding the economy.\n\nFlow:\n- Classical\n- Keynesian\n- Monetarist\n\nExample:\nDifferent schools of thought influence policy decisions.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide serves as a section divider, no visual is needed.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 8,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Types of Macroeconomics",
-      "structured_notes": "Definition\nMacroeconomic theories provide frameworks for analyzing economic phenomena.\n\nComparison:\n- Classical: Focuses on free markets and self-regulation.\n- Keynesian: Emphasizes government intervention to manage demand.\n- Monetarist: Highlights the role of government in controlling the money supply.\n\nExample:\nEach theory offers different solutions to economic issues.",
-      "visual": {
-        "needed": true,
-        "category": "diagram",
-        "subtype": "comparison_table",
-        "reasoning": "This slide compares three distinct theories, making a comparison table appropriate.",
-        "diagram_data": {
-          "headers": [
-            "Theory",
-            "Key Features",
-            "Policy Implications"
+      "title": "The Dawn of Space Exploration: World War II Advances",
+      "paragraphs": [
+        "The technological advancements made during World War II played a pivotal role in shaping the future of space exploration. The war spurred rapid developments in rocketry and missile technology, primarily driven by the need for advanced weaponry. The German V-2 rocket, developed by Wernher von Braun, was one of the most significant achievements of this era. It was the world's first long-range guided ballistic missile and demonstrated the potential of rocket technology beyond military applications.",
+        "After the war, many German scientists, including von Braun, were brought to the United States as part of Operation Paperclip. Their expertise in rocketry was instrumental in the development of the American space program. The knowledge gained from wartime technologies laid the foundation for future missions, including the launch of satellites and human spaceflight.",
+        "Additionally, the competition between the United States and the Soviet Union during the Cold War further accelerated advancements in space technology. The race to develop intercontinental ballistic missiles (ICBMs) not only enhanced military capabilities but also provided the necessary technology for launching payloads into space. This period marked a significant transition from theoretical concepts to practical applications in space exploration."
+      ],
+      "table": {
+        "headers": [
+          "Technology",
+          "Description",
+          "Impact"
+        ],
+        "rows": [
+          [
+            "V-2 Rocket",
+            "First long-range guided ballistic missile",
+            "Paved the way for future space exploration"
           ],
-          "rows": [
-            [
-              "Classical",
-              "Free markets, self-regulation",
-              "Minimal government intervention"
-            ],
-            [
-              "Keynesian",
-              "Demand management, government spending",
-              "Active fiscal policy"
-            ],
-            [
-              "Monetarist",
-              "Control of money supply",
-              "Focus on monetary policy"
-            ]
-          ]
-        }
-      }
-    },
-    {
-      "slide_number": 9,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Aggregate Demand",
-      "structured_notes": "Definition\nAggregate Demand is the total demand for goods and services in an economy.\n\nComponents:\n- Consumption\n- Investment\n- Government Spending\n- Net Exports\n\nExample:\nAn increase in consumer confidence can boost Aggregate Demand.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines the components of Aggregate Demand, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 10,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Aggregate Supply",
-      "structured_notes": "Definition\nAggregate Supply is the total supply of goods and services that firms in an economy plan to sell during a specific time period.\n\nImportance:\n- Reflects the economy's capacity to produce.\n- Influences price levels and inflation.\n\nComponents:\n- Short-run Aggregate Supply (SRAS)\n- Long-run Aggregate Supply (LRAS)\n\nExample:\nAn increase in production capacity can shift the LRAS curve to the right, indicating economic growth.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a definition and explanation of Aggregate Supply without requiring a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 11,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Key Concepts of Session No. 1: Economic Indicators",
-      "structured_notes": "Definition\nEconomic Indicators are statistics that provide information about the economic performance of a country.\n\nTypes:\n- Leading Indicators: Predict future economic activity.\n- Lagging Indicators: Reflect past economic performance.\n- Coincident Indicators: Occur simultaneously with economic events.\n\nExamples:\n- GDP, unemployment rate, inflation rate.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines the types of Economic Indicators without needing a visual representation.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 12,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Demand: Definition",
-      "structured_notes": "Definition\nAggregate Demand is the total demand for all goods and services in an economy at a given overall price level and in a given time period.\n\nSignificance:\n- Indicates the overall economic health.\n- Influences inflation and employment levels.\n\nComponents:\n- Consumption\n- Investment\n- Government Spending\n- Net Exports\n\nExample:\nAn increase in consumer confidence can lead to higher consumption, shifting the Aggregate Demand curve to the right.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide defines Aggregate Demand and its significance, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 13,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Demand: Components",
-      "structured_notes": "Definition\nAggregate Demand (AD) is the total demand for goods and services in an economy at a given overall price level and in a given time period.\n\nComponents:\n- Consumption: Spending by households on goods and services.\n- Investment: Expenditure on capital goods that will be used for future production.\n- Government Spending: Total government expenditures on goods and services.\n- Net Exports: Exports minus imports, representing the trade balance.\n\nExample:\nIn a growing economy, increased consumer spending boosts AD.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide presents components in a structured format, no visual diagram is needed.",
-        "diagram_data": {}
-      },
-      "col_1": {
-        "heading": "Consumption",
-        "bullets": [
-          "Household spending on goods and services.",
-          "Largest component of AD.",
-          "Influenced by income levels."
-        ]
-      },
-      "col_2": {
-        "heading": "Investment",
-        "bullets": [
-          "Business spending on capital goods.",
-          "Includes residential and non-residential investment.",
-          "Critical for future economic growth."
-        ]
-      },
-      "col_3": {
-        "heading": "Government Spending",
-        "bullets": [
-          "Expenditures on public services and infrastructure.",
-          "Can stimulate economic activity.",
-          "Varies with fiscal policy."
-        ]
-      }
-    },
-    {
-      "slide_number": 14,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Demand: Shifts in AD",
-      "structured_notes": "Definition\nShifts in Aggregate Demand occur when there is a change in the quantity of goods and services demanded at every price level.\n\nCauses of Shifts:\n- Changes in consumer confidence.\n- Variations in interest rates.\n- Changes in government policies.\n- Fluctuations in foreign demand for exports.\n\nExample:\nA decrease in interest rates can lead to increased borrowing and spending, shifting AD to the right.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide lists the causes of shifts in AD, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 15,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Demand: Factors Affecting AD",
-      "structured_notes": "Definition\nFactors affecting Aggregate Demand influence the overall demand for goods and services in the economy.\n\nInfluencing Factors:\n- Consumer income levels.\n- Interest rates and credit availability.\n- Inflation expectations.\n- Government fiscal policies.\n\nExample:\nHigher consumer income typically leads to increased spending, thus raising AD.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines factors affecting AD, which does not necessitate a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 16,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Supply: Definition",
-      "structured_notes": "Definition\nAggregate Supply (AS) is the total supply of goods and services that firms in an economy plan to sell during a specific time period.\n\nImportance:\n- Reflects the economy's production capacity.\n- Influences overall economic growth.\n- Affects price levels and inflation.\n\nExample:\nIn a booming economy, AS increases as firms hire more workers and invest in new technologies.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a definition and importance of Aggregate Supply, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 17,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Supply: Short-Run vs Long-Run",
-      "structured_notes": "Short-Run Aggregate Supply (SRAS)\n- Definition: SRAS is the period when prices of some inputs are fixed.\n- Characteristics:\n  - Firms can increase production by utilizing existing resources more intensively.\n  - Prices may rise due to increased demand.\n\nLong-Run Aggregate Supply (LRAS)\n- Definition: LRAS is the period when all prices, including wages, are flexible.\n- Characteristics:\n  - Reflects the economy's full employment output.\n  - Changes in technology or resources shift LRAS.\n\nComparison:\n- SRAS is influenced by demand fluctuations; LRAS is determined by supply-side factors.",
-      "visual": {
-        "needed": true,
-        "category": "diagram",
-        "subtype": "comparison_table",
-        "reasoning": "This slide compares Short-Run and Long-Run Aggregate Supply, making a comparison table appropriate.",
-        "diagram_data": {
-          "headers": [
-            "Aspect",
-            "Short-Run Aggregate Supply",
-            "Long-Run Aggregate Supply"
+          [
+            "Operation Paperclip",
+            "Recruitment of German scientists",
+            "Accelerated U.S. rocketry advancements"
           ],
-          "rows": [
-            [
-              "Definition",
-              "Prices of some inputs are fixed.",
-              "All prices are flexible."
-            ],
-            [
-              "Characteristics",
-              "Production increases with existing resources.",
-              "Reflects full employment output."
-            ],
-            [
-              "Influences",
-              "Demand fluctuations.",
-              "Supply-side factors."
-            ]
+          [
+            "ICBMs",
+            "Intercontinental ballistic missiles",
+            "Provided technology for satellite launches"
           ]
-        }
-      }
-    },
-    {
-      "slide_number": 18,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Supply: Shifts in AS",
-      "structured_notes": "Definition\nShifts in Aggregate Supply occur when the total supply of goods and services changes due to various factors.\n\nFactors Causing Shifts:\n- Changes in resource prices (e.g., wages, raw materials).\n- Technological advancements that improve productivity.\n- Government policies (e.g., taxes, subsidies).\n- Natural disasters affecting production capacity.\n\nExample:\nA rise in oil prices can shift AS to the left, indicating a decrease in supply.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide explains shifts in Aggregate Supply and the factors causing them, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 19,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Aggregate Supply: Factors Affecting AS",
-      "structured_notes": "Definition\nAggregate Supply (AS) represents the total supply of goods and services that firms in an economy plan to sell during a specific time period.\n\nFactors Influencing AS:\n- Input Prices: Changes in wages and raw material costs can shift AS.\n- Technology: Advances can increase productivity, shifting AS right.\n- Government Policies: Regulations and taxes can affect production costs.\n- Supply Shocks: Natural disasters or geopolitical events can disrupt supply.\n\nExample:\nA rise in oil prices increases production costs, shifting AS left.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide summarizes factors affecting Aggregate Supply without needing a visual.",
-        "diagram_data": {}
+        ]
       },
-      "speaker_notes": "In this slide, we will discuss the various factors that influence Aggregate Supply. Aggregate Supply is crucial as it reflects the total output of an economy. Key factors include input prices, technology, government policies, and supply shocks. For instance, if oil prices rise, production costs increase, leading to a leftward shift in AS."
+      "slide_number": 2
     },
     {
-      "slide_number": 20,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Economic Indicators: Definition",
-      "structured_notes": "Definition\nEconomic Indicators are statistics that provide information about the economic performance of a country.\n\nRole in Macroeconomics:\n- Measure Economic Health: Indicators help assess the overall economic condition.\n- Guide Policy Decisions: They inform government and central bank policies.\n- Predict Future Trends: Indicators can forecast economic activity.\n\nExample:\nThe unemployment rate is a key indicator reflecting labor market health.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide defines Economic Indicators and their role without requiring a visual.",
-        "diagram_data": {}
+      "title": "The Dawn of Space Exploration: The Space Race",
+      "paragraphs": [
+        "The late 1950s and 1960s marked the beginning of the Space Race, a fierce competition between the United States and the Soviet Union to achieve significant milestones in space exploration. This rivalry was fueled by political tensions and the desire to demonstrate technological superiority. The launch of Sputnik 1 by the Soviet Union in 1957 was a watershed moment, as it became the first artificial satellite to orbit the Earth, igniting a sense of urgency in the U.S. to catch up.",
+        "In response to Sputnik, the United States established NASA (National Aeronautics and Space Administration) in 1958, signaling a commitment to advancing its space program. The subsequent launch of Explorer 1 in 1958 marked America's entry into the space race. This satellite discovered the Van Allen radiation belts, providing critical insights into Earth's magnetic field and its interaction with solar radiation.",
+        "The Space Race continued to escalate with significant milestones, including the first human in space, Yuri Gagarin, in 1961, and the U.S. Mercury and Gemini programs, which aimed to develop the technology necessary for human spaceflight. The culmination of this competition was the Apollo program, which ultimately led to the historic Apollo 11 mission in 1969, landing the first humans on the Moon. This achievement not only showcased technological prowess but also symbolized a significant victory in the ideological battle between the two superpowers."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/space%20race%20between%20USA%20and%20USSR?width=800&height=400&nologo=true",
+      "slide_number": 3
+    },
+    {
+      "title": "Key Milestones in Space Exploration: Launch of Sputnik",
+      "paragraphs": [
+        "The launch of Sputnik 1 on October 4, 1957, marked a pivotal moment in the history of space exploration. As the first artificial satellite to orbit the Earth, Sputnik not only demonstrated the technological capabilities of the Soviet Union but also ignited the space race between the USA and USSR. This event was a significant milestone that showcased the potential for human-made objects to reach beyond our planet, fundamentally altering the trajectory of scientific research and international relations.",
+        "Sputnik's successful launch had profound implications for both science and politics. It prompted the United States to accelerate its own space program, leading to the establishment of NASA in 1958. The satellite transmitted radio pulses that could be received on Earth, providing valuable data about the upper atmosphere and the ionosphere. This information laid the groundwork for future satellite technology and communication systems, influencing various fields including meteorology and telecommunications.",
+        "The impact of Sputnik extended beyond immediate scientific advancements; it also instigated a wave of public interest in space exploration. Educational programs were developed to inspire a new generation of scientists and engineers, and the event is often credited with fostering a sense of urgency in STEM education. The psychological and cultural effects of Sputnik's launch are still felt today, as it symbolized the dawn of a new era in human exploration and technological innovation."
+      ],
+      "table": {
+        "headers": [
+          "Date",
+          "Event",
+          "Significance"
+        ],
+        "rows": [
+          [
+            "October 4, 1957",
+            "Launch of Sputnik 1",
+            "First artificial satellite to orbit Earth"
+          ],
+          [
+            "November 3, 1957",
+            "Launch of Sputnik 2",
+            "Carried the first living creature, a dog named Laika"
+          ],
+          [
+            "January 31, 1958",
+            "Launch of Explorer 1",
+            "USA's first successful satellite, discovered the Van Allen radiation belts"
+          ]
+        ]
       },
-      "speaker_notes": "This slide defines Economic Indicators and explains their significance in Macroeconomics. Economic Indicators are essential as they measure the health of an economy, guide policy decisions, and help predict future trends. For example, the unemployment rate is a critical indicator that reflects the state of the labor market."
+      "image_url": "https://image.pollinations.ai/prompt/Sputnik%201%20launch%20historic%20event?width=800&height=400&nologo=true",
+      "slide_number": 4
     },
     {
-      "slide_number": 21,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Economic Indicators: Types",
-      "structured_notes": "Leading Indicators:\n- Predict future economic activity.\n- Example: Stock market performance.\n\nLagging Indicators:\n- Follow economic trends.\n- Example: Unemployment rate.\n\nCoincident Indicators:\n- Move with the economy.\n- Example: GDP growth rate.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide categorizes Economic Indicators into three types without needing a visual.",
-        "diagram_data": {}
+      "title": "Key Milestones in Space Exploration: First Human in Space",
+      "paragraphs": [
+        "On April 12, 1961, Yuri Gagarin became the first human to journey into outer space, orbiting the Earth aboard the Vostok 1 spacecraft. This monumental achievement not only marked a significant milestone in the space race but also showcased the capabilities of human spaceflight. Gagarin's flight lasted approximately 108 minutes, during which he completed one orbit around the Earth, demonstrating that human beings could survive and function in the harsh environment of space.",
+        "Gagarin's successful mission had a profound impact on the Soviet Union's prestige and technological prowess. It was celebrated worldwide and served as a powerful propaganda tool during the Cold War, reinforcing the narrative of Soviet superiority in space exploration. The mission also inspired a wave of interest in human spaceflight, leading to further advancements in spacecraft design and safety protocols, which would be critical for future missions.",
+        "The legacy of Gagarin's flight extends beyond its immediate historical context. It paved the way for subsequent human space missions, including the Gemini and Apollo programs. Gagarin became an international hero and a symbol of human achievement, inspiring generations of astronauts and space enthusiasts. His journey into space remains a testament to human curiosity and the relentless pursuit of exploration beyond our planet."
+      ],
+      "table": {
+        "headers": [
+          "Date",
+          "Mission",
+          "Significance"
+        ],
+        "rows": [
+          [
+            "April 12, 1961",
+            "Vostok 1",
+            "First human spaceflight, orbited Earth"
+          ],
+          [
+            "June 16, 1963",
+            "Vostok 6",
+            "Valentina Tereshkova became the first woman in space"
+          ],
+          [
+            "March 18, 1965",
+            "Voskhod 2",
+            "Alexei Leonov performed the first spacewalk"
+          ]
+        ]
       },
-      "speaker_notes": "In this slide, we will identify the different types of Economic Indicators. Leading indicators predict future economic activity, such as stock market performance. Lagging indicators, like the unemployment rate, follow economic trends, while coincident indicators, such as GDP growth rate, move in sync with the economy."
+      "image_url": "https://image.pollinations.ai/prompt/Yuri%20Gagarin%20Vostok%201%20historic%20flight?width=800&height=400&nologo=true",
+      "slide_number": 5
     },
     {
-      "slide_number": 22,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Economic Indicators: Importance",
-      "structured_notes": "Definition\nEconomic indicators are statistics that provide information about economic performance.\n\nImportance:\n- Guide policymakers in decision-making.\n- Help forecast future economic activity.\n- Assist businesses in strategic planning.\n\nExample:\nMonitoring GDP growth to adjust fiscal policies.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide presents key points about the importance of economic indicators, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 23,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Economic Indicators: Examples",
-      "structured_notes": "Definition\nKey economic indicators measure the health of the economy.\n\nExamples:\n- GDP: Total value of goods and services produced.\n- Unemployment Rate: Percentage of the labor force that is unemployed.\n- Inflation Rate: Rate at which the general level of prices for goods and services rises.\n\nContext:\nThese indicators help assess economic stability and growth.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide lists examples of economic indicators, which does not require a visual.",
-        "diagram_data": {}
-      }
-    },
-    {
-      "slide_number": 24,
-      "layoutType": "EMPTY_ACTIVITY",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Activities (Group Activities)",
-      "structured_notes": "Activity Overview:\n- Group discussions on the significance of economic indicators.\n- Analyze real-world data to identify trends.\n- Present findings to the class.\n\nObjective:\nEngage students in practical application of economic indicators.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide is for group activities and does not require a visual.",
-        "diagram_data": {}
+      "title": "Key Milestones in Space Exploration: Moon Landing",
+      "paragraphs": [
+        "The Apollo 11 mission, which culminated in the first human landing on the Moon on July 20, 1969, stands as one of the most significant achievements in the history of space exploration. Astronauts Neil Armstrong and Buzz Aldrin became the first humans to set foot on the lunar surface, while Michael Collins orbited above in the command module. Armstrong's famous words, 'That's one small step for [a] man, one giant leap for mankind,' encapsulated the monumental nature of this achievement.",
+        "The Apollo 11 mission was not only a demonstration of technological prowess but also a culmination of years of research, development, and international competition. The mission involved complex engineering challenges, including the development of the Saturn V rocket and the lunar module. The successful landing and safe return of the astronauts marked a significant victory for the United States in the space race, showcasing the nation's capabilities in science and technology.",
+        "The impact of the Moon landing extended far beyond the immediate success of the mission. It inspired a generation of scientists, engineers, and dreamers, leading to advancements in various fields, including materials science, telecommunications, and computer technology. The Apollo program also laid the groundwork for future exploration, including plans for Mars missions and the establishment of a sustainable human presence in space. The legacy of Apollo 11 continues to resonate today, reminding us of the possibilities that lie beyond our planet."
+      ],
+      "table": {
+        "headers": [
+          "Date",
+          "Mission",
+          "Significance"
+        ],
+        "rows": [
+          [
+            "July 20, 1969",
+            "Apollo 11",
+            "First successful manned Moon landing"
+          ],
+          [
+            "November 19, 1969",
+            "Apollo 12",
+            "Second manned Moon landing"
+          ],
+          [
+            "April 16, 1972",
+            "Apollo 16",
+            "Fifth manned Moon landing, explored the lunar highlands"
+          ]
+        ]
       },
-      "qr_url": ""
+      "image_url": "https://image.pollinations.ai/prompt/Apollo%2011%20Moon%20landing%20historic%20event?width=800&height=400&nologo=true",
+      "slide_number": 6
     },
     {
-      "slide_number": 25,
-      "layoutType": "EMPTY_ACTIVITY",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Group Activity",
-      "structured_notes": "Engagement Activity\nCollaborate with peers to discuss macroeconomic concepts.\n\nInstructions:\n- Form groups of 4-5.\n- Choose a macroeconomic topic.\n- Prepare a short presentation.\n\nGoal:\nEnhance understanding through discussion and teamwork.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide is focused on group interaction and does not require a visual.",
-        "diagram_data": {}
-      }
+      "title": "Pioneering Missions: Voyager Program",
+      "paragraphs": [
+        "The Voyager Program, launched in 1977, consists of two spacecraft, Voyager 1 and Voyager 2, designed to explore the outer planets of our solar system. The primary objectives of these missions were to gather data on the atmospheres, magnetic fields, and moons of Jupiter, Saturn, Uranus, and Neptune. Voyager 1 made history by becoming the first human-made object to enter interstellar space, while Voyager 2 remains the only spacecraft to have visited all four gas giants.",
+        "One of the most significant discoveries made by the Voyager missions was the detailed observation of Jupiter's Great Red Spot and its complex atmospheric dynamics. Voyager 1's flyby of Saturn revealed its stunning rings and numerous moons, including Titan, which has a dense atmosphere and is of great interest for astrobiological studies. Voyager 2's encounters with Uranus and Neptune provided insights into their unique magnetic fields and weather patterns, reshaping our understanding of these distant worlds.",
+        "The Voyager spacecraft are equipped with the Golden Record, a time capsule intended to communicate the story of our world to extraterrestrials. This record contains sounds and images representing the diversity of life and culture on Earth, symbolizing humanity's desire to connect with the cosmos. As of now, both Voyager spacecraft continue to send back data, contributing to our knowledge of the heliosphere and interstellar medium."
+      ],
+      "table": {
+        "headers": [
+          "Mission",
+          "Launch Date",
+          "Key Discoveries"
+        ],
+        "rows": [
+          [
+            "Voyager 1",
+            "September 5, 1977",
+            "First human-made object in interstellar space; detailed images of Jupiter and Saturn."
+          ],
+          [
+            "Voyager 2",
+            "August 20, 1977",
+            "Only spacecraft to visit Uranus and Neptune; insights into their atmospheres and magnetic fields."
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/Voyager%20spacecraft%20in%20space?width=800&height=400&nologo=true",
+      "slide_number": 7
     },
     {
-      "slide_number": 26,
-      "layoutType": "EMPTY_REVIEW",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Review and Reflections",
-      "structured_notes": "Key Takeaways\nReflect on the main concepts covered in macroeconomics.\n\nDiscussion Points:\n- What did you learn?\n- How can these concepts be applied?\n- Any questions or clarifications needed?",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide serves as a review and does not require a visual.",
-        "diagram_data": {}
-      }
+      "title": "Pioneering Missions: Mars Rovers",
+      "paragraphs": [
+        "The Mars Rovers, including Spirit, Opportunity, and Curiosity, have played a pivotal role in our exploration of the Red Planet. Launched in the early 2000s, these rovers were designed to investigate the geology, climate, and potential for past life on Mars. Spirit and Opportunity were twin rovers that exceeded their expected lifespans, providing invaluable data about Martian rocks and soil, and revealing evidence of past water activity.",
+        "Opportunity's discovery of hematite, a mineral that typically forms in water, suggested that Mars once had conditions suitable for life. The rovers' findings have significantly advanced our understanding of Mars' history and its potential to support life. Curiosity, which landed in 2012, has continued this legacy by exploring Gale Crater and analyzing samples that indicate the presence of ancient lakes and rivers.",
+        "The success of these missions has not only provided scientific insights but has also inspired future exploration. The data collected by the rovers has laid the groundwork for future missions, including the Mars Sample Return mission, which aims to bring Martian soil back to Earth for further analysis. The rovers have become symbols of human ingenuity and the quest for knowledge beyond our planet."
+      ],
+      "table": {
+        "headers": [
+          "Rover",
+          "Launch Date",
+          "Key Findings"
+        ],
+        "rows": [
+          [
+            "Spirit",
+            "June 10, 2003",
+            "Evidence of past water; extensive geological analysis."
+          ],
+          [
+            "Opportunity",
+            "July 7, 2003",
+            "Discovered hematite; confirmed past water presence."
+          ],
+          [
+            "Curiosity",
+            "November 26, 2011",
+            "Analyzed ancient lakebed; detected organic molecules."
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/Mars%20Rover%20Curiosity%20on%20Mars?width=800&height=400&nologo=true",
+      "slide_number": 8
     },
     {
-      "slide_number": 27,
-      "layoutType": "EMPTY_REVIEW",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Reflection",
-      "structured_notes": "Personal Reflection\nConsider your learning journey in macroeconomics.\n\nPrompts:\n- What concepts resonated with you?\n- How has your perspective changed?\n- What will you take away from this presentation?",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide focuses on personal reflection and does not require a visual.",
-        "diagram_data": {}
-      }
+      "title": "Pioneering Missions: International Space Station",
+      "paragraphs": [
+        "The International Space Station (ISS) represents one of the most significant achievements in international collaboration in space exploration. Launched in 1998, the ISS is a joint project involving space agencies from the United States, Russia, Europe, Japan, and Canada. It serves as a microgravity laboratory where scientific research is conducted in various fields, including biology, physics, and astronomy, providing insights that cannot be achieved on Earth.",
+        "The ISS has facilitated numerous experiments that have advanced our understanding of human health in space, including the effects of long-duration spaceflight on the human body. Research conducted aboard the ISS has implications for future deep-space missions, such as those to Mars, where understanding the physiological impacts of prolonged weightlessness is crucial for astronaut safety.",
+        "In addition to scientific research, the ISS has become a platform for international cooperation, fostering peaceful collaboration among nations. It has hosted astronauts from various countries, promoting goodwill and shared knowledge. The ongoing operation of the ISS demonstrates the potential for collaborative efforts in addressing global challenges, both in space and on Earth."
+      ],
+      "table": {
+        "headers": [
+          "Country",
+          "Role in ISS",
+          "Key Contributions"
+        ],
+        "rows": [
+          [
+            "United States",
+            "Primary partner",
+            "Developed modules and scientific research facilities."
+          ],
+          [
+            "Russia",
+            "Launch and transport",
+            "Provided Soyuz spacecraft for crew transport."
+          ],
+          [
+            "European Space Agency",
+            "Research and technology",
+            "Contributed modules and scientific experiments."
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/International%20Space%20Station%20in%20orbit?width=800&height=400&nologo=true",
+      "slide_number": 9
+    },
+    {
+      "title": "Major Discoveries in Space Exploration: Exoplanets",
+      "paragraphs": [
+        "The discovery of exoplanets, or planets outside our solar system, has revolutionized our understanding of the universe. The first confirmed detection of an exoplanet orbiting a sun-like star occurred in 1995, when astronomers Michel Mayor and Didier Queloz identified 51 Pegasi b. This groundbreaking discovery opened the floodgates for further research, leading to the identification of thousands of exoplanets using various detection methods, including the transit method and radial velocity method.",
+        "The transit method involves monitoring the brightness of stars for periodic dips, indicating that a planet is passing in front of the star. This technique has been instrumental in the Kepler Space Telescope's mission, which has discovered over 2,300 confirmed exoplanets. On the other hand, the radial velocity method measures the wobble of a star caused by the gravitational pull of an orbiting planet, allowing astronomers to infer the planet's presence and characteristics.",
+        "The implications of exoplanet discoveries are profound. They challenge our understanding of planetary formation and the potential for life beyond Earth. The diversity of exoplanets, ranging from gas giants to Earth-like rocky planets, suggests that our solar system is just one of many possible configurations. This realization has sparked interest in the search for habitable zones and the conditions necessary for life, prompting missions aimed at characterizing the atmospheres of these distant worlds."
+      ],
+      "table": {
+        "headers": [
+          "Detection Method",
+          "Description",
+          "Key Missions"
+        ],
+        "rows": [
+          [
+            "Transit Method",
+            "Monitors brightness dips of stars",
+            "Kepler Space Telescope"
+          ],
+          [
+            "Radial Velocity",
+            "Measures star wobble due to gravitational pull",
+            "HARPS, Keck Observatory"
+          ],
+          [
+            "Direct Imaging",
+            "Captures images of exoplanets",
+            "SPHERE, Gemini Planet Imager"
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/exoplanets%20discovery%20illustration?width=800&height=400&nologo=true",
+      "slide_number": 10
+    },
+    {
+      "title": "Major Discoveries in Space Exploration: Black Holes",
+      "paragraphs": [
+        "Black holes, regions of spacetime exhibiting gravitational forces so strong that nothing can escape from them, have fascinated scientists since their theoretical inception in the early 20th century. The first strong evidence for black holes came from the observation of X-ray binaries in the 1960s, where material from a companion star was seen spiraling into a black hole, emitting X-rays in the process. This discovery marked a significant milestone in astrophysics, confirming the existence of these enigmatic objects.",
+        "In 2019, the Event Horizon Telescope (EHT) collaboration achieved a historic milestone by capturing the first-ever image of a black hole's event horizon in the galaxy M87. This groundbreaking image provided visual evidence of black holes and opened new avenues for research into their properties and effects on surrounding matter. The significance of black holes extends beyond their existence; they play a crucial role in the evolution of galaxies and the dynamics of the universe.",
+        "The study of black holes has led to profound insights into fundamental physics, including the nature of gravity and the fabric of spacetime. Theoretical frameworks such as general relativity have been tested against observations of black holes, leading to a deeper understanding of the universe's structure. As research continues, black holes remain a key focus for astrophysicists, with ongoing investigations into their formation, growth, and the mysteries they hold."
+      ],
+      "table": {
+        "headers": [
+          "Discovery Year",
+          "Key Event",
+          "Significance"
+        ],
+        "rows": [
+          [
+            "1960s",
+            "Evidence from X-ray binaries",
+            "Confirmed existence of black holes"
+          ],
+          [
+            "2019",
+            "First image of a black hole",
+            "Visual evidence of event horizon"
+          ],
+          [
+            "Ongoing",
+            "Research into black hole mergers",
+            "Insights into gravitational waves"
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/black%20hole%20illustration?width=800&height=400&nologo=true",
+      "slide_number": 11
+    },
+    {
+      "title": "Major Discoveries in Space Exploration: Dark Matter",
+      "paragraphs": [
+        "Dark matter, an invisible substance that does not emit light or energy, constitutes approximately 27% of the universe's mass-energy content. Its existence was first inferred in the 1930s by astronomer Fritz Zwicky, who observed that galaxies within clusters were moving faster than expected based on the visible matter present. This discrepancy suggested the presence of an unseen mass, leading to the concept of dark matter, which has since become a cornerstone of modern cosmology.",
+        "Evidence for dark matter has continued to accumulate through various observations, including the rotation curves of galaxies, gravitational lensing, and the cosmic microwave background radiation. These observations indicate that dark matter interacts with regular matter through gravity, influencing the formation and structure of galaxies. Despite extensive research, the exact nature of dark matter remains one of the most significant unsolved mysteries in astrophysics.",
+        "Understanding dark matter is crucial for a comprehensive picture of the universe. It affects the distribution of galaxies and the large-scale structure of the cosmos. The search for dark matter candidates, such as weakly interacting massive particles (WIMPs) and axions, is ongoing, with numerous experiments designed to detect these elusive particles. The implications of dark matter extend beyond astrophysics, potentially reshaping our understanding of fundamental physics and the universe's fate."
+      ],
+      "table": {
+        "headers": [
+          "Evidence Type",
+          "Description",
+          "Significance"
+        ],
+        "rows": [
+          [
+            "Galaxy Rotation Curves",
+            "Discrepancy in expected vs. observed rotation",
+            "Indicates unseen mass"
+          ],
+          [
+            "Gravitational Lensing",
+            "Bending of light around massive objects",
+            "Supports dark matter presence"
+          ],
+          [
+            "Cosmic Microwave Background",
+            "Temperature fluctuations in early universe",
+            "Reveals density fluctuations"
+          ]
+        ]
+      },
+      "image_url": "https://image.pollinations.ai/prompt/dark%20matter%20illustration?width=800&height=400&nologo=true",
+      "slide_number": 12
+    },
+    {
+      "title": "Future of Space Exploration: Mars Colonization",
+      "paragraphs": [
+        "The prospect of human colonization of Mars has captivated scientists and the public alike for decades. With advancements in technology and a growing understanding of the Martian environment, plans are being formulated to establish a sustainable human presence on the Red Planet. NASA's Artemis program aims to return humans to the Moon as a stepping stone for future Mars missions, while SpaceX's Starship is being designed specifically for interplanetary travel, targeting Mars as its first destination.",
+        "However, colonizing Mars presents numerous challenges. The harsh Martian environment, characterized by extreme temperatures, radiation exposure, and a thin atmosphere, poses significant risks to human health and safety. Additionally, the logistical challenges of transporting supplies and establishing life-support systems are daunting. Scientists are exploring innovative solutions, such as in-situ resource utilization, which involves using Martian materials to produce water, oxygen, and fuel, thereby reducing the need for resupply missions from Earth.",
+        "Public interest and investment in Mars colonization are also critical factors. Various space agencies and private companies are collaborating on research and development to make this ambitious goal a reality. The potential for scientific discoveries, technological advancements, and even the possibility of finding extraterrestrial life make Mars a focal point for future exploration efforts. As we look ahead, the dream of establishing a human colony on Mars is becoming increasingly plausible."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/Mars%20Colonization%20Concept%20Art?width=800&height=400&nologo=true",
+      "slide_number": 13
+    },
+    {
+      "title": "Future of Space Exploration: Commercial Space Travel",
+      "paragraphs": [
+        "The rise of private companies in space exploration marks a significant shift in the landscape of the aerospace industry. Companies like SpaceX, Blue Origin, and Virgin Galactic are pioneering commercial space travel, making it more accessible to the public and reducing costs associated with space missions. SpaceX's Falcon 9 rocket has successfully launched numerous payloads to the International Space Station, while Blue Origin's New Shepard has completed suborbital flights, paving the way for future tourism ventures.",
+        "Commercial space travel is not just about tourism; it also encompasses satellite deployment, research missions, and potential lunar and Martian exploration. The collaboration between government agencies and private enterprises is fostering innovation and accelerating the pace of space exploration. For instance, NASA's Commercial Crew Program has partnered with SpaceX and Boeing to transport astronauts to the ISS, demonstrating the effectiveness of public-private partnerships in achieving space exploration goals.",
+        "Despite the excitement surrounding commercial space travel, challenges remain. Regulatory frameworks, safety concerns, and the environmental impact of increased space traffic are critical issues that need to be addressed. As the industry evolves, it will be essential to establish guidelines that ensure safe and sustainable practices in space exploration. The future of commercial space travel holds immense potential, transforming how we view and utilize space."
+      ],
+      "table": {
+        "headers": [
+          "Company",
+          "Key Achievements",
+          "Future Plans"
+        ],
+        "rows": [
+          [
+            "SpaceX",
+            "First privately-funded spacecraft to reach orbit",
+            "Mars colonization with Starship"
+          ],
+          [
+            "Blue Origin",
+            "Successful suborbital flights with New Shepard",
+            "Lunar lander development"
+          ],
+          [
+            "Virgin Galactic",
+            "First commercial spaceflight for tourists",
+            "Expand space tourism offerings"
+          ]
+        ]
+      },
+      "slide_number": 14
+    },
+    {
+      "title": "Future of Space Exploration: Asteroid Mining",
+      "paragraphs": [
+        "Asteroid mining represents a groundbreaking frontier in space exploration, with the potential to unlock vast resources that could benefit humanity. Asteroids are rich in metals, water, and other materials that could be used for construction, fuel, and life support in space missions. Companies like Planetary Resources and Deep Space Industries are at the forefront of this emerging industry, exploring the feasibility of extracting resources from near-Earth asteroids.",
+        "The challenges of asteroid mining are significant. Identifying suitable asteroids, developing the technology for extraction, and ensuring the economic viability of such operations are complex tasks. Additionally, the legal and ethical implications of mining in space must be considered, as current space treaties do not clearly define ownership rights to celestial bodies. As the industry matures, establishing a regulatory framework will be crucial to address these concerns.",
+        "Despite these challenges, the potential rewards of asteroid mining are immense. Access to resources from asteroids could reduce the reliance on Earth for materials, support long-term space missions, and even contribute to the development of a space-based economy. As technology advances and interest in space exploration grows, asteroid mining could play a pivotal role in humanity's future in space."
+      ],
+      "image_url": "https://image.pollinations.ai/prompt/Asteroid%20Mining%20Concept%20Art?width=800&height=400&nologo=true",
+      "slide_number": 15
     }
   ]
 }

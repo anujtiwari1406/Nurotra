@@ -333,7 +333,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     if (!sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
         const timeAgentService = require('../services/timeAgentService');
         try {
-            const timeResponse = await timeAgentService.processUserPrompt(userId, prompt);
+            const timeResponse = await timeAgentService.processUserPrompt(userId, prompt, history);
             if (timeResponse.action === 'demand_deadline' || timeResponse.action === 'demand_topic') {
                 sendUpdate('thought', 'Mission requires a temporal anchor. Pausing for user input.', true);
                 sendUpdate('chatter', timeResponse.message, false, { agent: 'time_agent', role: 'assistant' });
