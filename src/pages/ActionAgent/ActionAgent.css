@@ -3936,6 +3936,7 @@
     flex-direction: column;
     gap: 4px;
     border: 1px solid transparent;
+    flex-shrink: 0;
 }
 
 .history-item:hover {

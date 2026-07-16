@@ -1361,7 +1361,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 for (const stepResult of Object.values(context.outputs)) {
                     if (stepResult?.document?._id) {
                         const docId = stepResult.document._id;
-                        const baseUrl = process.env.VITE_API_URL || 'http://localhost:5000';
+                        const baseUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || process.env.VITE_API_URL || 'http://localhost:5000';
                         docLink = `${baseUrl}/api/workspace/download/${docId}`;
                         console.log('[CommService] ✅ Doc link from sharedContext:', docLink);
                         break;
@@ -1381,7 +1381,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
                         const resultData = JSON.parse(jsonPart);
                         const docId = resultData.document?._id;
                         if (docId) {
-                            docLink = `${process.env.VITE_API_URL || 'http://localhost:5000'}/api/workspace/download/${docId}`;
+                            const baseUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || process.env.VITE_API_URL || 'http://localhost:5000';
+                            docLink = `${baseUrl}/api/workspace/download/${docId}`;
                         }
                     } catch (e) {
                         console.warn("[CommService] History fallback failed:", e.message);

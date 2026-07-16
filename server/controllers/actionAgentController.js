@@ -1613,12 +1613,11 @@ const sendExecutionSummary = async (email, wf, summary, sections, evidenceUrl) =
 /**
  * Helper to notify user about an irreversible task awaiting confirmation
  */
-const sendConfirmationNotification = async (wf, step) => {
+exports.sendActionApprovalRequest = async (wf, step, recipient) => {
     const sendEmail = require("../utils/sendEmail");
-    const recipient = process.env.EMAIL_USER || "user@example.com";
-    
     const subject = `⚠️ Confirmation Required: ${wf.title}`;
     const autoAcceptStr = wf.autoAcceptAt ? new Date(wf.autoAcceptAt).toLocaleTimeString() : "15 minutes";
+    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
     
     const message = `
         <div style="font-family: sans-serif; max-width: 600px; border: 1px solid #eee; padding: 20px; border-radius: 10px;">
@@ -1630,7 +1629,7 @@ const sendConfirmationNotification = async (wf, step) => {
             </div>
             <p><strong>Auto-Accept Clause:</strong> If no action is taken, this task will be automatically confirmed at <strong>${autoAcceptStr}</strong> to maintain workflow momentum.</p>
             <div style="margin-top: 30px;">
-                <a href="http://localhost:5173/#/action-agent" style="background: #6c5ce7; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;">Review in Dashboard</a>
+                <a href="${clientUrl}/#/action-agent" style="background: #6c5ce7; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;">Review in Dashboard</a>
             </div>
         </div>
     `;

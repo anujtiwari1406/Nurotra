@@ -16,7 +16,7 @@ const timeTaskSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['pending', 'in-progress', 'completed', 'shifted', 'autonomous_failsafe_triggered'],
+        enum: ['pending', 'in-progress', 'completed', 'shifted', 'autonomous_failsafe_triggered', 'awaiting_consent', 'consent_rejected'],
         default: 'pending'
     },
     deadline: {

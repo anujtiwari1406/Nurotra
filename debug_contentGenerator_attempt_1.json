@@ -1,93 +1,485 @@
 {
   "slides": [
     {
-      "title": "Document Revision Process: Understanding the Revision",
-      "paragraphs": [
-        "In any professional document, clarity and professionalism are paramount. One of the key aspects of achieving this is ensuring that all placeholders are replaced with the appropriate content. Placeholders, such as 'your name', can lead to confusion and diminish the credibility of the document if left unaddressed. By replacing these placeholders, we not only enhance the readability of the document but also convey a sense of attention to detail and commitment to quality.",
-        "The process of replacing placeholders is not merely a technical task; it is a critical step in the overall document revision process. It reflects the author's intent and ensures that the message is communicated effectively to the audience. When placeholders are present, they can distract the reader and detract from the overall impact of the content. Therefore, understanding the importance of this step is essential for anyone involved in document preparation.",
-        "Moreover, the act of replacing placeholders is a reflection of professionalism. It shows that the author has taken the time to personalize the document and make it relevant to the intended audience. This attention to detail can significantly enhance the document's effectiveness and the author's credibility. In summary, replacing placeholders is a vital part of the document revision process that should not be overlooked."
-      ],
-      "slide_number": 1
+      "slide_number": 1,
+      "layoutType": "TITLE_COVER",
+      "background": "dark",
+      "type_scale": "XL",
+      "title": "Macroeconomics",
+      "subtitle": "Understanding the Bigger Picture of Economic Activity",
+      "eyebrow_label": "Economics Overview",
+      "structured_notes": "Definition\nMacroeconomics studies the economy as a whole.\n\nImportance:\n- Analyzes national income\n- Examines inflation rates\n- Evaluates unemployment levels\n\nExample:\nUnderstanding GDP and its impact on economic policy.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This is an introductory title slide, no visual is needed.",
+        "diagram_data": {}
+      }
     },
     {
-      "title": "Document Revision Process: Steps to Replace Placeholder",
-      "paragraphs": [
-        "Replacing a placeholder like 'your name' with 'Anuj' involves a systematic approach to ensure accuracy and consistency throughout the document. The first step is to conduct a thorough search of the document for the placeholder. This can be done using the 'Find' function in most word processing software, which allows for quick identification of all instances of the placeholder. Once located, the next step is to carefully replace each instance with the correct name, ensuring that the context remains intact.",
-        "After replacing the placeholder, it is crucial to review the surrounding text to ensure that the replacement fits seamlessly within the narrative. This may involve adjusting sentence structures or making minor edits to maintain the flow of the document. It is also advisable to check for any formatting issues that may arise from the replacement process, such as font size or style discrepancies.",
-        "Finally, once all instances of the placeholder have been replaced and reviewed, it is important to save the document with a new version name. This helps in tracking changes and ensures that the original document remains intact for reference. By following these steps, the process of replacing placeholders can be executed efficiently and effectively, resulting in a polished final product."
-      ],
-      "slide_number": 2
+      "slide_number": 2,
+      "layoutType": "AGENDA",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Session Agenda",
+      "structured_notes": "Overview of Topics\n- Introduction to Macroeconomics\n- Key Concepts\n- Economic Indicators\n- Policy Implications\n- Conclusion\n\nFlow:\n- Each topic builds on the previous one.\n- Interactive discussions after each section.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines the session agenda, no visual is needed.",
+        "diagram_data": {}
+      }
     },
     {
-      "title": "Document Revision Process: Final Review Process",
-      "paragraphs": [
-        "The final review process is a critical step in ensuring that all placeholders have been correctly replaced and that the document is ready for distribution. This involves a comprehensive read-through of the entire document to confirm that 'your name' has been successfully replaced with 'Anuj' in all instances. It is essential to pay close attention to detail during this stage, as even a single overlooked placeholder can undermine the professionalism of the document.",
-        "In addition to checking for placeholder replacements, the final review should also focus on the overall coherence and clarity of the document. This includes verifying that the content flows logically and that the language used is appropriate for the intended audience. Any grammatical or typographical errors should also be corrected at this stage to ensure that the document meets high standards of quality.",
-        "Lastly, it is beneficial to have a second pair of eyes review the document. A colleague or peer can provide valuable feedback and may catch errors that the original author might have missed. This collaborative approach not only enhances the quality of the document but also fosters a culture of continuous improvement within the team."
-      ],
-      "slide_number": 3
+      "slide_number": 3,
+      "layoutType": "LEARNING_OUTCOMES",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Learning Outcomes",
+      "structured_notes": "Expected Knowledge Gains\n- Understand the definition of Macroeconomics.\n- Identify key economic indicators.\n- Analyze the impact of fiscal and monetary policies.\n- Evaluate real-world economic scenarios.\n\nExample:\nApplying concepts to current economic events.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide presents learning outcomes, no visual is needed.",
+        "diagram_data": {}
+      }
     },
     {
-      "title": "Feedback Mechanism: Importance of Feedback",
-      "paragraphs": [
-        "Feedback is a critical component of the document revision process, serving as a vital tool for enhancing the quality and effectiveness of written materials. It provides insights that may not be apparent to the original author, allowing for a more comprehensive understanding of the document's impact on its intended audience. By incorporating feedback, authors can identify areas for improvement, ensuring that the final product meets the expectations and needs of its readers.",
-        "Moreover, feedback fosters collaboration among team members, encouraging a culture of open communication and shared responsibility for the document's success. When individuals feel comfortable providing and receiving feedback, it leads to a more dynamic and iterative revision process. This collaborative environment not only enhances the quality of the document but also strengthens team relationships, as members work together towards a common goal.",
-        "Additionally, feedback serves as a mechanism for accountability. It ensures that all contributors are aligned with the document's objectives and standards. By establishing clear feedback channels, organizations can maintain consistency in their messaging and branding, ultimately leading to a more polished and professional final product."
-      ],
-      "slide_number": 4
+      "slide_number": 4,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Definition",
+      "structured_notes": "Definition\nMacroeconomics is the branch of economics that studies the behavior and performance of an economy as a whole.\n\nScope:\n- Examines aggregate indicators like GDP, unemployment rates, and inflation.\n- Analyzes how different sectors of the economy interact.\n\nImportance:\n- Helps in understanding economic cycles and trends.\n- Provides insights for policy-making and economic planning.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a definition and scope, which does not require a visual.",
+        "diagram_data": {}
+      }
     },
     {
-      "title": "Feedback Mechanism: Importance of Feedback (Continued)",
-      "paragraphs": [
-        "The importance of feedback extends beyond mere document improvement; it also plays a crucial role in professional development. Constructive feedback helps individuals recognize their strengths and weaknesses, providing them with the opportunity to grow and refine their skills. This continuous learning process is essential in a fast-paced work environment where adaptability and innovation are key to success.",
-        "Furthermore, feedback can significantly enhance the decision-making process. By gathering diverse perspectives, teams can make more informed choices regarding content, structure, and design. This collective intelligence leads to better outcomes, as it incorporates a variety of viewpoints and expertise, ultimately resulting in a more robust document.",
-        "In summary, the importance of feedback in document revisions cannot be overstated. It not only improves the quality of the document but also promotes collaboration, accountability, and professional growth. Organizations that prioritize feedback mechanisms are likely to produce superior documents that resonate with their audience and achieve their intended objectives."
-      ],
-      "slide_number": 5
+      "slide_number": 5,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Importance",
+      "structured_notes": "Significance\nStudying Macroeconomics is crucial for several reasons:\n\n- Informs government policy decisions to stabilize the economy.\n- Helps businesses make informed decisions based on economic forecasts.\n- Aids individuals in understanding economic conditions affecting their lives.\n\nReal-World Context:\n- Economic downturns and booms impact employment and investment opportunities.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide discusses the importance of Macroeconomics, which does not necessitate a visual.",
+        "diagram_data": {}
+      }
     },
     {
-      "title": "Feedback Mechanism: How to Provide Constructive Feedback",
-      "paragraphs": [
-        "Providing constructive feedback is an art that requires careful consideration and tact. One of the best practices is to be specific and focused. Instead of making vague statements, feedback should pinpoint exact areas of the document that require attention. This specificity helps the author understand the context and rationale behind the feedback, making it easier to implement changes effectively.",
-        "Another essential practice is to balance positive and negative feedback. While it is important to highlight areas for improvement, acknowledging what has been done well can motivate the author and reinforce their strengths. This balanced approach fosters a more receptive environment for feedback, encouraging authors to view suggestions as opportunities for growth rather than criticism.",
-        "Lastly, timing is crucial when providing feedback. It should be delivered promptly, ideally while the document is still fresh in the author's mind. This immediacy allows for a more productive discussion and increases the likelihood that the feedback will be integrated into the revision process. By following these best practices, individuals can contribute to a more effective and constructive feedback mechanism."
-      ],
-      "slide_number": 6
+      "slide_number": 6,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Goals",
+      "structured_notes": "Primary Goals\nMacroeconomic policy aims to achieve several key objectives:\n\n- Economic Growth: Sustaining a healthy growth rate of GDP.\n- Full Employment: Achieving low unemployment rates.\n- Price Stability: Controlling inflation to maintain purchasing power.\n\nContext:\n- These goals guide policymakers in crafting effective economic strategies.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines the goals of Macroeconomic policy, which does not require a visual.",
+        "diagram_data": {}
+      }
     },
     {
-      "title": "Feedback Mechanism: Feedback Implementation",
-      "paragraphs": [
-        "Implementing feedback into the document revision process is crucial for enhancing the quality and effectiveness of any written material. The first step in this process is to establish a clear framework for collecting feedback. This involves identifying key stakeholders who will provide insights and suggestions. Engaging a diverse group of reviewers can lead to a more comprehensive understanding of the document's strengths and weaknesses. It is essential to communicate the purpose of the feedback clearly, ensuring that reviewers know what aspects to focus on, such as clarity, coherence, and relevance.",
-        "Once feedback is collected, the next step is to categorize and prioritize the suggestions. This can be done by creating a feedback matrix that allows for easy visualization of the comments received. By organizing feedback into categories such as 'urgent', 'important', and 'minor', the revision team can focus on the most critical areas first. This structured approach not only streamlines the revision process but also ensures that the most impactful changes are made to the document. Additionally, it helps in tracking which suggestions have been implemented and which are still under consideration.",
-        "After prioritizing the feedback, the revision team should convene to discuss the proposed changes. This collaborative discussion is vital for ensuring that all team members are aligned on the direction of the revisions. During this meeting, it is important to address any conflicting feedback and reach a consensus on how to proceed. Documenting the decisions made during this discussion will provide a clear record of the rationale behind each change, which can be beneficial for future revisions. Finally, once the revisions are made, it is essential to communicate back to the reviewers, thanking them for their input and informing them of how their feedback was utilized.",
-        "In conclusion, implementing feedback effectively requires a systematic approach that includes collecting, categorizing, prioritizing, and discussing feedback. By following these steps, organizations can ensure that their documents are continuously improved and refined, ultimately leading to better communication and outcomes. This process not only enhances the quality of the document but also fosters a culture of collaboration and continuous improvement within the team."
-      ],
-      "table": {
-        "headers": [
-          "Feedback Category",
-          "Description",
-          "Action Required"
-        ],
-        "rows": [
-          [
-            "Urgent",
-            "Critical feedback that must be addressed immediately",
-            "Revise and resubmit"
+      "slide_number": 7,
+      "layoutType": "SECTION_DIVIDER",
+      "background": "dark",
+      "type_scale": "LG",
+      "title": "Key Concepts of Session No. 1: Types",
+      "structured_notes": "Definition\nTypes of Macroeconomic theories categorize the approaches to understanding the economy.\n\nFlow:\n- Classical\n- Keynesian\n- Monetarist\n\nExample:\nDifferent schools of thought influence policy decisions.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide serves as a section divider, no visual is needed.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 8,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Types of Macroeconomics",
+      "structured_notes": "Definition\nMacroeconomic theories provide frameworks for analyzing economic phenomena.\n\nComparison:\n- Classical: Focuses on free markets and self-regulation.\n- Keynesian: Emphasizes government intervention to manage demand.\n- Monetarist: Highlights the role of government in controlling the money supply.\n\nExample:\nEach theory offers different solutions to economic issues.",
+      "visual": {
+        "needed": true,
+        "category": "diagram",
+        "subtype": "comparison_table",
+        "reasoning": "This slide compares three distinct theories, making a comparison table appropriate.",
+        "diagram_data": {
+          "headers": [
+            "Theory",
+            "Key Features",
+            "Policy Implications"
           ],
-          [
-            "Important",
-            "Significant suggestions that enhance clarity",
-            "Incorporate in next draft"
-          ],
-          [
-            "Minor",
-            "Minor edits or suggestions for improvement",
-            "Consider for future revisions"
+          "rows": [
+            [
+              "Classical",
+              "Free markets, self-regulation",
+              "Minimal government intervention"
+            ],
+            [
+              "Keynesian",
+              "Demand management, government spending",
+              "Active fiscal policy"
+            ],
+            [
+              "Monetarist",
+              "Control of money supply",
+              "Focus on monetary policy"
+            ]
           ]
+        }
+      }
+    },
+    {
+      "slide_number": 9,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Aggregate Demand",
+      "structured_notes": "Definition\nAggregate Demand is the total demand for goods and services in an economy.\n\nComponents:\n- Consumption\n- Investment\n- Government Spending\n- Net Exports\n\nExample:\nAn increase in consumer confidence can boost Aggregate Demand.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines the components of Aggregate Demand, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 10,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Aggregate Supply",
+      "structured_notes": "Definition\nAggregate Supply is the total supply of goods and services that firms in an economy plan to sell during a specific time period.\n\nImportance:\n- Reflects the economy's capacity to produce.\n- Influences price levels and inflation.\n\nComponents:\n- Short-run Aggregate Supply (SRAS)\n- Long-run Aggregate Supply (LRAS)\n\nExample:\nAn increase in production capacity can shift the LRAS curve to the right, indicating economic growth.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a definition and explanation of Aggregate Supply without requiring a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 11,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Key Concepts of Session No. 1: Economic Indicators",
+      "structured_notes": "Definition\nEconomic Indicators are statistics that provide information about the economic performance of a country.\n\nTypes:\n- Leading Indicators: Predict future economic activity.\n- Lagging Indicators: Reflect past economic performance.\n- Coincident Indicators: Occur simultaneously with economic events.\n\nExamples:\n- GDP, unemployment rate, inflation rate.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines the types of Economic Indicators without needing a visual representation.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 12,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Demand: Definition",
+      "structured_notes": "Definition\nAggregate Demand is the total demand for all goods and services in an economy at a given overall price level and in a given time period.\n\nSignificance:\n- Indicates the overall economic health.\n- Influences inflation and employment levels.\n\nComponents:\n- Consumption\n- Investment\n- Government Spending\n- Net Exports\n\nExample:\nAn increase in consumer confidence can lead to higher consumption, shifting the Aggregate Demand curve to the right.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide defines Aggregate Demand and its significance, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 13,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Demand: Components",
+      "structured_notes": "Definition\nAggregate Demand (AD) is the total demand for goods and services in an economy at a given overall price level and in a given time period.\n\nComponents:\n- Consumption: Spending by households on goods and services.\n- Investment: Expenditure on capital goods that will be used for future production.\n- Government Spending: Total government expenditures on goods and services.\n- Net Exports: Exports minus imports, representing the trade balance.\n\nExample:\nIn a growing economy, increased consumer spending boosts AD.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide presents components in a structured format, no visual diagram is needed.",
+        "diagram_data": {}
+      },
+      "col_1": {
+        "heading": "Consumption",
+        "bullets": [
+          "Household spending on goods and services.",
+          "Largest component of AD.",
+          "Influenced by income levels."
         ]
       },
-      "image_url": "https://image.pollinations.ai/prompt/feedback%20implementation%20process%20flow?width=800&height=400&nologo=true",
-      "slide_number": 7
+      "col_2": {
+        "heading": "Investment",
+        "bullets": [
+          "Business spending on capital goods.",
+          "Includes residential and non-residential investment.",
+          "Critical for future economic growth."
+        ]
+      },
+      "col_3": {
+        "heading": "Government Spending",
+        "bullets": [
+          "Expenditures on public services and infrastructure.",
+          "Can stimulate economic activity.",
+          "Varies with fiscal policy."
+        ]
+      }
+    },
+    {
+      "slide_number": 14,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Demand: Shifts in AD",
+      "structured_notes": "Definition\nShifts in Aggregate Demand occur when there is a change in the quantity of goods and services demanded at every price level.\n\nCauses of Shifts:\n- Changes in consumer confidence.\n- Variations in interest rates.\n- Changes in government policies.\n- Fluctuations in foreign demand for exports.\n\nExample:\nA decrease in interest rates can lead to increased borrowing and spending, shifting AD to the right.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide lists the causes of shifts in AD, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 15,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Demand: Factors Affecting AD",
+      "structured_notes": "Definition\nFactors affecting Aggregate Demand influence the overall demand for goods and services in the economy.\n\nInfluencing Factors:\n- Consumer income levels.\n- Interest rates and credit availability.\n- Inflation expectations.\n- Government fiscal policies.\n\nExample:\nHigher consumer income typically leads to increased spending, thus raising AD.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide outlines factors affecting AD, which does not necessitate a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 16,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Supply: Definition",
+      "structured_notes": "Definition\nAggregate Supply (AS) is the total supply of goods and services that firms in an economy plan to sell during a specific time period.\n\nImportance:\n- Reflects the economy's production capacity.\n- Influences overall economic growth.\n- Affects price levels and inflation.\n\nExample:\nIn a booming economy, AS increases as firms hire more workers and invest in new technologies.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a definition and importance of Aggregate Supply, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 17,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Supply: Short-Run vs Long-Run",
+      "structured_notes": "Short-Run Aggregate Supply (SRAS)\n- Definition: SRAS is the period when prices of some inputs are fixed.\n- Characteristics:\n  - Firms can increase production by utilizing existing resources more intensively.\n  - Prices may rise due to increased demand.\n\nLong-Run Aggregate Supply (LRAS)\n- Definition: LRAS is the period when all prices, including wages, are flexible.\n- Characteristics:\n  - Reflects the economy's full employment output.\n  - Changes in technology or resources shift LRAS.\n\nComparison:\n- SRAS is influenced by demand fluctuations; LRAS is determined by supply-side factors.",
+      "visual": {
+        "needed": true,
+        "category": "diagram",
+        "subtype": "comparison_table",
+        "reasoning": "This slide compares Short-Run and Long-Run Aggregate Supply, making a comparison table appropriate.",
+        "diagram_data": {
+          "headers": [
+            "Aspect",
+            "Short-Run Aggregate Supply",
+            "Long-Run Aggregate Supply"
+          ],
+          "rows": [
+            [
+              "Definition",
+              "Prices of some inputs are fixed.",
+              "All prices are flexible."
+            ],
+            [
+              "Characteristics",
+              "Production increases with existing resources.",
+              "Reflects full employment output."
+            ],
+            [
+              "Influences",
+              "Demand fluctuations.",
+              "Supply-side factors."
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "slide_number": 18,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Supply: Shifts in AS",
+      "structured_notes": "Definition\nShifts in Aggregate Supply occur when the total supply of goods and services changes due to various factors.\n\nFactors Causing Shifts:\n- Changes in resource prices (e.g., wages, raw materials).\n- Technological advancements that improve productivity.\n- Government policies (e.g., taxes, subsidies).\n- Natural disasters affecting production capacity.\n\nExample:\nA rise in oil prices can shift AS to the left, indicating a decrease in supply.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide explains shifts in Aggregate Supply and the factors causing them, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 19,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Aggregate Supply: Factors Affecting AS",
+      "structured_notes": "Definition\nAggregate Supply (AS) represents the total supply of goods and services that firms in an economy plan to sell during a specific time period.\n\nFactors Influencing AS:\n- Input Prices: Changes in wages and raw material costs can shift AS.\n- Technology: Advances can increase productivity, shifting AS right.\n- Government Policies: Regulations and taxes can affect production costs.\n- Supply Shocks: Natural disasters or geopolitical events can disrupt supply.\n\nExample:\nA rise in oil prices increases production costs, shifting AS left.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide summarizes factors affecting Aggregate Supply without needing a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will discuss the various factors that influence Aggregate Supply. Aggregate Supply is crucial as it reflects the total output of an economy. Key factors include input prices, technology, government policies, and supply shocks. For instance, if oil prices rise, production costs increase, leading to a leftward shift in AS."
+    },
+    {
+      "slide_number": 20,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Economic Indicators: Definition",
+      "structured_notes": "Definition\nEconomic Indicators are statistics that provide information about the economic performance of a country.\n\nRole in Macroeconomics:\n- Measure Economic Health: Indicators help assess the overall economic condition.\n- Guide Policy Decisions: They inform government and central bank policies.\n- Predict Future Trends: Indicators can forecast economic activity.\n\nExample:\nThe unemployment rate is a key indicator reflecting labor market health.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide defines Economic Indicators and their role without requiring a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "This slide defines Economic Indicators and explains their significance in Macroeconomics. Economic Indicators are essential as they measure the health of an economy, guide policy decisions, and help predict future trends. For example, the unemployment rate is a critical indicator that reflects the state of the labor market."
+    },
+    {
+      "slide_number": 21,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Economic Indicators: Types",
+      "structured_notes": "Leading Indicators:\n- Predict future economic activity.\n- Example: Stock market performance.\n\nLagging Indicators:\n- Follow economic trends.\n- Example: Unemployment rate.\n\nCoincident Indicators:\n- Move with the economy.\n- Example: GDP growth rate.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide categorizes Economic Indicators into three types without needing a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will identify the different types of Economic Indicators. Leading indicators predict future economic activity, such as stock market performance. Lagging indicators, like the unemployment rate, follow economic trends, while coincident indicators, such as GDP growth rate, move in sync with the economy."
+    },
+    {
+      "slide_number": 22,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Economic Indicators: Importance",
+      "structured_notes": "Definition\nEconomic indicators are statistics that provide information about economic performance.\n\nImportance:\n- Guide policymakers in decision-making.\n- Help forecast future economic activity.\n- Assist businesses in strategic planning.\n\nExample:\nMonitoring GDP growth to adjust fiscal policies.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide presents key points about the importance of economic indicators, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 23,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Economic Indicators: Examples",
+      "structured_notes": "Definition\nKey economic indicators measure the health of the economy.\n\nExamples:\n- GDP: Total value of goods and services produced.\n- Unemployment Rate: Percentage of the labor force that is unemployed.\n- Inflation Rate: Rate at which the general level of prices for goods and services rises.\n\nContext:\nThese indicators help assess economic stability and growth.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide lists examples of economic indicators, which does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 24,
+      "layoutType": "EMPTY_ACTIVITY",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Activities (Group Activities)",
+      "structured_notes": "Activity Overview:\n- Group discussions on the significance of economic indicators.\n- Analyze real-world data to identify trends.\n- Present findings to the class.\n\nObjective:\nEngage students in practical application of economic indicators.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide is for group activities and does not require a visual.",
+        "diagram_data": {}
+      },
+      "qr_url": ""
+    },
+    {
+      "slide_number": 25,
+      "layoutType": "EMPTY_ACTIVITY",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Group Activity",
+      "structured_notes": "Engagement Activity\nCollaborate with peers to discuss macroeconomic concepts.\n\nInstructions:\n- Form groups of 4-5.\n- Choose a macroeconomic topic.\n- Prepare a short presentation.\n\nGoal:\nEnhance understanding through discussion and teamwork.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide is focused on group interaction and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 26,
+      "layoutType": "EMPTY_REVIEW",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Review and Reflections",
+      "structured_notes": "Key Takeaways\nReflect on the main concepts covered in macroeconomics.\n\nDiscussion Points:\n- What did you learn?\n- How can these concepts be applied?\n- Any questions or clarifications needed?",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide serves as a review and does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 27,
+      "layoutType": "EMPTY_REVIEW",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Reflection",
+      "structured_notes": "Personal Reflection\nConsider your learning journey in macroeconomics.\n\nPrompts:\n- What concepts resonated with you?\n- How has your perspective changed?\n- What will you take away from this presentation?",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide focuses on personal reflection and does not require a visual.",
+        "diagram_data": {}
+      }
     }
   ]
 }

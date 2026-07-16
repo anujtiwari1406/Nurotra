@@ -70,7 +70,7 @@ const buildCommPrompt = (originalPrompt, sharedContext) => {
         if (stepResult?.document?._id) {
             const docId = stepResult.document._id;
             const docName = stepResult.document.name || 'Generated Document';
-            const baseUrl = process.env.VITE_API_URL || 'http://localhost:5000';
+            const baseUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || process.env.VITE_API_URL || 'http://localhost:5000';
             docContext = `\n\n[DELIVERABLE CONTEXT]\nDocument ID: ${docId}\nDocument Name: ${docName}\nDownload Link: ${baseUrl}/api/workspace/download/${docId}`;
             break;
         }

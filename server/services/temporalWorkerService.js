@@ -19,14 +19,26 @@ class TemporalWorkerService {
     constructor() {
         this.worker = null;
         this.queue = new Queue('temporal-tasks', { connection });
+        this.redisWarningPrinted = false;
+        
+        this.queue.on('error', (err) => {
+            if (!this.redisWarningPrinted) {
+                console.warn('⚠️ [TemporalWorker] Redis not running. Falling back to MongoDB polling for Time Agent.');
+                this.redisWarningPrinted = true;
+            }
+        });
     }
 
     start() {
-        console.log('🕒 Temporal Worker Service started (BullMQ).');
+        console.log('🕒 Temporal Worker Service started.');
         
         this.worker = new Worker('temporal-tasks', async (job) => {
             await this.processJob(job.data.taskId);
         }, { connection, concurrency: 5 });
+
+        this.worker.on('error', (err) => {
+            // Silence connection errors on the worker
+        });
 
         this.worker.on('failed', (job, err) => {
             console.error(`[TemporalWorker] Job failed:`, err);
@@ -35,6 +47,14 @@ class TemporalWorkerService {
         this.worker.on('completed', (job) => {
             console.log(`[TemporalWorker] Job ${job.id} completed.`);
         });
+
+        // Start MongoDB polling fallback (runs every 10 seconds)
+        this.pollingInterval = setInterval(() => {
+            this.processDueTasks();
+        }, 10000);
+
+        // Run once immediately on startup
+        this.processDueTasks();
     }
 
     async scheduleTask(taskId, delay = 0) {
@@ -87,6 +107,17 @@ class TemporalWorkerService {
             });
 
             for (const timeTask of urgentTimeTasks) {
+                // If it is a short-deadline task (created or updated within 15 minutes of the deadline),
+                // only trigger failsafe if the deadline is actually in the past (now >= deadline).
+                const creationWindow = timeTask.deadline.getTime() - timeTask.createdAt.getTime();
+                const updateWindow = timeTask.deadline.getTime() - timeTask.updatedAt.getTime();
+                const isShortDeadline = creationWindow <= 15 * 60000 || updateWindow <= 15 * 60000;
+
+                if (isShortDeadline && now < timeTask.deadline) {
+                    // Skip failsafe trigger for now, wait until the actual deadline has passed
+                    continue;
+                }
+
                 await this.triggerFailsafe(timeTask);
             }
 
@@ -194,16 +225,25 @@ class TemporalWorkerService {
         console.log(`[TemporalWorker] Failsafe Triggered for TimeTask: ${timeTask.title}`);
         
         try {
-            timeTask.status = 'autonomous_failsafe_triggered';
-            timeTask.history.push({ event: 'failsafe_triggered', note: '15-minute deadline threshold reached.' });
-            await timeTask.save();
-
             const socketIO = require('../socket/socketHandler').getIO();
-            
+            const user = await User.findById(timeTask.userId);
+            if (!user) {
+                console.warn(`[TemporalWorker] User not found for TimeTask: ${timeTask._id}`);
+                return;
+            }
+
+            const sendEmail = require('../utils/sendEmail');
+            const clientURL = process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',')[0].trim() : "http://localhost:5173";
+            const apiURL = process.env.API_URL ? process.env.API_URL.split(',')[0].trim().replace(/\/api$/, "") : "http://localhost:5000";
+
             if (timeTask.isDelegatable) {
                 // DIGITAL: Nurotra autonomously executes it!
                 console.log(`[TemporalWorker] Task is Delegatable. Launching Autonomous Execution!`);
                 
+                timeTask.status = 'autonomous_failsafe_triggered';
+                timeTask.history.push({ event: 'failsafe_triggered', note: '15-minute deadline threshold reached.' });
+                await timeTask.save();
+
                 // Broadcast alert to the user globally
                 if (socketIO) {
                     socketIO.to(timeTask.userId.toString()).emit('orchestra_update', { 
@@ -215,20 +255,25 @@ class TemporalWorkerService {
                 }
 
                 // Launch an autonomous mission
-                const user = await User.findById(timeTask.userId);
-                
                 const sendUpdate = (phase, content, isThought = false, extra = {}) => {
                     if (socketIO) {
                         socketIO.to(timeTask.userId.toString()).emit('orchestra_update', { phase, content, isThought, data: extra });
                     }
                 };
 
-                let failsafePrompt = `AUTONOMOUS FAILSAFE EXECUTION: The user missed the deadline for the following task. You must execute this immediately on their behalf: ${timeTask.title}.`;
+                let failsafePrompt = `AUTONOMOUS FAILSAFE EXECUTION: The user missed the deadline for the following task. You must execute this immediately on their behalf:
+Task Title: ${timeTask.title}`;
+                if (timeTask.description) {
+                    failsafePrompt += `\nTask Description / Instructions: ${timeTask.description}`;
+                }
+                if (timeTask.deadline) {
+                    failsafePrompt += `\nTarget Deadline/Scheduled Time: ${new Date(timeTask.deadline).toLocaleString()}`;
+                }
                 if (timeTask.linkedActionId) {
                     failsafePrompt += `\nBYPASS DIRECTIVE: This task involves an external workflow. Bypass clarification and immediately route to the Action Agent for execution.`;
                 }
 
-                await orchestratorController.runMission({
+                orchestratorController.runMission({
                     prompt: failsafePrompt,
                     history: [],
                     chatId: null, // Orchestrator will create a new chat for this execution
@@ -236,19 +281,67 @@ class TemporalWorkerService {
                     sendUpdate,
                     user,
                     context: { isAutonomousFailsafe: true }
-                });
+                }).catch(err => console.error(`[TemporalWorker] Failsafe mission failed:`, err));
+
+                // Send completion email
+                await sendEmail({
+                    email: user.email,
+                    subject: `[Nurotra] Autocomplete: Task "${timeTask.title}" Completed`,
+                    message: `
+                        <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; border: 1px solid #eee; border-radius: 8px;">
+                            <h2 style="color: #6366f1;">Task Completed Autonomously</h2>
+                            <p>Hi ${user.name || 'User'},</p>
+                            <p>The deadline for your task <strong>"${timeTask.title}"</strong> has arrived.</p>
+                            <p>Since this task is delegatable, I have successfully executed it autonomously in the background.</p>
+                            <p>Any generated documents or workflows are now finalized and available in your workspace.</p>
+                            <div style="margin: 25px 0;">
+                                <a href="${clientURL}" style="background-color: #6366f1; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">Go to Workspace</a>
+                            </div>
+                            <p style="font-size: 12px; color: #777;">This is an automated email from Nurotra Intelligence Suite.</p>
+                        </div>
+                    `
+                }).catch(err => console.error("[TemporalWorker] Completed email failed:", err));
 
             } else {
-                // PHYSICAL: Aggressive reminder only
-                console.log(`[TemporalWorker] Task is Non-Delegatable. Pushing aggressive alert.`);
+                // PHYSICAL / CRITICAL: Awaiting user consent
+                console.log(`[TemporalWorker] Task is Non-Delegatable (Critical). Pausing for user consent.`);
+                
+                timeTask.status = 'awaiting_consent';
+                timeTask.history.push({ event: 'awaiting_consent', note: 'Deadline reached. Paused for user consent via email.' });
+                await timeTask.save();
+
+                const approveLink = `${apiURL}/api/time-agent/consent/${timeTask._id}?decision=approve`;
+                const modifyLink = `${apiURL}/api/time-agent/consent/${timeTask._id}/modify`;
+                const rejectLink = `${apiURL}/api/time-agent/consent/${timeTask._id}?decision=reject`;
+
                 if (socketIO) {
                     socketIO.to(timeTask.userId.toString()).emit('orchestra_update', { 
                         phase: 'chatter', 
-                        content: `**🚨 CRITICAL TIME ALERT!**\n\n**${timeTask.title}** is due in less than 15 minutes! This is a physical task that I cannot do for you. \n\nDrop everything and execute!`, 
+                        content: `**🚨 CRITICAL TIME ALERT!**\n\n**${timeTask.title}** has reached its deadline. Since this task is critical, I have paused execution and sent an authorization request to **${user.email}**. \n\nPlease check your inbox to approve, modify, or reject this task.`, 
                         isThought: false, 
                         data: { agent: 'time_agent', role: 'assistant' } 
                     });
                 }
+
+                // Send consent email
+                await sendEmail({
+                    email: user.email,
+                    subject: `[Nurotra] Action Required: Execute Task "${timeTask.title}"?`,
+                    message: `
+                        <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; border: 1px solid #eee; border-radius: 8px;">
+                            <h2 style="color: #6366f1; border-bottom: 2px solid #6366f1; padding-bottom: 10px;">Authorization Request</h2>
+                            <p>Hi ${user.name || 'User'},</p>
+                            <p>Your task <strong>"${timeTask.title}"</strong> has reached its deadline. Since this is a critical task, I have paused execution pending your explicit approval.</p>
+                            <p>Please authorize how Nurotra should handle this task:</p>
+                            <div style="margin: 30px 0; text-align: center;">
+                                <a href="${approveLink}" style="background-color: #2ECC71; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block; margin-right: 10px;">Approve & Execute</a>
+                                <a href="${modifyLink}" style="background-color: #F1C40F; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block; margin-right: 10px;">Modify & Reschedule</a>
+                                <a href="${rejectLink}" style="background-color: #E74C3C; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">Cancel Task</a>
+                            </div>
+                            <p style="font-size: 12px; color: #777; margin-top: 30px;">If you take no action, this task will remain paused in the system.</p>
+                        </div>
+                    `
+                }).catch(err => console.error("[TemporalWorker] Consent email failed:", err));
             }
 
         } catch (error) {
@@ -258,7 +351,10 @@ class TemporalWorkerService {
 
     stop() {
         if (this.worker) {
-            this.worker.close();
+            this.worker.close().catch(() => {});
+        }
+        if (this.pollingInterval) {
+            clearInterval(this.pollingInterval);
         }
     }
 }

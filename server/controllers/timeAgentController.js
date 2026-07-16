@@ -248,4 +248,354 @@ const resumeTask = async (req, res) => {
     }
 };
 
-module.exports = { planTask, getTasks, resumeTask };
+/**
+ * Handle user consent from email links
+ * GET /api/time-agent/consent/:taskId
+ */
+const handleConsent = async (req, res) => {
+    const { taskId } = req.params;
+    const { decision } = req.query; // 'approve' or 'reject'
+
+    try {
+        const TimeTask = require('../models/TimeTask');
+        const User = require('../models/User');
+        const orchestratorController = require('./orchestratorController');
+
+        const task = await TimeTask.findById(taskId);
+        if (!task) {
+            return res.status(404).send(`
+                <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+                    <h1 style="color: #E74C3C;">Task Not Found</h1>
+                    <p>We could not find the requested task in our system.</p>
+                </div>
+            `);
+        }
+
+        if (task.status !== 'awaiting_consent') {
+            return res.status(400).send(`
+                <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+                    <h1 style="color: #F1C40F;">Task Already Processed</h1>
+                    <p>This task has already been handled. Current status is: <strong>${task.status}</strong>.</p>
+                </div>
+            `);
+        }
+
+        if (decision === 'approve') {
+            // User approved execution
+            task.status = 'autonomous_failsafe_triggered';
+            task.history.push({ event: 'consent_approved', note: 'User approved task execution via email link.' });
+            await task.save();
+
+            const user = await User.findById(task.userId);
+            const socketIO = require('../socket/socketHandler').getIO();
+            
+            const sendUpdate = (phase, content, isThought = false, extra = {}) => {
+                if (socketIO) {
+                    socketIO.to(task.userId.toString()).emit('orchestra_update', { phase, content, isThought, data: extra });
+                }
+            };
+
+            // Trigger the mission in the background with full task description and deadline context
+            let failsafePrompt = `AUTONOMOUS FAILSAFE EXECUTION: The user authorized the following task. Execute this immediately:
+Task Title: ${task.title}`;
+            if (task.description) {
+                failsafePrompt += `\nTask Description / Instructions: ${task.description}`;
+            }
+            if (task.deadline) {
+                failsafePrompt += `\nTarget Deadline/Scheduled Time: ${new Date(task.deadline).toLocaleString()}`;
+            }
+            if (task.linkedActionId) {
+                failsafePrompt += `\nBYPASS DIRECTIVE: This task involves an external workflow. Bypass clarification and immediately route to the Action Agent for execution.`;
+            }
+
+            orchestratorController.runMission({
+                prompt: failsafePrompt,
+                history: [],
+                chatId: null,
+                userId: task.userId,
+                sendUpdate,
+                user,
+                context: { isAutonomousFailsafe: true }
+            }).catch(err => console.error("[Consent] Background Execution Failed:", err));
+
+            return res.send(`
+                <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+                    <h1 style="color: #2ECC71;">Task Approved Successfully!</h1>
+                    <p>Nurotra is now executing <strong>${task.title}</strong> autonomously in the background.</p>
+                    <p>You can safely close this browser window.</p>
+                </div>
+            `);
+        } else if (decision === 'reject') {
+            // User rejected execution
+            task.status = 'consent_rejected';
+            task.history.push({ event: 'consent_rejected', note: 'User rejected task execution via email link.' });
+            await task.save();
+
+            return res.send(`
+                <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+                    <h1 style="color: #E74C3C;">Task Execution Cancelled</h1>
+                    <p>Execution for task <strong>${task.title}</strong> has been cancelled.</p>
+                    <p>You can safely close this browser window.</p>
+                </div>
+            `);
+        } else {
+            return res.status(400).send("<h1>Invalid decision parameter</h1>");
+        }
+    } catch (error) {
+        console.error("[Consent Error]", error);
+        res.status(500).send(`<h1>Internal Server Error</h1><p>${error.message}</p>`);
+    }
+};
+
+/**
+ * Show modification form for scheduled tasks
+ * GET /api/time-agent/consent/:taskId/modify
+ */
+const showModifyForm = async (req, res) => {
+    const { taskId } = req.params;
+
+    try {
+        const TimeTask = require('../models/TimeTask');
+        const task = await TimeTask.findById(taskId);
+
+        if (!task) {
+            return res.status(404).send(`
+                <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+                    <h1 style="color: #E74C3C;">Task Not Found</h1>
+                    <p>We could not find the requested task in our system.</p>
+                </div>
+            `);
+        }
+
+        // Format date for <input type="datetime-local"> (YYYY-MM-DDTHH:MM)
+        const tzOffset = task.deadline.getTimezoneOffset() * 60000;
+        const localISODeadline = (new Date(task.deadline.getTime() - tzOffset)).toISOString().slice(0, 16);
+
+        res.send(`
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>Modify Task - Nurotra</title>
+                <style>
+                    body {
+                        margin: 0;
+                        padding: 0;
+                        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                        background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
+                        color: #f8fafc;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        min-height: 100vh;
+                    }
+                    .container {
+                        background: rgba(30, 41, 59, 0.7);
+                        backdrop-filter: blur(16px);
+                        border: 1px solid rgba(255, 255, 255, 0.1);
+                        border-radius: 16px;
+                        padding: 40px;
+                        width: 100%;
+                        max-width: 480px;
+                        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+                        box-sizing: border-box;
+                    }
+                    h1 {
+                        font-size: 24px;
+                        font-weight: 700;
+                        margin-bottom: 8px;
+                        text-align: center;
+                        color: #a5b4fc;
+                    }
+                    p.subtitle {
+                        font-size: 14px;
+                        color: #94a3b8;
+                        text-align: center;
+                        margin-bottom: 30px;
+                    }
+                    .form-group {
+                        margin-bottom: 20px;
+                    }
+                    label {
+                        display: block;
+                        font-size: 13px;
+                        font-weight: 600;
+                        margin-bottom: 8px;
+                        color: #cbd5e1;
+                    }
+                    input[type="text"], input[type="datetime-local"], textarea {
+                        width: 100%;
+                        padding: 12px;
+                        background: rgba(15, 23, 42, 0.6);
+                        border: 1px solid rgba(255, 255, 255, 0.15);
+                        border-radius: 8px;
+                        color: #f8fafc;
+                        font-size: 14px;
+                        box-sizing: border-box;
+                        transition: border-color 0.2s, box-shadow 0.2s;
+                    }
+                    input:focus, textarea:focus {
+                        outline: none;
+                        border-color: #6366f1;
+                        box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+                    }
+                    textarea {
+                        resize: vertical;
+                        min-height: 100px;
+                    }
+                    button {
+                        width: 100%;
+                        padding: 14px;
+                        background: linear-gradient(135deg, #6366f1, #4f46e5);
+                        border: none;
+                        border-radius: 8px;
+                        color: #fff;
+                        font-size: 15px;
+                        font-weight: 600;
+                        cursor: pointer;
+                        transition: opacity 0.2s, transform 0.1s;
+                        margin-top: 10px;
+                        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+                    }
+                    button:hover {
+                        opacity: 0.95;
+                    }
+                    button:active {
+                        transform: scale(0.98);
+                    }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <h1>Modify Task</h1>
+                    <p class="subtitle">Update details and reschedule execution</p>
+                    <form action="/api/time-agent/consent/${task._id}/save" method="POST">
+                        <div class="form-group">
+                            <label for="title">Task Title</label>
+                            <input type="text" id="title" name="title" value="${task.title.replace(/"/g, '&quot;')}" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="deadline">New Deadline</label>
+                            <input type="datetime-local" id="deadline" name="deadline" value="${localISODeadline}" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="description">Instructions / Details</label>
+                            <textarea id="description" name="description" placeholder="Specify any additional content, context, or requirements...">${(task.description || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+                        </div>
+                        <button type="submit">Save & Reschedule Task</button>
+                    </form>
+                </div>
+            </body>
+            </html>
+        `);
+    } catch (error) {
+        console.error("[Modify Form Error]", error);
+        res.status(500).send(`<h1>Error</h1><p>${error.message}</p>`);
+    }
+};
+
+/**
+ * Save modified task and reset state to pending
+ * POST /api/time-agent/consent/:taskId/save
+ */
+const saveModifiedTask = async (req, res) => {
+    const { taskId } = req.params;
+    const { title, deadline, description } = req.body;
+
+    try {
+        const TimeTask = require('../models/TimeTask');
+        const task = await TimeTask.findById(taskId);
+
+        if (!task) {
+            return res.status(404).send("<h1>Task not found</h1>");
+        }
+
+        task.title = title;
+        task.deadline = new Date(deadline);
+        task.description = description || "";
+        task.status = 'pending'; // reset status to pending for rescheduling
+        task.warningIssued = false;
+        task.history.push({ 
+            event: 'task_modified', 
+            note: `Task modified and rescheduled via email form. New deadline: ${task.deadline.toLocaleString()}` 
+        });
+
+        await task.save();
+
+        res.send(`
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>Success - Nurotra</title>
+                <style>
+                    body {
+                        margin: 0;
+                        padding: 0;
+                        font-family: 'Inter', sans-serif;
+                        background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
+                        color: #f8fafc;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        min-height: 100vh;
+                        text-align: center;
+                    }
+                    .container {
+                        background: rgba(30, 41, 59, 0.7);
+                        backdrop-filter: blur(16px);
+                        border: 1px solid rgba(255, 255, 255, 0.1);
+                        border-radius: 16px;
+                        padding: 40px;
+                        width: 100%;
+                        max-width: 440px;
+                        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+                    }
+                    .icon {
+                        font-size: 48px;
+                        color: #2ECC71;
+                        margin-bottom: 20px;
+                    }
+                    h1 {
+                        font-size: 22px;
+                        font-weight: 700;
+                        margin-bottom: 12px;
+                        color: #a5b4fc;
+                    }
+                    p {
+                        color: #94a3b8;
+                        font-size: 14px;
+                        line-height: 1.6;
+                        margin-bottom: 25px;
+                    }
+                    .badge {
+                        background: rgba(99, 102, 241, 0.15);
+                        border: 1px solid rgba(99, 102, 241, 0.3);
+                        color: #a5b4fc;
+                        padding: 8px 16px;
+                        border-radius: 20px;
+                        font-size: 12px;
+                        font-weight: 600;
+                        display: inline-block;
+                    }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="icon">✓</div>
+                    <h1>Task Rescheduled!</h1>
+                    <p>The details and deadline for task <strong>"${title}"</strong> have been successfully updated. The scheduler is now monitoring it for execution.</p>
+                    <div class="badge">Status: Pending Execution</div>
+                </div>
+            </body>
+            </html>
+        `);
+    } catch (error) {
+        console.error("[Save Modified Error]", error);
+        res.status(500).send(`<h1>Error saving task</h1><p>${error.message}</p>`);
+    }
+};
+
+module.exports = { planTask, getTasks, resumeTask, handleConsent, showModifyForm, saveModifiedTask };

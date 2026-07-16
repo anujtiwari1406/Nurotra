@@ -15,9 +15,7 @@ class EmailAdapter extends CommunicationAdapter {
         }
 
         // Redirect URI must match the one registered in Google Cloud Console
-        const backendUrl = process.env.NODE_ENV === "production"
-            ? "https://nurotra.online"
-            : "http://localhost:5000";
+        const backendUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || (process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000");
 
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,

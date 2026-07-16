@@ -31,6 +31,17 @@ if (process.env.CLIENT_URL) {
 if (process.env.VERCEL_URL) {
     allowedOrigins.push(process.env.VERCEL_URL);
 }
+if (process.env.API_URL) {
+    try {
+        const apiUrlObj = new URL(process.env.API_URL);
+        allowedOrigins.push(apiUrlObj.origin);
+    } catch (e) {
+        const cleanUrl = process.env.API_URL.replace(/\/api$/, "").trim();
+        allowedOrigins.push(cleanUrl);
+    }
+}
+allowedOrigins.push("http://localhost:5000");
+allowedOrigins.push("http://127.0.0.1:5000");
 
 const finalOrigins = [...new Set(allowedOrigins.filter(Boolean))];
 
@@ -57,7 +68,7 @@ app.use(express.urlencoded({ limit: '200mb', extended: true }));
 
 app.use(cors({
     origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
+        if (!origin || origin === 'null') return callback(null, true);
         if (finalOrigins.indexOf(origin) !== -1 || finalOrigins.some(o => origin && origin.startsWith(o)) || origin.startsWith('chrome-extension://')) {
             callback(null, true);
         } else {
@@ -161,20 +172,23 @@ connectDB().then(() => {
         console.log(` OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
         console.log(`================================================\n`);
 
-        // Start Temporal Worker (scheduled orchestrator missions)
-        const temporalWorker = require("./services/temporalWorkerService");
-        temporalWorker.start();
+        // Start Background Workers only if not in testing mode
+        if (process.env.NODE_ENV !== 'test') {
+            // Start Temporal Worker (scheduled orchestrator missions)
+            const temporalWorker = require("./services/temporalWorkerService");
+            temporalWorker.start();
 
-        // Start Email Digest Worker (background Gmail scraping + 3x daily digests)
-        const emailDigestWorker = require("./services/emailDigestWorkerService");
-        emailDigestWorker.start();
+            // Start Email Digest Worker (background Gmail scraping + 3x daily digests)
+            const emailDigestWorker = require("./services/emailDigestWorkerService");
+            emailDigestWorker.start();
 
-        // Start Follow-Up Worker (Phase 2 Follow-Up Tracker)
-        const followUpWorker = require("./services/followUpWorkerService");
-        followUpWorker.start();
+            // Start Follow-Up Worker (Phase 2 Follow-Up Tracker)
+            const followUpWorker = require("./services/followUpWorkerService");
+            followUpWorker.start();
 
-        // Start Proactive Agency background listener
-        require("./services/orchestratorService").startProactiveAgency();
+            // Start Proactive Agency background listener
+            require("./services/orchestratorService").startProactiveAgency();
+        }
     });
 });
 

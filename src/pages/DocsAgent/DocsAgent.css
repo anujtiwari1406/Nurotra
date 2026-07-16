@@ -738,6 +738,7 @@
     gap: 0.75rem;
     cursor: pointer;
     transition: all 0.2s;
+    flex-shrink: 0;
 }
 
 .history-item:hover {

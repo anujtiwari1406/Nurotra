@@ -21,4 +21,12 @@ router.get('/tasks', protect, timeAgentController.getTasks);
  */
 router.post('/resume', protect, timeAgentController.resumeTask);
 
+/**
+ * Time Agent Consent Endpoint (Public)
+ * Route: GET /api/time-agent/consent/:taskId
+ */
+router.get('/consent/:taskId', timeAgentController.handleConsent);
+router.get('/consent/:taskId/modify', timeAgentController.showModifyForm);
+router.post('/consent/:taskId/save', timeAgentController.saveModifiedTask);
+
 module.exports = router;

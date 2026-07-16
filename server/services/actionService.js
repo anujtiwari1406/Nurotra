@@ -60,10 +60,11 @@ class ActionService {
      * Helper: Get Google Auth Client
      */
     getGoogleClient(user) {
+        const backendUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || (process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000");
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,
             process.env.GOOGLE_CLIENT_SECRET,
-            `${process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000"}/api/integrations/google/callback`
+            `${backendUrl}/api/integrations/google/callback`
         );
 
         oauth2Client.setCredentials({

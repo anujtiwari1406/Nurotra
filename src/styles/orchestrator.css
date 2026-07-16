@@ -326,6 +326,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   transition: background 0.2s, color 0.2s;
+  flex-shrink: 0;
 }
 
 .history-item:hover, .history-item.active {

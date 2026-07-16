@@ -355,6 +355,7 @@
   gap: 20px;
   font-size: 15px;
   color: #cbd5e1;
+  flex-shrink: 0;
 }
 
 .history-status-icon {

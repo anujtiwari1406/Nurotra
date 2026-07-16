@@ -1,45 +1,162 @@
 {
   "sections": [
     {
-      "title": "Document Revision Process: Understanding the Revision",
-      "objective": "Explain the importance of replacing placeholders in documents for clarity and professionalism.",
+      "title": "Macroeconomics",
+      "objective": "Cover Page",
+      "layoutType": "TITLE_COVER"
+    },
+    {
+      "title": "Session Agenda",
+      "objective": "Session Outline",
+      "layoutType": "AGENDA"
+    },
+    {
+      "title": "Learning Outcomes",
+      "objective": "Expected Outcomes",
+      "layoutType": "LEARNING_OUTCOMES"
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Definition",
+      "objective": "Define Macroeconomics and its scope in the economy.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Document Revision Process: Steps to Replace Placeholder",
-      "objective": "Detail the step-by-step process to replace 'your name' with 'Anuj'.",
-      "layoutType": "PROCESS_FLOW",
-      "imageQuery": ""
-    },
-    {
-      "title": "Document Revision Process: Final Review Process",
-      "objective": "Outline the final review steps to ensure all placeholders are correctly replaced.",
+      "title": "Key Concepts of Session No. 1: Importance",
+      "objective": "Discuss the significance of studying Macroeconomics.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Feedback Mechanism: Importance of Feedback",
-      "objective": "Discuss why feedback is crucial in document revisions.",
+      "title": "Key Concepts of Session No. 1: Goals",
+      "objective": "Outline the primary goals of Macroeconomic policy.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Feedback Mechanism: Importance of Feedback (Continued)",
-      "objective": "Detailed continuation and deeper explanation of Feedback Mechanism: Importance of Feedback",
+      "title": "Key Concepts of Session No. 1: Types",
+      "objective": "Introduce the different types of Macroeconomic theories.",
+      "layoutType": "SECTION_DIVIDER",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Types of Macroeconomics",
+      "objective": "Compare Classical, Keynesian, and Monetarist theories.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Key Concepts of Session No. 1: Aggregate Demand",
+      "objective": "Explain the concept of Aggregate Demand and its components.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Feedback Mechanism: How to Provide Constructive Feedback",
-      "objective": "List best practices for giving effective feedback.",
+      "title": "Key Concepts of Session No. 1: Aggregate Supply",
+      "objective": "Define Aggregate Supply and its role in the economy.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Feedback Mechanism: Feedback Implementation",
-      "objective": "Describe how to implement feedback into the document revision process.",
-      "layoutType": "PROCESS_FLOW",
+      "title": "Key Concepts of Session No. 1: Economic Indicators",
+      "objective": "Identify key Economic Indicators used in Macroeconomics.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Demand: Definition",
+      "objective": "Define Aggregate Demand and its significance.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Demand: Components",
+      "objective": "Detail the components of Aggregate Demand: Consumption, Investment, Government Spending, and Net Exports.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Demand: Shifts in AD",
+      "objective": "Explain what causes shifts in Aggregate Demand.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Demand: Factors Affecting AD",
+      "objective": "Discuss the factors that influence Aggregate Demand.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Supply: Definition",
+      "objective": "Define Aggregate Supply and its importance in the economy.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Supply: Short-Run vs Long-Run",
+      "objective": "Differentiate between Short-Run Aggregate Supply and Long-Run Aggregate Supply.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Supply: Shifts in AS",
+      "objective": "Explain the factors that cause shifts in Aggregate Supply.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Aggregate Supply: Factors Affecting AS",
+      "objective": "Discuss the factors that influence Aggregate Supply.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Economic Indicators: Definition",
+      "objective": "Define Economic Indicators and their role in Macroeconomics.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Economic Indicators: Types",
+      "objective": "Identify the different types of Economic Indicators: Leading, Lagging, and Coincident.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Economic Indicators: Importance",
+      "objective": "Discuss the importance of Economic Indicators in policy-making.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Economic Indicators: Examples",
+      "objective": "Provide examples of key Economic Indicators such as GDP, unemployment rate, and inflation rate.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Activities (Group Activities)",
+      "objective": "",
+      "layoutType": "EMPTY_ACTIVITY",
+      "imageQuery": ""
+    },
+    {
+      "title": "Group Activity",
+      "objective": "",
+      "layoutType": "EMPTY_ACTIVITY",
+      "imageQuery": ""
+    },
+    {
+      "title": "Review and Reflections",
+      "objective": "",
+      "layoutType": "EMPTY_REVIEW",
+      "imageQuery": ""
+    },
+    {
+      "title": "Reflection",
+      "objective": "",
+      "layoutType": "EMPTY_REVIEW",
       "imageQuery": ""
     }
   ]

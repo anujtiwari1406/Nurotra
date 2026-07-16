@@ -298,6 +298,10 @@ const actionWorker = new Worker('action-workflow-queue', async (job) => {
     console.log(`[ActionWorker] Workflow ${workflowId} Completed.`);
 }, { connection, concurrency: 5 });
 
+actionWorker.on('error', (err) => {
+    // Silence connection errors on the worker when Redis is not running
+});
+
 actionWorker.on('failed', (job, err) => {
     console.error(`[ActionWorker] Job ${job?.id} failed:`, err.message);
 });
