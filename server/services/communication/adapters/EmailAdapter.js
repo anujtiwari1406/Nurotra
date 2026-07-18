@@ -20,32 +20,58 @@ class EmailAdapter extends CommunicationAdapter {
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,
             process.env.GOOGLE_CLIENT_SECRET,
-            `${backendUrl}/api/integrations/gmail/callback`
+            `${backendUrl}/api/integrations/google/callback`
         );
 
-        // [FIX] Set ONLY the refresh_token so googleapis is forced to fetch a fresh
-        // access_token. Passing a stale access_token alongside causes invalid_grant.
+        // [FIX] Set access_token, refresh_token, and expiry_date to prevent redundant refreshes when the token is still valid.
         oauth2Client.setCredentials({
-            refresh_token: user.gmailRefreshToken
+            access_token: user.gmailAccessToken,
+            refresh_token: user.gmailRefreshToken,
+            expiry_date: user.gmailTokenExpiry
+        });
+
+        // Listen for automatic token refreshes and persist them to the database
+        oauth2Client.on('tokens', async (tokens) => {
+            try {
+                const updates = {};
+                if (tokens.access_token) updates.gmailAccessToken = tokens.access_token;
+                if (tokens.refresh_token) updates.gmailRefreshToken = tokens.refresh_token;
+                if (tokens.expiry_date) updates.gmailTokenExpiry = tokens.expiry_date;
+                
+                if (Object.keys(updates).length > 0) {
+                    await User.findByIdAndUpdate(userId, updates);
+                    console.log(`[EmailAdapter] Automatically persisted refreshed tokens for user ${userId}`);
+                }
+            } catch (err) {
+                console.error("[EmailAdapter] Failed to persist refreshed tokens:", err.message);
+            }
         });
 
         // [FIX] Proactively get a fresh token and persist it to avoid rate-limited refreshes
         try {
-            const tokenResponse = await oauth2Client.getAccessToken();
+            // Defensively race the token retrieval against an 8-second timeout to prevent infinite socket hangs
+            const tokenResponse = await Promise.race([
+                oauth2Client.getAccessToken(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error("Connection to Google Auth Services timed out. Please verify your internet connection or re-link Gmail.")), 8000))
+            ]);
+            
             const freshToken = tokenResponse?.token;
             if (freshToken && freshToken !== user.gmailAccessToken) {
                 // Persist refreshed token so future calls are instant
-                await User.findByIdAndUpdate(userId, { gmailAccessToken: freshToken });
+                await User.findByIdAndUpdate(userId, { 
+                    gmailAccessToken: freshToken,
+                    gmailTokenExpiry: oauth2Client.credentials.expiry_date
+                });
                 console.log(`[EmailAdapter] Token refreshed and persisted for user ${userId}`);
             }
         } catch (refreshErr) {
             console.warn(`[EmailAdapter] Token refresh warning/error: ${refreshErr.message}`);
-            if (refreshErr.message && (refreshErr.message.includes("invalid_grant") || refreshErr.message.includes("expired"))) {
-                throw new Error("Your Gmail session has expired or been revoked. Please go to the Nurotra dashboard and click 'Connect Gmail' to re-authenticate.");
+            if (refreshErr.message && (refreshErr.message.includes("invalid_grant") || refreshErr.message.includes("expired") || refreshErr.message.includes("Connection to Google"))) {
+                throw new Error("Your Gmail session has expired, been revoked, or is unreachable. Please go to the Nurotra dashboard, disconnect, and click 'Connect Gmail' to re-authenticate.");
             }
         }
 
-        return google.gmail({ version: "v1", auth: oauth2Client });
+        return google.gmail({ version: "v1", auth: oauth2Client, timeout: 10000 });
     }
 
     /**

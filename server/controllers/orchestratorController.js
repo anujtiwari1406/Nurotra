@@ -218,9 +218,10 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     // "give me digest" are perfectly valid with no document topic or deadline.
     const isCommOnlyMission = sharedContext.tasks && sharedContext.tasks.length > 0 && sharedContext.tasks.every(t => t.suggested_agent === 'communication_agent');
     const hasCommKeyword = hasCommIntent(prompt);
+    const hasTimeKeyword = /\b(in|at|by|tomorrow|today|seconds?|minutes?|hours?|days?|weeks?|months?)\b/i.test(prompt);
 
     let analyzerResult = { is_vague: false };
-    if (!isCommOnlyMission && !hasCommKeyword) {
+    if (!isCommOnlyMission && (!hasCommKeyword || hasTimeKeyword)) {
         analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
     }
     
@@ -297,8 +298,9 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         if (prev.shared_context && !context) {
             sharedContext.tasks = prev.shared_context.tasks;
             sharedContext.outputs = prev.shared_context.outputs || {};
+            sharedContext.originalPrompt = prev.shared_context.originalPrompt; // [FIX] Restore original prompt
             sharedContext.isResumed = true;
-            console.log('[NOO] Restored shared_context tasks and outputs from partial_intent');
+            console.log('[NOO] Restored shared_context tasks, outputs, and originalPrompt from partial_intent');
         }
     }
     
@@ -342,6 +344,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                     mergedIntentData.shared_context = {
                         tasks: sharedContext.tasks || null,
                         outputs: sharedContext.outputs || {},
+                        originalPrompt: sharedContext.originalPrompt || prompt, // [FIX] Store original prompt
                         is_paused: true
                     };
                     await orchestratorChatController.saveMessageWithIntent(
@@ -371,7 +374,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             const attachedFilenames = uploadedFiles.map(f => f.originalname);
             mergedIntentData.shared_context = {
                 tasks: sharedContext.tasks,
-                outputs: sharedContext.outputs
+                outputs: sharedContext.outputs,
+                originalPrompt: sharedContext.originalPrompt || prompt // [FIX] Store original prompt
             };
             await orchestratorChatController.saveMessageWithIntent(
                 activeChatId, null,
@@ -388,16 +392,21 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
     
     // STEP 2: Task Breakdown (Moved here to use the FULLY MERGED intent, avoiding hallucinated plans on short replies)
-    const missionPrompt = mergedIntentData.topic || prompt;
+    // [FIX] Preserve the full original prompt as missionPrompt so that it survives resumes/clarifications.
+    const missionPrompt = sharedContext.originalPrompt || prompt;
+    if (!sharedContext.originalPrompt) {
+        sharedContext.originalPrompt = prompt;
+    }
     let tasks = sharedContext.tasks;
     if (!tasks) {
-        // If it's explicitly a document generation, force deterministic routing to prevent LLM hallucinations
-        if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format)) {
+        // [FIX] Only bypass breakDownTask if the prompt is purely document generation with no search or communication intent.
+        const hasSearchKeyword = /\b(search|find online|look up|research|browse)\b/i.test(prompt);
+        if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format) && !hasCommKeyword && !hasSearchKeyword) {
             tasks = [
-                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${missionPrompt}.`, suggested_agent: "docs_agent", is_delayed: false }
+                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${mergedIntentData.topic || prompt}.`, suggested_agent: "docs_agent", is_delayed: false }
             ];
         } else {
-            tasks = await orchestratorService.breakDownTask(missionPrompt, mergedIntentData);
+            tasks = await orchestratorService.breakDownTask(prompt, mergedIntentData);
         }
     }
     sendUpdate('mapping', tasks, true); // Show the plan immediately
@@ -518,6 +527,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                     mergedIntentData.shared_context = {
                         tasks: sharedContext.tasks || null,
                         outputs: sharedContext.outputs || {},
+                        originalPrompt: sharedContext.originalPrompt || prompt, // [FIX] Store original prompt
                         is_paused: true
                     };
                     await orchestratorChatController.saveMessageWithIntent(

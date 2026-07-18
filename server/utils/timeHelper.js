@@ -69,6 +69,12 @@ const resolveSemanticDate = (text) => {
  * Returns a Date object for the calculated time.
  */
 const parseRelativeTime = (text) => {
+    // [FIX] If the text is a valid parseable absolute date/time string, return it directly.
+    // Otherwise, regex matching might intercept numeric ISO fields (e.g. HH:MM) and shift the date/time incorrectly.
+    if (text && (text.includes('-') || text.includes('/')) && !isNaN(Date.parse(text))) {
+        return new Date(text);
+    }
+
     const now = new Date();
     const lower = text.toLowerCase().trim();
     

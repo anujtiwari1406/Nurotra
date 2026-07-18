@@ -35,16 +35,17 @@ Your core capabilities:
 CRITICAL INSTRUCTIONS:
 - Respond with VALID JSON only.
 - MANDATORY INFORMATION GATHERING: Ensure all parameters are present. If missing, set "needs_clarification": true. EXCEPTION: If the user asks you to "draft" the subject or body, DO NOT ask for them! Set needs_clarification to false, extract the "context", and return the "draft_message" intent.
-- INTENT SELECTION: If the user says "send an email" but ALSO says "draft it" or asks you to write it, the intent is "draft_message", NOT "send_message". Only use "send_message" if the exact final body is provided or confirmed.
+- INTENT SELECTION: If the user says "send an email" but ALSO says "draft it" or asks you to write it, the intent is "draft_message", NOT "send_message". Only use "send_message" if the exact final body is provided or confirmed. Never classify email tasks—even scheduled or timed ones (e.g. "send email at 5pm")—as "meeting_lifecycle" or "meeting_comm" unless they explicitly ask to schedule a virtual/physical meeting, calendar event, Google Meet, or Zoom call.
 - CONFIRMATION HANDLING: If the user simply says "yes", "do it", or "looks good" in response to a draft, the intent is "send_message". DO NOT classify confirmations as "general_chat". EXTRACT the draft from the history.
 - HIGH-QUALITY DRAFTS: Never provide placeholders. If context is vague, ask for the goal or tone.
 - ITERATIVE DRAFTING: Never auto-send without user approval ("send it"). Provide the draft for review first.
 - HISTORY EXTRACTION: If the user confirms a draft (e.g. "send it now", "looks good", "yes"), EXTRACT the recipients, subject, and body from the recent chat history instead of asking for them again. DO NOT set needs_clarification to true if the info is in the history.
-- ANTI-HALLUCINATION: NEVER extract recipient emails from system logs, previous error messages, or arrays showing "[SENT] email@domain.com". ONLY extract the recipient email if the USER explicitly typed it in their request (e.g., "send an email to X").
+- ANTI-HALLUCINATION: NEVER extract recipient emails from system logs, previous error messages, or arrays showing "[SENT] email@domain.com". You may extract the recipient email if the USER explicitly typed it in their current request or in their original/previous message in the conversation history.
 - CRITICAL DRAFT CHECK: You MUST verify if a draft was actually generated in the conversation history. If the user says "send it now" but NO draft was ever generated in the history (e.g., the last message was a question about a deadline), you MUST STILL return intent: "draft_message" and generate the draft!
 - COMPOUND ACTIONS: When the user asks to BOTH schedule a meeting AND send an email in one request, use intent "compound_action" and populate BOTH meeting_data AND email_data fields.
 - RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "username123"), resolve it to "username123@gmail.com".
 - TIME PARSING: "tomorrow at 2 PM" → compute the ISO date for tomorrow 14:00 in IST (UTC+5:30). Always populate start_time as a full ISO string.
+- ⚠️ CATCH-UP / FOLLOW-UP EMAILS ARE NOT MEETINGS: If the user says "send an email for a catch-up", "send a follow-up email", "email them for a check-in", "send an email to reconnect" — these are ALWAYS "send_message" or "draft_message" intents. NEVER classify them as "meeting_lifecycle" or "meeting_comm". A meeting intent is ONLY valid if the user explicitly asks to "schedule a Zoom", "create a Google Meet", "set up a call", "book a meeting", or "send a calendar invite". The phrase "catch up" alone in an email context is NOT a meeting request.
 
 Respond with this exact JSON structure:
 {
@@ -140,12 +141,18 @@ async function resolveRecipient(userId, alias) {
     
     if (contact) return contact;
 
-    // 2. Fuzzy Name Match
+    // 2. Exact Name Match (Case Insensitive)
+    contact = await Contact.findOne({ 
+        userId, 
+        name: new RegExp('^' + lowerAlias + '$', 'i') 
+    });
+    if (contact) return contact;
+
+    // 3. Fuzzy Name Match
     contact = await Contact.findOne({ 
         userId, 
         name: new RegExp(lowerAlias, 'i') 
     });
-    
     if (contact) return contact;
 
     // 3. Email Match (if the alias is an email)
@@ -1180,6 +1187,43 @@ async function processMessage(userId, prompt, history = [], context = null) {
     const classification = await classifyIntent(userId, prompt + orchestrationContext, history);
     console.log(`[CommService] Intent: ${classification.intent}`);
 
+    // ── [BUG FIX] POST-CLASSIFICATION GUARD ─────────────────────────────────────
+    // The LLM frequently misclassifies "send an email for a catch-up / follow-up"
+    // as "meeting_lifecycle" or "meeting_comm" because words like "catch up" sound
+    // like meeting-related requests. This causes DELIVERY FAILED because the
+    // meeting_lifecycle handler requires a start_time that was never provided.
+    // We also catch cases where the user says "yes send it" to a draft, but the LLM
+    // gets confused by the prior context.
+    if (classification.intent === 'meeting_lifecycle' || classification.intent === 'meeting_comm' || classification.intent === 'draft_message' || classification.intent === 'dispatch_output') {
+        const lowerPrompt = prompt.toLowerCase();
+        
+        const hasSendEmailSignal = /\b(send|write|compose|draft)\b.{0,30}\b(email|mail|message)\b/.test(lowerPrompt)
+            || /\b(email|mail)\b.{0,20}\b(to|him|her|them|about|for|regarding)\b/.test(lowerPrompt);
+            
+        const isConfirmation = /^(yes|sure|send it|do it|proceed|go ahead|sent it|send|ok|yep|yeah)\b/.test(lowerPrompt.trim()) && history.length > 0;
+        
+        const hasHardMeetingSignal = /\b(zoom|google meet|google\s*meet|schedule\s+a?\s*(call|meeting|meet)|set\s+up\s+a?\s*(call|meeting|meet)|video call|video conference|calendar invite)\b/.test(lowerPrompt);
+        
+        const historyHasDraft = history.some(h => (h.role !== 'user' || h.type === 'assistant') && h.content && h.content.includes("Here's your draft"));
+
+        if ((hasSendEmailSignal || (isConfirmation && historyHasDraft)) && !hasHardMeetingSignal) {
+            const data_check = classification.extracted_data || {};
+            
+            // If the user confirms a draft ("yes send it"), they want to send.
+            const hasBody = (data_check.body && data_check.body.trim().length > 0) || isConfirmation;
+            const overrideTo = hasBody ? 'send_message' : 'draft_message';
+            
+            // Only override if we're actually fixing a misclassification or upgrading a draft to a send
+            if (classification.intent !== overrideTo && !(classification.intent === 'dispatch_output' && overrideTo === 'send_message')) {
+                console.log(`[CommService] GUARD: Overriding misclassified intent "${classification.intent}" → "${overrideTo}".`);
+                classification.intent = overrideTo;
+            }
+            // Clear any stale meeting-specific fields to prevent downstream errors
+            if (data_check.start_time && !data_check.body) delete data_check.start_time;
+        }
+    }
+    // ────────────────────────────────────────────────────────────────────────────
+
     // Step 2: Auto-Grounding (Resource Engine)
     const resourceEngineService = require("./resourceEngineService");
     const groundedResources = await resourceEngineService.autoGround(userId, prompt);
@@ -1191,11 +1235,20 @@ async function processMessage(userId, prompt, history = [], context = null) {
         data.groundedContext = orchestrationContext;
         for (const res of groundedResources) {
             // resolve recipients from contact resources
+            // CRITICAL FIX: Only inject grounded contact email if the LLM has NOT already
+            // resolved a valid email address. If LLM already returned a full email (e.g.
+            // "avantchoudhary341@gmail.com"), do NOT override it with a stale resource entry
+            // (e.g. "avant@example.com"). Check if data.recipients already contains a valid email.
             if (res.type === 'contact' && res.data?.email) {
-                if (!data.recipients) data.recipients = [];
-                if (!data.recipients.includes(res.data.email)) {
-                    data.recipients.push(res.data.email);
-                    console.log(`[CommService] Resolved recipient from Resource: ${res.data.email}`);
+                const alreadyHasValidEmail = data.recipients && data.recipients.some(r => r && r.includes('@') && !r.includes('example.com'));
+                if (!alreadyHasValidEmail) {
+                    if (!data.recipients) data.recipients = [];
+                    if (!data.recipients.includes(res.data.email)) {
+                        data.recipients.push(res.data.email);
+                        console.log(`[CommService] Resolved recipient from Resource: ${res.data.email}`);
+                    }
+                } else {
+                    console.log(`[CommService] Skipping resource contact "${res.data.email}" — LLM already resolved a valid recipient.`);
                 }
             }
             // resolve context from file resources

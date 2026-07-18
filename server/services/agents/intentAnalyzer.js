@@ -137,7 +137,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         }
 
         // 5. Galgotias Metadata Intercept
-        const galgotiasKeywords = ['galgotias', 'lecture', 'teaching', 'teach', 'classroom'];
+        const galgotiasKeywords = ['galgotias', 'lecture'];
         const isGalgotias = parsed.client_context?.toLowerCase().includes('galgotias') || 
                             galgotiasKeywords.some(kw => new RegExp(`\\b${kw}\\b`, 'i').test(lowerPrompt));
 

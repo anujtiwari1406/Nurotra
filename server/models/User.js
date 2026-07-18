@@ -16,6 +16,7 @@ const UserSchema = new mongoose.Schema({
     gmailAccessToken: { type: String },
     gmailRefreshToken: { type: String },
     gmailEmail: { type: String },
+    gmailTokenExpiry: { type: Number },
     googleAccessToken: { type: String },
     googleRefreshToken: { type: String },
     zoomAccessToken: { type: String },

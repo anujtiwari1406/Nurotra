@@ -84,6 +84,7 @@ exports.callbackGmail = async (req, res) => {
         // Update the user
         await User.findByIdAndUpdate(userId, {
             gmailAccessToken: tokens.access_token,
+            gmailTokenExpiry: tokens.expiry_date, // [FIX] Save the access token expiry date (millisecond timestamp)
             gmailEmail: gmailEmail,
             // Only update refresh token if we received a new one 
             ...(tokens.refresh_token && { gmailRefreshToken: tokens.refresh_token })

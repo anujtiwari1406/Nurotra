@@ -323,6 +323,7 @@ User Message: "${prompt}"
     const timeTask = await TimeTask.create({
         userId,
         title: data.taskTitle,
+        description: prompt,
         deadline: finalDeadline,
         estimatedDurationMinutes: data.estimatedDurationMinutes || 30,
         isDelegatable: data.isDelegatable,
