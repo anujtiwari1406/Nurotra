@@ -1,5 +1,9 @@
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
+
+// [FIX] Force default timezone to IST (Asia/Kolkata) for production servers that default to UTC.
+// This ensures that LLM temporal context and JS date math aligns with the user's local time.
+process.env.TZ = process.env.TZ || "Asia/Kolkata";
 const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
