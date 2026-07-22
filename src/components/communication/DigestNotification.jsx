@@ -251,12 +251,12 @@ const DigestNotification = ({ onOpenInbox }) => {
     const { socket } = useSocket();
     const [queue, setQueue] = useState([]); // Array of digest payloads to show
 
-    const dismissDigest = useCallback((digestId) => {
-        setQueue(prev => prev.filter(d => d.digestId !== digestId));
+    const dismissDigest = useCallback((id) => {
+        setQueue(prev => prev.filter(d => (d.digestId || d.draftId || d._id) !== id));
 
-        // Mark as seen in DB (non-blocking)
-        if (user?.token && digestId) {
-            axios.post(`${API_BASE_URL}/api/communication/inbox/digest/${digestId}/seen`, {}, {
+        // Mark as seen in DB (non-blocking) for digests (drafts don't use this route)
+        if (user?.token && id && !id.toString().includes('draft')) {
+            axios.post(`${API_BASE_URL}/api/communication/inbox/digest/${id}/seen`, {}, {
                 headers: { Authorization: `Bearer ${user.token}` }
             }).catch(() => {});
         }
@@ -333,8 +333,8 @@ const DigestNotification = ({ onOpenInbox }) => {
     return (
         <div style={{
             position: 'fixed', bottom: '24px', right: '24px',
-            zIndex: 99999, display: 'flex', flexDirection: 'column', gap: '10px',
-            pointerEvents: 'none'
+            zIndex: 99999, display: 'flex', flexDirection: 'column-reverse', gap: '12px',
+            pointerEvents: 'none', maxHeight: '100vh', overflowY: 'auto', padding: '10px'
         }}>
             <AnimatePresence>
                 {queue.map((item) => {

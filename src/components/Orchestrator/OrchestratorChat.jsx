@@ -248,146 +248,115 @@ const NurotraCalendarSnapshot = ({ scheduledAt, taskTitle, taskId, isHistory, is
       }}>
         <span className="ta-day__num" style={{ fontSize: '0.85rem', color: isSelected ? '#a855f7' : (isTarget ? '#10e3b2' : '#64748b'), fontWeight: (isTarget || isSelected) ? '700' : '500' }}>{String(i).padStart(2, '0')}</span>
         {isTarget && (
-          <div className="ta-day__dots" style={{ position: 'absolute', bottom: '6px', left: '0', right: '0', display: 'flex', justifyContent: 'center' }}>
-            <div className="ta-day__mini-dot ta-day__mini-dot--blue" style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#10e3b2', boxShadow: '0 0 10px #10e3b2' }} />
-          </div>
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ position: 'absolute', bottom: '6px', width: '4px', height: '4px', borderRadius: '50%', background: '#10e3b2' }} />
         )}
       </div>
     );
   }
 
   return (
-    <div style={{
-      background: 'rgba(255, 255, 255, 0.03)',
-      borderRadius: '16px',
-      padding: '20px',
-      border: '1px solid rgba(255, 255, 255, 0.08)',
-      marginTop: '12px',
-      marginBottom: '12px'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
-        <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: isWarning ? '#ef4444' : '#a855f7' }}></div>
-        <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>
-          {isWarning ? '⚠️ URGENT DEADLINE APPROACHING' : (isHistory ? 'Historical Calendar Snapshot' : 'Nurotra Space Calendar Synced')}
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="ta-snapshot" style={{ margin: '15px 0 15px 47px', padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '16px' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <Clock size={16} color="#a855f7" />
+            <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#a855f7', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Agent Scheduled</span>
+          </div>
+          <div style={{ fontSize: '1.05rem', fontWeight: '600', color: 'white' }}>{taskTitle || 'Mission Task'}</div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '2px' }}>Execution Date</div>
+          <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#10e3b2' }}>{targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+          <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>{targetDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
         </div>
       </div>
-
-      {/* Render the Live Timer if it's an active warning or a live session */}
-      {(!isHistory || isWarning) && scheduledAt && (
-         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
-            <TimeIsGoingTimer deadline={scheduledAt} />
-         </div>
-      )}
       
-      {/* Dynamic Auto-sizing Grid (No hardcoded heights!) */}
-      <div className="ta-calendar-grid" style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(7, 1fr)', 
-        gap: '10px' 
-      }}>
-        {/* Days of Week Header */}
-        {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => (
-            <div key={day} className="ta-day-label" style={{ textAlign: 'center', fontSize: '0.75rem', color: '#64748b', fontWeight: '700', paddingBottom: '8px' }}>{day}</div>
-        ))}
-        {/* Calendar Days */}
+      {!isHistory && (
+        <div style={{ marginBottom: '16px' }}>
+          <CountdownTimer targetDate={targetDate} />
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '6px' }}>
         {days}
       </div>
 
-      {/* Extended Detail Box */}
-      <AnimatePresence>
-        {selectedDay !== null && (
-          <motion.div
-            initial={{ opacity: 0, height: 0, marginTop: 0 }}
-            animate={{ opacity: 1, height: 'auto', marginTop: 16 }}
-            exit={{ opacity: 0, height: 0, marginTop: 0 }}
-            style={{
-              overflow: 'hidden',
-              background: 'rgba(16, 227, 178, 0.05)',
-              border: '1px solid rgba(16, 227, 178, 0.2)',
-              borderRadius: '12px',
-            }}
-          >
-            <div style={{ padding: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                <Clock size={16} color="#10e3b2" />
-                <span style={{ fontSize: '0.85rem', color: '#10e3b2', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>
-                  {selectedDay === targetDay ? 'Scheduled Mission' : 'No Mission'}
-                </span>
+      {(isHistory && isWarning) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px', padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px' }}>
+          <div style={{ color: '#ef4444' }}>⚠️</div>
+          <div style={{ fontSize: '0.8rem', color: '#fca5a5' }}>This task failed to execute because it requires missing context.</div>
+        </div>
+      )}
+      
+      {/* Resume Button logic (for manually triggered restarts on old tasks) */}
+      {(isHistory && taskId) && (
+        <button onClick={handleResume} disabled={isResuming} style={{ marginTop: '16px', width: '100%', padding: '10px', background: 'rgba(168, 85, 247, 0.15)', border: '1px solid rgba(168, 85, 247, 0.3)', borderRadius: '8px', color: '#d8b4fe', fontSize: '0.85rem', fontWeight: '600', cursor: isResuming ? 'wait' : 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', transition: 'all 0.2s' }}>
+          {isResuming ? <Loader2 size={16} className="animate-spin" /> : <Clock size={16} />}
+          {isResuming ? 'Waking Agent...' : 'Force Manual Execution'}
+        </button>
+      )}
+    </motion.div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NurotraTimelineSnapshot — Visual Grid for Multi-Task All-Day Orchestration
+// ─────────────────────────────────────────────────────────────────────────────
+const NurotraTimelineSnapshot = ({ tasks, requiresInput }) => {
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="ta-snapshot" style={{ margin: '15px 0 15px 47px', padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+        <Clock size={18} color="#3b82f6" />
+        <span style={{ fontSize: '0.95rem', fontWeight: '700', color: '#60a5fa', textTransform: 'uppercase', letterSpacing: '1px' }}>Daily Schedule Generated</span>
+      </div>
+      
+      {requiresInput && (
+        <div style={{ padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', marginBottom: '16px', fontSize: '0.85rem', color: '#fca5a5' }}>
+          ⚠️ One or more tasks require your clarification before execution.
+        </div>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {tasks.map((task, idx) => {
+          const tDate = new Date(task.scheduledTime);
+          const isVague = task.status === 'requires_input';
+          const agentLabel = (task.targetAgent || 'orchestrator').toUpperCase().replace('_', ' ');
+
+          return (
+            <div key={idx} style={{ 
+              display: 'flex', alignItems: 'flex-start', gap: '12px', 
+              padding: '12px', background: 'rgba(0,0,0,0.2)', 
+              border: isVague ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(255,255,255,0.05)', 
+              borderRadius: '8px' 
+            }}>
+              <div style={{ 
+                minWidth: '60px', textAlign: 'center', 
+                padding: '6px 8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px' 
+              }}>
+                <div style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '2px' }}>Time</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: 'white' }}>
+                  {tDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                </div>
               </div>
               
-              <div style={{ color: '#f3f4f6', fontSize: '0.95rem', lineHeight: 1.5 }}>
-                {selectedDay === targetDay ? (
-                  taskTitle || 'Executing your scheduled task.'
-                ) : (
-                  <span style={{ color: '#9ca3af', fontStyle: 'italic' }}>
-                    No tasks are scheduled for this day. You can relax!
-                  </span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '0.7rem', color: isVague ? '#ef4444' : '#10e3b2', fontWeight: '800', letterSpacing: '0.5px', marginBottom: '2px' }}>
+                  {agentLabel}
+                </div>
+                <div style={{ fontSize: '0.85rem', color: '#e2e8f0', lineHeight: 1.4 }}>
+                  {task.rawPrompt}
+                </div>
+                {isVague && (
+                  <div style={{ marginTop: '8px', fontSize: '0.75rem', color: '#fca5a5', fontStyle: 'italic' }}>
+                    Missing Info: {task.clarificationPrompt}
+                  </div>
                 )}
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {!isHistory ? (
-        <button
-          onClick={() => navigate('/time-agent')}
-          style={{
-            marginTop: '16px',
-            width: '100%',
-            padding: '12px',
-            background: 'linear-gradient(to right, rgba(168, 85, 247, 0.15), rgba(16, 227, 178, 0.15))',
-            border: '1px solid rgba(16, 227, 178, 0.3)',
-            borderRadius: '12px',
-            color: '#f3f4f6',
-            fontSize: '0.9rem',
-            fontWeight: '700',
-            cursor: 'pointer',
-            transition: 'all 0.2s',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = 'linear-gradient(to right, rgba(168, 85, 247, 0.25), rgba(16, 227, 178, 0.25))'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(to right, rgba(168, 85, 247, 0.15), rgba(16, 227, 178, 0.15))'; }}
-        >
-          <span>Control your time</span>
-          <ArrowRight size={16} color="#10e3b2" />
-        </button>
-      ) : (
-        taskId && (
-          <button
-            onClick={handleResume}
-            disabled={isResuming}
-            style={{
-              marginTop: '16px',
-              width: '100%',
-              padding: '12px',
-              background: 'linear-gradient(to right, rgba(16, 227, 178, 0.15), rgba(16, 227, 178, 0.25))',
-              border: '1px solid #10e3b2',
-              borderRadius: '12px',
-              color: '#10e3b2',
-              fontSize: '0.9rem',
-              fontWeight: '700',
-              cursor: isResuming ? 'wait' : 'pointer',
-              transition: 'all 0.2s',
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              gap: '8px',
-              opacity: isResuming ? 0.7 : 1
-            }}
-            onMouseEnter={(e) => { if(!isResuming) e.currentTarget.style.background = 'linear-gradient(to right, rgba(16, 227, 178, 0.25), rgba(16, 227, 178, 0.35))'; }}
-            onMouseLeave={(e) => { if(!isResuming) e.currentTarget.style.background = 'linear-gradient(to right, rgba(16, 227, 178, 0.15), rgba(16, 227, 178, 0.25))'; }}
-          >
-            <span>{isResuming ? 'Resuming Task Context...' : 'Resume / Revert Task'}</span>
-            {!isResuming && <ArrowRight size={16} color="#10e3b2" />}
-          </button>
-        )
-      )}
-
-    </div>
+          );
+        })}
+      </div>
+    </motion.div>
   );
 };
 
@@ -845,6 +814,13 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         taskTitle: data.data?.taskTitle
       }]);
     }
+    else if (data.phase === 'timeline_snapshot') {
+      setStream(prev => [...prev, {
+        type: 'timeline_snapshot',
+        tasks: data.data?.tasks || [],
+        requiresInput: data.data?.requires_input
+      }]);
+    }
     else if (data.phase === 'time_scheduled') {
       setLineup(prev => prev.map(a =>
         a.agent === 'time_agent' ? { ...a, status: 'done' } : a
@@ -1000,6 +976,16 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                   isHistory: true
                 });
                 // Also push the text content so they see what the agent said
+                mapped.push({
+                  type: 'orchestrator',
+                  content: m.content
+                });
+              } else if (m.type === "timeline_snapshot") {
+                mapped.push({
+                  type: "timeline_snapshot",
+                  tasks: m.metadata?.tasks || [],
+                  requiresInput: m.metadata?.requiresInput
+                });
                 mapped.push({
                   type: 'orchestrator',
                   content: m.content
@@ -1337,6 +1323,10 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           
           if (item.type === 'calendar_snapshot') return (
              <NurotraCalendarSnapshot key={index} scheduledAt={item.scheduledAt} taskTitle={item.taskTitle} taskId={item.taskId} isHistory={item.isHistory} />
+          );
+
+          if (item.type === 'timeline_snapshot') return (
+             <NurotraTimelineSnapshot key={index} tasks={item.tasks} requiresInput={item.requiresInput} />
           );
 
           if (item.type === 'time_scheduled') return (

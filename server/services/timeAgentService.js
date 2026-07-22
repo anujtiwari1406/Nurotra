@@ -7,6 +7,7 @@ const Contact = require('../models/Contact');
 const OrchestraSchedule = require('../models/OrchestraSchedule');
 const { parseRelativeTime } = require('../utils/timeHelper');
 const TimeTask = require('../models/TimeTask');
+const ScheduledTask = require('../models/ScheduledTask');
 const OpenAI = require("openai");
 
 let _openai = null;
@@ -345,4 +346,57 @@ User Message: "${prompt}"
     };
 };
 
-module.exports = { planTask, scheduleMission, processUserPrompt };
+/**
+ * 3. Worker to poll and execute Scheduled Tasks (All-Day Orchestration)
+ * Should be called once on server startup.
+ */
+const startScheduledTaskWorker = () => {
+    console.log('⏱️ Scheduled Task Worker started. Monitoring queue for all-day commands.');
+    
+    // Poll every minute
+    setInterval(async () => {
+        try {
+            const now = new Date();
+            const pendingTasks = await ScheduledTask.find({
+                status: 'pending',
+                scheduledTime: { $lte: now }
+            });
+
+            if (pendingTasks.length > 0) {
+                console.log(`[TimeAgent] Found ${pendingTasks.length} pending tasks to execute now.`);
+                const { runMission } = require('../controllers/orchestratorController');
+
+                for (const task of pendingTasks) {
+                    try {
+                        task.status = 'running';
+                        await task.save();
+
+                        // Fire off the actual mission autonomously
+                        console.log(`[TimeAgent] Executing Autonomous Task: ${task.rawPrompt}`);
+                        // Fake a request object to reuse runMission
+                        await runMission({
+                            prompt: task.rawPrompt,
+                            userId: task.userId,
+                            history: [],
+                            sendUpdate: () => {}, // Silent execution or push notification service
+                            skipSaveUserMessage: true,
+                            isAutonomousFailsafe: true
+                        });
+
+                        task.status = 'completed';
+                        task.executedAt = new Date();
+                        await task.save();
+                    } catch (err) {
+                        console.error(`[TimeAgent] Autonomous Execution failed for task ${task._id}:`, err);
+                        task.status = 'failed';
+                        await task.save();
+                    }
+                }
+            }
+        } catch (error) {
+            console.error('[TimeAgent] Queue Worker error:', error);
+        }
+    }, 60 * 1000);
+};
+
+module.exports = { planTask, scheduleMission, processUserPrompt, startScheduledTaskWorker };

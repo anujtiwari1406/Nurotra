@@ -192,6 +192,9 @@ connectDB().then(() => {
 
             // Start Proactive Agency background listener
             require("./services/orchestratorService").startProactiveAgency();
+
+            // Start Scheduled Task Worker (All-Day Multi-Task Orchestration)
+            require("./services/timeAgentService").startScheduledTaskWorker();
         }
     });
 });

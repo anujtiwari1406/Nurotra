@@ -6,8 +6,10 @@ const actionExecutionService = require('../services/actionExecutionService');
 const timeAgentController = require('./timeAgentController');
 const orchestratorChatController = require('./orchestratorChatController');
 const intentAnalyzer = require('../services/agents/intentAnalyzer');
+const multiIntentDispatcher = require('../services/multiIntentDispatcher');
 const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper');
 const TimeTask = require('../models/TimeTask');
+const ScheduledTask = require('../models/ScheduledTask');
 
 const emitEndSessionDebrief = async (userId, sendUpdate) => {
     try {
@@ -121,6 +123,140 @@ const executeTask = async (req, res) => {
     };
 
     try {
+        // [NEW] Triage Reply Interceptor
+        const pendingTriageTasks = await ScheduledTask.find({ userId, status: 'requires_input' });
+        if (pendingTriageTasks.length > 0) {
+            
+            const aiService = require('../services/aiService');
+            const checkPrompt = `
+You have queued tasks waiting for missing details:
+${pendingTriageTasks.map(t => `- Task ID: ${t._id}, Need: ${t.clarificationPrompt}`).join('\\n')}
+
+User's new message: "${prompt}"
+
+Does the user's message provide info for ANY of these tasks, OR does it tell you to ignore/skip the missing details (e.g., "just go with it", "ignore it", "no more details")?
+If YES (it is a reply providing context OR refusing to provide more context):
+Output strict JSON:
+{
+  "isReply": true,
+  "updates": [
+    {
+      "taskId": "<task id>",
+      "isFullyAnswered": <true or false. Set to TRUE if the user answered the missing questions, OR if they explicitly told you to ignore/skip the remaining questions (e.g. "just go with it"). If they only answered ONE question and didn't tell you to ignore the rest, set to FALSE.>,
+      "remainingQuestions": "<if false, what is strictly required and still missing?>",
+      "extractedDetails": "<the details they provided, or 'User declined to provide more details'>"
+    }
+  ],
+  "message": "<Generate a short conversational response confirming receipt. If all tasks are now fully answered, just say 'Great, I have everything I need!' Do NOT ask more questions unless absolutely necessary.>"
+}
+
+If NO (it is a completely unrelated brand new task, like 'search the web'):
+Output strict JSON: {"isReply": false}
+`;
+            let triageCheckStr = await aiService.generateWithFallback(prompt, checkPrompt, [], [], { forceJson: true });
+            triageCheckStr = triageCheckStr.replace(/```json|```/g, "").trim();
+            try {
+                const parsedCheck = JSON.parse(triageCheckStr);
+                if (parsedCheck.isReply) {
+                    sendUpdate('narrative', 'Processing triage reply...', true);
+                    
+                    if (parsedCheck.updates && parsedCheck.updates.length > 0) {
+                        for (const update of parsedCheck.updates) {
+                            const taskToUpdate = pendingTriageTasks.find(t => t._id.toString() === update.taskId);
+                            if (taskToUpdate) {
+                                taskToUpdate.rawPrompt += ` (User details: ${update.extractedDetails})`;
+                                if (update.isFullyAnswered) {
+                                    taskToUpdate.status = 'pending';
+                                } else {
+                                    taskToUpdate.status = 'requires_input';
+                                    taskToUpdate.clarificationPrompt = update.remainingQuestions;
+                                }
+                                await taskToUpdate.save();
+                            }
+                        }
+                    } else {
+                        // Fallback if AI didn't provide specific updates array
+                        for (const t of pendingTriageTasks) {
+                            t.rawPrompt += ` (User context: ${prompt})`;
+                            t.status = 'pending';
+                            await t.save();
+                        }
+                    }
+                    
+                    const finalMsg = parsedCheck.message || "I've noted those details. Please provide any remaining missing info.";
+                    sendUpdate('chatter', finalMsg, false, { agent: 'orchestrator', role: 'assistant' });
+                    
+                    if (chatId) {
+                        await orchestratorChatController.saveMessage(chatId, null, finalMsg);
+                    }
+                    sendUpdate('complete', 'Triage reply processed.', true, { chatId });
+                    return res.end();
+                }
+            } catch (e) {
+                console.error('[Orchestrator] Failed to parse triage check:', e);
+            }
+        }
+
+        // [NEW] Multi-Intent Dispatcher Interception
+        sendUpdate('narrative', 'Analyzing prompt for multi-task / temporal constraints...', true);
+        const subTasks = await multiIntentDispatcher.splitPromptIntents(prompt, history);
+        
+        const isMultiTask = subTasks.length > 1;
+        const hasFutureTasks = subTasks.some(t => t.execution_time && t.execution_time.toLowerCase() !== 'now');
+
+        if (isMultiTask || hasFutureTasks) {
+            sendUpdate('narrative', 'All-day command detected. Generating schedule timeline...', true);
+            
+            // Analyze each task for vagueness (Phase 4 Triage Mode)
+            const scheduledTasks = [];
+            for (const t of subTasks) {
+                // Run intentAnalyzer to check for vagueness
+                const analysis = await intentAnalyzer.analyzeIntent(t.raw_prompt, history, [], getTemporalContext());
+                let scheduledAt = new Date();
+                if (t.execution_time && t.execution_time.toLowerCase() !== 'now') {
+                    scheduledAt = parseRelativeTime(t.execution_time) || new Date();
+                }
+
+                const taskDoc = new ScheduledTask({
+                    userId,
+                    rawPrompt: t.raw_prompt,
+                    targetAgent: t.target_agent,
+                    scheduledTime: scheduledAt,
+                    status: analysis.is_vague ? 'requires_input' : 'pending',
+                    missingMetadataKeys: [], // Could extract from analysis if needed
+                    clarificationPrompt: analysis.clarification_prompt,
+                    taskPayload: analysis
+                });
+                await taskDoc.save();
+                scheduledTasks.push(taskDoc);
+            }
+            
+            const hasVagueTasks = scheduledTasks.some(t => t.status === 'requires_input');
+            
+            // Emit the timeline view
+            sendUpdate('timeline_snapshot', 'Daily Schedule Generated', false, { 
+                tasks: scheduledTasks,
+                requires_input: hasVagueTasks
+            });
+            
+            if (hasVagueTasks) {
+                const vaguePrompts = scheduledTasks.filter(t => t.status === 'requires_input').map(t => `- For "${t.rawPrompt}": ${t.clarificationPrompt}`).join('\\n');
+                const triageMsg = `I've scheduled your day, but I need a few details before I can execute everything:\\n${vaguePrompts}\\n\\nPlease provide these details now so I can prepare the tasks for execution.`;
+                sendUpdate('chatter', triageMsg, false, { agent: 'orchestrator', role: 'assistant' });
+                
+                // Save chat message
+                if (chatId) {
+                    await orchestratorChatController.saveMessage(chatId, null, triageMsg);
+                }
+            } else {
+                sendUpdate('chatter', "Your tasks for the day are locked in. I will execute them silently and notify you when complete.", false, { agent: 'orchestrator', role: 'assistant' });
+            }
+            
+            sendUpdate('complete', 'Schedule generated successfully.', true, { chatId });
+            return res.end();
+        }
+
+        // If single task and meant for 'now', run normal mission
         await runMission({
             prompt,
             history,
@@ -129,7 +265,6 @@ const executeTask = async (req, res) => {
             uploadedFiles,
             sendUpdate,
             user: req.user,
-            // Skip saving user message if the Guard Layer (/intent) already saved it
             skipSaveUserMessage: guardAlreadySaved
         });
         res.end();
