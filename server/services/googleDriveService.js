@@ -1,5 +1,6 @@
 const { google } = require('googleapis');
 const stream = require('stream');
+const { getBackendUrl } = require("../utils/urlHelper");
 
 /**
  * Google Drive Service
@@ -11,7 +12,7 @@ class GoogleDriveService {
      * Get authenticated Drive client for a user
      */
     getDriveClient(user) {
-        const backendUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || (process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000");
+        const backendUrl = getBackendUrl();
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,
             process.env.GOOGLE_CLIENT_SECRET,

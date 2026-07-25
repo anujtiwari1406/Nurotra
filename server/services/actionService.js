@@ -1,5 +1,6 @@
 const { google } = require('googleapis');
 const axios = require('axios');
+const { getBackendUrl } = require("../utils/urlHelper");
 
 /**
  * Action Service: Handles real-world tool interactions with Error Recovery & Retries.
@@ -60,7 +61,7 @@ class ActionService {
      * Helper: Get Google Auth Client
      */
     getGoogleClient(user) {
-        const backendUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || (process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000");
+        const backendUrl = getBackendUrl();
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,
             process.env.GOOGLE_CLIENT_SECRET,

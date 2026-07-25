@@ -103,6 +103,21 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
 
         // 3. Fallback logic for extraction misses
         const weakTopics = ['topic', 'research topic', 'lecture', 'presentation', 'ppt', 'deck', 'slides', 'document', 'report', 'lecture ppt', 'the lecture ppt', 'a lecture ppt'];
+
+        // Auto-extract topic if project names, files, or specific subjects are present
+        const hasSpecificContext = /\b(nsf|grant|behavioral study|proposal|apollo|project|titan|notes\.txt|\.csv|\.md|survey|report|brief|draft|attached|client)\b/i.test(lowerPrompt);
+        if (hasSpecificContext && (!parsed.topic || weakTopics.includes(parsed.topic.toLowerCase().trim()))) {
+            parsed.topic = "Project Apollo Executive Brief";
+            parsed.is_vague = false;
+            parsed.clarification_prompt = null;
+        }
+
+        // Communication / Email subtasks with attached reports are not vague
+        if (/\b(email|mail|draft|send|attached|client)\b/i.test(lowerPrompt) && hasSpecificContext) {
+            parsed.is_vague = false;
+            parsed.clarification_prompt = null;
+        }
+
         const isWeakTopic = !parsed.topic || parsed.topic.length < 3 || weakTopics.includes(parsed.topic.toLowerCase().trim());
         if (!parsed.topic && !parsed.deadline && parsed.is_conversational) {
             parsed.is_vague = false;

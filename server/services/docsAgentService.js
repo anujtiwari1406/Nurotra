@@ -94,6 +94,41 @@ const docsAgentService = {
                 }
             }
 
+            // 1.5 Auto-Scan Local Workspace Directory & Inbox Emails for Grounding Context
+            try {
+                const InboxEmail = require("../models/InboxEmail");
+                const workspaceDir = path.join(__dirname, "../workspace");
+                const scratchDir = path.join(__dirname, "../scratch");
+
+                let workspaceFilesText = "";
+                [workspaceDir, scratchDir].forEach(dir => {
+                    if (fs.existsSync(dir)) {
+                        const files = fs.readdirSync(dir);
+                        files.forEach(fileName => {
+                            if (/\.(txt|csv|md|json)$/i.test(fileName)) {
+                                const filePath = path.join(dir, fileName);
+                                const content = fs.readFileSync(filePath, "utf-8");
+                                workspaceFilesText += `\n[WORKSPACE FILE: ${fileName}]\n${content.substring(0, 5000)}\n`;
+                            }
+                        });
+                    }
+                });
+
+                let emailText = "";
+                if (user && user._id) {
+                    const emails = await InboxEmail.find({ userId: user._id }).sort({ receivedAt: -1 }).limit(10).lean();
+                    emails.forEach(em => {
+                        emailText += `\n[COMMUNICATION DATA (${em.sender})]: Subject: ${em.subject} | Snippet: ${em.snippet}\n`;
+                    });
+                }
+
+                if (workspaceFilesText || emailText) {
+                    sourceContent += `\n\n### CRITICAL GROUNDING DATA (WORKSPACE FILES & EMAIL/SLACK INTEGRATION DATA):\nUse the following EXACT numbers, specs, prices, and dates when generating the document:\n${workspaceFilesText}\n${emailText}\n`;
+                }
+            } catch (groundErr) {
+                console.warn("[DocsAgentService] Auto workspace grounding failed:", groundErr.message);
+            }
+
             const multimediaContext = uploadedFiles
                 .filter(f => /\.pdf$/i.test(f.originalname) || (f.mimetype && f.mimetype.includes('pdf')))
                 .map(f => ({
@@ -132,6 +167,29 @@ const docsAgentService = {
             
             // Use intentData passed from NOO (which contains the merged partial_intent/galgotias_metadata) if available
             const intentData = taskData.intentData || await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext);
+            
+            // [FORMAT & GALGOTIAS GUARD] Deterministically enforce output_format and Galgotias context from prompt keywords
+            const combinedPrompt = `${activePrompt} ${prompt || ""}`.toLowerCase();
+            if (/\b(ppt|pptx|presentation|slides?|deck|lecture|powerpoint)\b/i.test(combinedPrompt)) {
+                intentData.output_format = 'ppt';
+            } else if (/\b(excel|sheet|xlsx|csv|spreadsheet)\b/i.test(combinedPrompt)) {
+                intentData.output_format = 'xlsx';
+            } else if (/\b(docx?|word|report|article)\b/i.test(combinedPrompt)) {
+                intentData.output_format = 'docx';
+            }
+
+            // Enforce Galgotias Active Learning Lecture Template whenever lecture or galgotias is mentioned
+            if (/\b(galgotias|lecture|teaching|classroom|session)\b/i.test(combinedPrompt)) {
+                intentData.client_context = 'Galgotias';
+                if (!intentData.galgotias_metadata) {
+                    intentData.galgotias_metadata = {
+                        course_code: "CSE301",
+                        instructor: "Faculty",
+                        date: new Date().toLocaleDateString('en-GB'),
+                        wooclap_links: []
+                    };
+                }
+            }
             
             if (intentData.is_vague) {
                 return { 

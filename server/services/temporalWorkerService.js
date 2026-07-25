@@ -3,6 +3,7 @@ const OrchestraSchedule = require('../models/OrchestraSchedule');
 const TimeTask = require('../models/TimeTask');
 const User = require('../models/User');
 const orchestratorController = require('../controllers/orchestratorController');
+const { getBackendUrl, getClientUrl } = require("../utils/urlHelper");
 
 const connection = {
     host: process.env.REDIS_HOST || '127.0.0.1',
@@ -233,8 +234,8 @@ class TemporalWorkerService {
             }
 
             const sendEmail = require('../utils/sendEmail');
-            const clientURL = process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',')[0].trim() : "http://localhost:5173";
-            const apiURL = process.env.API_URL ? process.env.API_URL.split(',')[0].trim().replace(/\/api$/, "") : "http://localhost:5000";
+            const clientURL = getClientUrl();
+            const apiURL = getBackendUrl();
 
             if (timeTask.isDelegatable) {
                 // DIGITAL: Nurotra autonomously executes it!

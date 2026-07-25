@@ -2,6 +2,7 @@ const CommunicationAdapter = require("../CommunicationAdapter");
 const { google } = require("googleapis");
 const MailComposer = require("nodemailer/lib/mail-composer");
 const User = require("../../../models/User");
+const { getBackendUrl } = require("../../../utils/urlHelper");
 
 class EmailAdapter extends CommunicationAdapter {
     /**
@@ -14,8 +15,7 @@ class EmailAdapter extends CommunicationAdapter {
             throw new Error("Gmail is not connected for this user. Please click 'Connect Gmail' in the Nurotra dashboard first.");
         }
 
-        // Redirect URI must match the one registered in Google Cloud Console
-        const backendUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || (process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000");
+        const backendUrl = getBackendUrl();
 
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,

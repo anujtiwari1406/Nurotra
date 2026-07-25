@@ -22,7 +22,9 @@ function attemptSync() {
                 chrome.runtime.sendMessage({
                     type: 'AUTO_SYNC',
                     token: user.token,
-                    userId: user._id
+                    userId: user._id,
+                    apiUrl: window.location.origin === 'http://localhost:5173' ? 'http://localhost:5000' : window.location.origin,
+                    dashboardUrl: window.location.origin
                 }, (response) => {
                     if (chrome.runtime.lastError) return; // ignore
                     if (response && response.success) {

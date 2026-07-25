@@ -1,4 +1,5 @@
 import { useReducer, useCallback, useState } from 'react';
+import { API_BASE_URL } from '../config';
 
 /**
  * Reducer for managing chat state.
@@ -57,7 +58,7 @@ export function useAgentChat(initialGreeting = "Hello! I'm your Communication Ag
       const userData = localStorage.getItem('nurotra_user');
       const token = userData ? JSON.parse(userData).token : null;
       
-      const response = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:5000') + '/api/communication/chat', {
+      const response = await fetch(API_BASE_URL + '/api/communication/chat', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

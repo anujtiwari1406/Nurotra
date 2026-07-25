@@ -11,7 +11,7 @@ const agentResourceService = require("../services/agentResourceService");
 const systemLoggerService = require("../services/systemLoggerService");
 const browserAgentService = require("../services/browserAgentService");
 const { executeStep, mapStepToExecutor } = require("../services/actionExecutionService");
-const SystemExecutionLog = require("../models/SystemExecutionLog");
+const { getBackendUrl, getClientUrl } = require("../utils/urlHelper");
 
 const DEV_USER_ID = new mongoose.Types.ObjectId("000000000000000000000001");
 
@@ -1592,7 +1592,7 @@ const sendExecutionSummary = async (email, wf, summary, sections, evidenceUrl) =
                 ` : ''}
 
                 <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; text-align: center;">
-                    <a href="https://nurotra.online/action-agent" style="background: #6c5ce7; color: #fff; padding: 12px 24px; border-radius: 30px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">View full Activity Feed</a>
+                    <a href="${getClientUrl()}/action-agent" style="background: #6c5ce7; color: #fff; padding: 12px 24px; border-radius: 30px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">View full Activity Feed</a>
                 </div>
             </div>
             <div style="background: #f4f4f4; padding: 20px; text-align: center; font-size: 11px; color: #999;">
@@ -1617,7 +1617,7 @@ exports.sendActionApprovalRequest = async (wf, step, recipient) => {
     const sendEmail = require("../utils/sendEmail");
     const subject = `⚠️ Confirmation Required: ${wf.title}`;
     const autoAcceptStr = wf.autoAcceptAt ? new Date(wf.autoAcceptAt).toLocaleTimeString() : "15 minutes";
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+    const clientUrl = getClientUrl();
     
     const message = `
         <div style="font-family: sans-serif; max-width: 600px; border: 1px solid #eee; padding: 20px; border-radius: 10px;">

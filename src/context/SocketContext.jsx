@@ -6,8 +6,9 @@ import { useNuroCore } from './NuroCoreContext';
 
 const SocketContext = createContext();
 
-// Use environment variable or fallback for socket URL
-const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+import { API_BASE_URL } from '../config';
+
+const SOCKET_URL = API_BASE_URL;
 
 export const SocketProvider = ({ children }) => {
     const { user, token } = useAuth();

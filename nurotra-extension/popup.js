@@ -3,7 +3,7 @@
  * Handles user interaction — connect, disconnect, status display
  */
 
-const BACKEND_URL = 'http://localhost:5000';
+let BACKEND_URL = 'http://localhost:5000';
 
 const connectSection = document.getElementById('connect-section');
 const disconnectSection = document.getElementById('disconnect-section');
@@ -20,6 +20,16 @@ const currentJobName = document.getElementById('current-job-name');
 
 // ─── LOAD STATE ───
 document.addEventListener('DOMContentLoaded', async () => {
+    chrome.storage.local.get(['backendUrl', 'dashboardUrl'], (result) => {
+        if (result.backendUrl) {
+            BACKEND_URL = result.backendUrl;
+        }
+        const dashboardLink = document.querySelector('.footer a');
+        if (dashboardLink) {
+            dashboardLink.href = result.dashboardUrl || result.backendUrl?.replace(/:5000$/, ':5173') || 'http://localhost:5173';
+        }
+    });
+
     const status = await getExtensionStatus();
     
     if (status.connected) {

@@ -17,11 +17,14 @@ You are the Nurotra Multi-Intent Dispatcher (The Brain).
 Your job is to read a complex user prompt and split it into an array of distinct, independent tasks.
 
 CRITICAL RULES:
-1. If the prompt contains ONLY ONE task (e.g., "Write an essay"), return an array with exactly one object.
-2. If the prompt contains MULTIPLE tasks (e.g., "Send an email at 10am AND create a doc at 2pm"), split them.
-3. Extract any specific temporal constraints (e.g., "at 10 AM", "by 3 PM", "in 1 hour") into the 'execution_time' field. If no time is specified, set 'execution_time' to "now".
+1. If the prompt contains tasks with DIFFERENT explicit execution times (e.g. Step 1 is immediate/now, Step 2 is "before 12:30 am", Step 3 is "before 1:30 am"), SPLIT them into separate task objects so Nurotra can execute immediate tasks now and schedule future tasks for later.
+2. If all steps in a multi-step instruction share the SAME time or have NO explicit times, keep them as a single unified task workflow with execution_time = "now".
+3. TIME EXTRACTION RULE (STRICT):
+   - ONLY set 'execution_time' to a specific time if THAT SPECIFIC SUB-TASK explicitly contains a time constraint inside its own text (e.g., "before 9:50 am").
+   - DO NOT copy or infer execution times from neighboring steps!
+   - If a sub-task (e.g. "Search my Slack and Gmail history") does NOT state its own time constraint, set 'execution_time' to "now".
 4. Identify the target agent: "docs_agent", "communication_agent", "time_agent", or "action_agent".
-5. Keep the 'raw_prompt' as the pure instruction for that specific task.
+5. Keep the 'raw_prompt' clear and self-contained with necessary context.
 
 Output STRICT JSON matching this schema:
 {
@@ -39,8 +42,21 @@ Output STRICT JSON matching this schema:
         let text = await aiService.generateWithFallback(prompt, systemPrompt, [], [], { forceJson: true });
         text = text.replace(/```json|```/g, "").trim();
         const parsed = JSON.parse(text);
-        
-        return parsed.tasks || [];
+        const tasks = parsed.tasks || [];
+
+        // Deterministic Post-Processor: Verify each task's raw_prompt actually contains a time keyword.
+        // If it doesn't, override execution_time to "now" so immediate tasks execute in real-time!
+        const timePattern = /\b(at|by|before|after|until|today|tomorrow|\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))\b/i;
+        for (const task of tasks) {
+            if (task.execution_time && task.execution_time.toLowerCase() !== 'now') {
+                if (!timePattern.test(task.raw_prompt)) {
+                    console.log(`[Dispatcher Sanitizer] Overriding hallucinated time "${task.execution_time}" -> "now" for task: "${task.raw_prompt}"`);
+                    task.execution_time = "now";
+                }
+            }
+        }
+
+        return tasks;
     } catch (error) {
         console.error("[Dispatcher] Failed to split intents:", error);
         // Fallback: Return as a single task if the LLM fails

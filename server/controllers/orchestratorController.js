@@ -10,6 +10,7 @@ const multiIntentDispatcher = require('../services/multiIntentDispatcher');
 const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper');
 const TimeTask = require('../models/TimeTask');
 const ScheduledTask = require('../models/ScheduledTask');
+const { getBackendUrl } = require("../utils/urlHelper");
 
 const emitEndSessionDebrief = async (userId, sendUpdate) => {
     try {
@@ -72,7 +73,7 @@ const buildCommPrompt = (originalPrompt, sharedContext) => {
         if (stepResult?.document?._id) {
             const docId = stepResult.document._id;
             const docName = stepResult.document.name || 'Generated Document';
-            const baseUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || process.env.VITE_API_URL || 'http://localhost:5000';
+            const baseUrl = getBackendUrl();
             docContext = `\n\n[DELIVERABLE CONTEXT]\nDocument ID: ${docId}\nDocument Name: ${docName}\nDownload Link: ${baseUrl}/api/workspace/download/${docId}`;
             break;
         }
@@ -124,8 +125,14 @@ const executeTask = async (req, res) => {
 
     try {
         // [NEW] Triage Reply Interceptor
+        const isNewCommand = prompt.length > 60 || /^\s*Nurotra/i.test(prompt) || /\b(1\.|2\.|step 1|search|generate|create|dispatch)\b/i.test(prompt);
+        if (isNewCommand) {
+            // Clean up any stale triage tasks from previous sessions
+            await ScheduledTask.deleteMany({ userId, status: 'requires_input' });
+        }
+
         const pendingTriageTasks = await ScheduledTask.find({ userId, status: 'requires_input' });
-        if (pendingTriageTasks.length > 0) {
+        if (!isNewCommand && pendingTriageTasks.length > 0) {
             
             const aiService = require('../services/aiService');
             const checkPrompt = `
@@ -204,55 +211,59 @@ Output strict JSON: {"isReply": false}
         const isMultiTask = subTasks.length > 1;
         const hasFutureTasks = subTasks.some(t => t.execution_time && t.execution_time.toLowerCase() !== 'now');
 
-        if (isMultiTask || hasFutureTasks) {
-            sendUpdate('narrative', 'All-day command detected. Generating schedule timeline...', true);
+        const immediateSubTasks = subTasks.filter(t => !t.execution_time || t.execution_time.toLowerCase() === 'now');
+        const futureSubTasks = subTasks.filter(t => t.execution_time && t.execution_time.toLowerCase() !== 'now');
+
+        if (futureSubTasks.length > 0) {
+            sendUpdate('narrative', `Detected ${immediateSubTasks.length} immediate task(s) and ${futureSubTasks.length} scheduled task(s)...`, true);
             
-            // Analyze each task for vagueness (Phase 4 Triage Mode)
             const scheduledTasks = [];
-            for (const t of subTasks) {
-                // Run intentAnalyzer to check for vagueness
-                const analysis = await intentAnalyzer.analyzeIntent(t.raw_prompt, history, [], getTemporalContext());
-                let scheduledAt = new Date();
-                if (t.execution_time && t.execution_time.toLowerCase() !== 'now') {
-                    scheduledAt = parseRelativeTime(t.execution_time) || new Date();
-                }
+            for (const t of futureSubTasks) {
+                let scheduledAt = parseRelativeTime(t.execution_time) || new Date();
 
                 const taskDoc = new ScheduledTask({
                     userId,
                     rawPrompt: t.raw_prompt,
-                    targetAgent: t.target_agent,
+                    targetAgent: t.target_agent || 'docs_agent',
                     scheduledTime: scheduledAt,
-                    status: analysis.is_vague ? 'requires_input' : 'pending',
-                    missingMetadataKeys: [], // Could extract from analysis if needed
-                    clarificationPrompt: analysis.clarification_prompt,
-                    taskPayload: analysis
+                    status: 'pending',
+                    missingMetadataKeys: [],
+                    clarificationPrompt: null,
+                    taskPayload: {
+                        raw_prompt: t.raw_prompt,
+                        target_agent: t.target_agent,
+                        execution_time: t.execution_time
+                    }
                 });
                 await taskDoc.save();
                 scheduledTasks.push(taskDoc);
             }
             
-            const hasVagueTasks = scheduledTasks.some(t => t.status === 'requires_input');
-            
-            // Emit the timeline view
-            sendUpdate('timeline_snapshot', 'Daily Schedule Generated', false, { 
+            // Emit schedule timeline for the future tasks
+            sendUpdate('timeline_snapshot', 'Scheduled Timeline Updated', false, { 
                 tasks: scheduledTasks,
-                requires_input: hasVagueTasks
+                requires_input: false
             });
             
-            if (hasVagueTasks) {
-                const vaguePrompts = scheduledTasks.filter(t => t.status === 'requires_input').map(t => `- For "${t.rawPrompt}": ${t.clarificationPrompt}`).join('\\n');
-                const triageMsg = `I've scheduled your day, but I need a few details before I can execute everything:\\n${vaguePrompts}\\n\\nPlease provide these details now so I can prepare the tasks for execution.`;
-                sendUpdate('chatter', triageMsg, false, { agent: 'orchestrator', role: 'assistant' });
-                
-                // Save chat message
-                if (chatId) {
-                    await orchestratorChatController.saveMessage(chatId, null, triageMsg);
-                }
+            sendUpdate('chatter', `📅 Locked in ${futureSubTasks.length} task(s) on your schedule. Executing immediate tasks now...`, false, { agent: 'orchestrator', role: 'assistant' });
+
+            // If there are immediate tasks, execute them NOW in real-time!
+            if (immediateSubTasks.length > 0) {
+                const immediatePrompt = immediateSubTasks.map(t => t.raw_prompt).join('\n');
+                await runMission({
+                    prompt: immediatePrompt,
+                    history,
+                    chatId,
+                    userId,
+                    uploadedFiles,
+                    sendUpdate,
+                    user: req.user,
+                    skipSaveUserMessage: guardAlreadySaved,
+                    context: { isImmediate: true }
+                });
             } else {
-                sendUpdate('chatter', "Your tasks for the day are locked in. I will execute them silently and notify you when complete.", false, { agent: 'orchestrator', role: 'assistant' });
+                sendUpdate('complete', 'Tasks scheduled successfully.', true, { chatId });
             }
-            
-            sendUpdate('complete', 'Schedule generated successfully.', true, { chatId });
             return res.end();
         }
 
@@ -369,9 +380,9 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         mergedIntentData = {
             ...prev,
             ...analyzerResult,
-            topic: prev.topic || analyzerResult.topic,
-            output_format: prev.output_format || analyzerResult.output_format,
-            audience: prev.audience || analyzerResult.audience,
+            topic: analyzerResult.topic || prev.topic,
+            output_format: analyzerResult.output_format || prev.output_format,
+            audience: analyzerResult.audience || prev.audience,
             purpose: prev.purpose || analyzerResult.purpose,
             // Merge galgotias_metadata specifically, preventing nulls from overriding existing values
             galgotias_metadata: {
@@ -467,7 +478,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     // STEP 0: Omnipresent Task Capture (Time Agent)
     // Moved here AFTER Intent Analysis so we can save the mergedIntentData if Time Agent interrupts!
-    if (!sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
+    if (!sharedContext.isResumed && !sharedContext.isAutonomousFailsafe && !sharedContext.isImmediate) {
         const timeAgentService = require('../services/timeAgentService');
         try {
             const timeResponse = await timeAgentService.processUserPrompt(userId, prompt, history);
@@ -679,6 +690,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             }
 
             sharedContext.outputs[`step_${task.step}`] = result;
+            sendUpdate('subtask_complete', `✓ Step ${task.step} (${agentLabel}) completed`, false);
         } catch (err) {
             console.error(`[NOO] Agent ${agent} failed:`, err);
             sharedContext.outputs[`step_${task.step}`] = { success: false, error: err.message };

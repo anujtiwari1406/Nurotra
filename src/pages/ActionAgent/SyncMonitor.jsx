@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import io from 'socket.io-client';
 import api from '../../services/apiService';
+import { API_BASE_URL } from '../../config';
 
 const PLATFORM_ICONS = {
     "WhatsApp": <Globe size={14} className="plat-icon wa" />,
@@ -59,9 +60,7 @@ const SyncMonitor = () => {
         fetchInitialData();
 
         // Socket Integration with Auth Handshake
-        const socketUrl = window.location.origin.includes('localhost') 
-            ? (import.meta.env.VITE_API_URL || 'http://localhost:5000') + '' 
-            : window.location.origin.replace('//www.', '//'); 
+        const socketUrl = API_BASE_URL;
         
         const token = localStorage.getItem('token');
         const socket = io(socketUrl, {

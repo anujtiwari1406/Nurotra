@@ -8,7 +8,7 @@
  * 4. Reports results back to the Nurotra backend
  */
 
-const BACKEND_URL = 'http://localhost:5000';
+let BACKEND_URL = 'http://localhost:5000';
 const POLL_INTERVAL_MS = 3000;
 
 let authToken = null;
@@ -37,9 +37,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === 'AUTO_SYNC') {
+        const updates = {};
+        if (message.apiUrl) {
+            BACKEND_URL = message.apiUrl.replace(/\/$/, '');
+            updates.backendUrl = BACKEND_URL;
+            console.log(`[Nurotra] Dynamic backend URL synced: ${BACKEND_URL}`);
+        }
+        if (message.dashboardUrl) {
+            updates.dashboardUrl = message.dashboardUrl.replace(/\/$/, '');
+        }
+        if (Object.keys(updates).length > 0) {
+            chrome.storage.local.set(updates);
+        }
         autoAuth(message.token, message.userId).then(success => {
             sendResponse({ success });
         });
+        return true;
     }
 
     if (message.type === 'GET_STATUS') {
@@ -77,7 +90,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 // ─── AUTH PERSISTENCE ───
 async function loadAuth() {
-    const data = await chrome.storage.local.get(['authToken', 'userId']);
+    const data = await chrome.storage.local.get(['authToken', 'userId', 'backendUrl']);
+    if (data.backendUrl) {
+        BACKEND_URL = data.backendUrl;
+        console.log(`[Nurotra] Restored backend URL: ${BACKEND_URL}`);
+    }
     if (data.authToken && data.userId) {
         authToken = data.authToken;
         userId = data.userId;

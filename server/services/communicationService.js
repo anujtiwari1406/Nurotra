@@ -9,6 +9,7 @@ const actionService = require("./actionService");
 const User = require("../models/User");
 const NuroMemory = require("../models/NuroMemory");
 const mongoose = require("mongoose");
+const { getBackendUrl } = require("../utils/urlHelper");
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -304,13 +305,42 @@ async function dispatchOutput(userId, deliveryData) {
 
 // ─── §2.1 MESSAGE EXECUTION ────────────────────────────────────────────────
 async function executeSendMessage(userId, data) {
-    const { recipients = [], subject, body, platform = "email", attachments = [] } = data;
+    let { recipients = [], subject, body, platform = "email", attachments = [] } = data;
 
     if (!recipients.length || !body) {
         return {
             success: false,
             message: "I need a recipient and message content. Who should I send this to, and what should I say?"
         };
+    }
+
+    // Auto-resolve attachments from WorkspaceFile if prompt/subject/body references a report or document
+    if ((!attachments || attachments.length === 0) && userId) {
+        const isAttachmentRequested = /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(body || "") || 
+                                     /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(subject || "") ||
+                                     /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(data.context || "");
+        if (isAttachmentRequested) {
+            try {
+                const WorkspaceFile = require("../models/WorkspaceFile");
+                const latestFile = await WorkspaceFile.findOne({ userId }).sort({ createdAt: -1 });
+                if (latestFile && latestFile.fileData) {
+                    const mimeMap = {
+                        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                        'pdf': 'application/pdf'
+                    };
+                    attachments = [{
+                        filename: latestFile.fileName,
+                        content: latestFile.fileData,
+                        contentType: mimeMap[latestFile.fileType] || 'application/octet-stream'
+                    }];
+                    console.log(`[CommService] AUTO-ATTACHED latest WorkspaceFile: ${latestFile.fileName} (${latestFile.fileData.length} bytes) for user ${userId}`);
+                }
+            } catch (attachErr) {
+                console.error("[CommService] Auto-attachment resolution failed:", attachErr);
+            }
+        }
     }
 
     const results = [];
@@ -511,16 +541,21 @@ async function draftContextual(userId, data, history = []) {
             ? safeHistory.slice(-5).map(m => `${m.role}: ${m.content}`).join('\\n') 
             : "";
 
-        const draftPrompt = `Draft a professional but warm email leveraging the details discussed below. Make sure to apply any specific tone, instructions, or changes the user requested recently.
+        const draftPrompt = `You are drafting a professional email THAT THE USER WILL SEND TO THE RECIPIENT (${recipients.join(", ") || 'the recipient'}).
+
+CRITICAL RULES:
+- Address the recipient appropriately (e.g. "Dear Student/Colleague" or "Hi [Name]"). NEVER address the email to "Nurotra"!
+- DO NOT include phrases like "I would appreciate your approval before sending" in the body text. You are writing the email FOR the recipient.
+- Clearly summarize the topic, presentation, or document being shared.
 
 Current Context/Topic: ${context}
 ${body ? `User specific instructions: ${body}` : ""}
 ${recipients.length ? `Recipients: ${recipients.join(", ")}` : ""}
 
-Recent Conversation History (use this for tone, context, and requested edits):
+Recent Conversation History:
 ${historyText}
 
-Write ONLY the finalized email body. Keep it structured, action-oriented, and perfectly aligned with the user's constraints.`;
+Write ONLY the finalized email body. Keep it clear, professional, and well-structured.`;
 
         const response = await openai.chat.completions.create({
             model: "gpt-4o-mini",
@@ -1414,7 +1449,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 for (const stepResult of Object.values(context.outputs)) {
                     if (stepResult?.document?._id) {
                         const docId = stepResult.document._id;
-                        const baseUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || process.env.VITE_API_URL || 'http://localhost:5000';
+                        const baseUrl = getBackendUrl();
                         docLink = `${baseUrl}/api/workspace/download/${docId}`;
                         console.log('[CommService] ✅ Doc link from sharedContext:', docLink);
                         break;
@@ -1434,7 +1469,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
                         const resultData = JSON.parse(jsonPart);
                         const docId = resultData.document?._id;
                         if (docId) {
-                            const baseUrl = process.env.BACKEND_URL || process.env.API_URL?.split(',')[0].trim().replace(/\/api$/, "") || process.env.VITE_API_URL || 'http://localhost:5000';
+                            const baseUrl = getBackendUrl();
                             docLink = `${baseUrl}/api/workspace/download/${docId}`;
                         }
                     } catch (e) {

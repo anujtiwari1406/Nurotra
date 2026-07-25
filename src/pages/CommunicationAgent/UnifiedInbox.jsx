@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Mail, MessageSquare, Phone, RotateCw, Search, ArrowRightLeft, Clock, User, Reply, AlertCircle, RefreshCw, Instagram, Monitor } from "lucide-react";
 import "../../styles/communication_agent.css";
+import { API_BASE_URL } from "../../config";
 
 const UnifiedInbox = ({ onReply }) => {
   const [messages, setMessages] = useState([]);
@@ -16,7 +17,7 @@ const UnifiedInbox = ({ onReply }) => {
       if (!storedUser) throw new Error("Not authenticated");
       const token = JSON.parse(storedUser).token;
       
-      const res = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:5000') + '/api/communication/history?limit=50', {
+      const res = await fetch(API_BASE_URL + '/api/communication/history?limit=50', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       

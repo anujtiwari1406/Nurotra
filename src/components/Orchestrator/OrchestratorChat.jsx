@@ -465,7 +465,7 @@ const AgentResultCard = ({ entry }) => {
 
   const handleDownload = async (docId, docName) => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/workspace/download/${docId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/workspace/download/${docId}`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${user.token}`
@@ -863,6 +863,12 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             message: data.content
           }
         }
+      }]);
+    }
+    else if (data.phase === 'subtask_complete') {
+      setStream(prev => [...prev, {
+        type: 'subtask_complete',
+        content: data.content
       }]);
     }
     else if (data.phase === 'complete') {
@@ -1457,26 +1463,35 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             </div>
           );
           
+          if (item.type === 'subtask_complete') return (
+            <motion.div key={index} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} style={{ marginLeft: '47px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981', fontSize: '0.85rem', fontWeight: '600', background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '10px', padding: '8px 14px', width: 'fit-content' }}>
+              <span>{item.content || 'Step completed'}</span>
+            </motion.div>
+          );
+
           if (item.type === 'completion') return (
-            <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
-              <div className="completion-title">
+            <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} style={{ textAlign: 'left', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '20px', padding: '28px 32px', marginBottom: '24px', backdropFilter: 'blur(12px)' }}>
+              <div className="completion-title" style={{ textAlign: 'left', margin: 0, fontSize: '1.35rem', fontWeight: '800', color: '#10b981', letterSpacing: '-0.5px' }}>
                 {item.isScheduled ? 'Mission Scheduled' : 'Mission Accomplished'}
               </div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '20px' }}>The requested task has been finalized and verified by the Nurotra Workforce.</p>
+              <p style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '6px', marginBottom: '20px' }}>The requested task workflow has been finalized and verified by the Nurotra Workforce.</p>
               
               {item.result?.message && (
                 <div style={{ 
+                  textAlign: 'left',
                   background: 'rgba(255, 255, 255, 0.02)', 
-                  border: '1px solid rgba(255, 255, 255, 0.05)', 
+                  border: '1px solid rgba(255, 255, 255, 0.06)', 
                   borderRadius: '16px', 
                   padding: '24px',
                   marginBottom: '24px',
-                  fontSize: '1rem',
-                  lineHeight: '1.6',
-                  color: 'rgba(255, 255, 255, 0.9)'
+                  fontSize: '0.95rem',
+                  lineHeight: '1.65',
+                  color: 'rgba(255, 255, 255, 0.95)'
                 }}>
-                  <div style={{ fontSize: '0.7rem', fontWeight: '800', color: 'var(--accent-primary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '1.5px' }}>Final Mission Summary</div>
-                  <ReactMarkdown>{item.result.message}</ReactMarkdown>
+                  <div style={{ textAlign: 'left', fontSize: '0.75rem', fontWeight: '800', color: 'var(--accent-primary)', marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '1.5px' }}>Final Mission Summary</div>
+                  <div style={{ textAlign: 'left' }}>
+                    <ReactMarkdown>{item.result.message}</ReactMarkdown>
+                  </div>
                 </div>
               )}
 

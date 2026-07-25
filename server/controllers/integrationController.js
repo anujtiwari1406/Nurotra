@@ -1,17 +1,7 @@
 const { google } = require("googleapis");
 const User = require("../models/User");
 
-// Helper to create OAuth client
-// Determine backend URL dynamically based on the request host
-const getBackendUrl = (req) => {
-    if (process.env.BACKEND_URL) return process.env.BACKEND_URL;
-    if (req) {
-        // Trust x-forwarded-proto if behind a proxy (like Render/Heroku)
-        const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-        return `${protocol}://${req.get('host')}`;
-    }
-    return process.env.NODE_ENV === "production" ? "https://nurotra.online" : "http://localhost:5000";
-};
+const { getBackendUrl, getClientUrl } = require("../utils/urlHelper");
 
 const getOAuthClient = (req) => {
     return new google.auth.OAuth2(
@@ -91,7 +81,7 @@ exports.callbackGmail = async (req, res) => {
         });
 
         // Redirect back to frontend
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         res.redirect(`${clientUrl}/?gmail_connected=true`);
     } catch (error) {
         const fs = require('fs');
@@ -138,7 +128,7 @@ exports.callbackZoom = async (req, res) => {
             zoomRefreshToken: response.data.refresh_token
         });
 
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         res.redirect(`${clientUrl}/dashboard?zoom_connected=true`);
     } catch (error) {
         console.error("Zoom Callback Error:", error.response?.data || error.message);
@@ -171,7 +161,7 @@ exports.callbackMicrosoft = async (req, res) => {
     
     if (msError) {
         console.error(`[MicrosoftCallback] Error: ${msError}`);
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         return res.redirect(`${clientUrl}/dashboard?microsoft_error=${msError}`);
     }
     if (!code || !userId) return res.status(400).send("No code provided.");
@@ -199,7 +189,7 @@ exports.callbackMicrosoft = async (req, res) => {
             microsoftRefreshToken: response.data.refresh_token
         });
 
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         res.redirect(`${clientUrl}/dashboard?microsoft_connected=true`);
     } catch (error) {
         console.error("Microsoft Callback Error:", error.response?.data || error.message);
@@ -264,7 +254,7 @@ exports.callbackGoogleAgent = async (req, res) => {
             { upsert: true, new: true }
         );
 
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         res.redirect(`${clientUrl}/dashboard?agent_synced=google`);
     } catch (error) {
         console.error("Callback Google Agent Error:", error);
@@ -306,7 +296,7 @@ exports.callbackSlack = async (req, res) => {
 
     if (slackError) {
         console.error(`[SlackCallback] Slack denied access: ${slackError}`);
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         return res.redirect(`${clientUrl}/dashboard?slack_error=${slackError}`);
     }
 
@@ -352,7 +342,7 @@ exports.callbackSlack = async (req, res) => {
             slackUserId
         });
 
-        const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+        const clientUrl = getClientUrl();
         res.redirect(`${clientUrl}/dashboard?slack_connected=true`);
     } catch (error) {
         console.error("[SlackCallback] Error:", error.message);
