@@ -25,7 +25,7 @@ const SmartInboxWidget = () => {
     const fetchInbox = async () => {
         setLoading(true);
         try {
-            const res = await axios.get(`${API_BASE_URL}/api/communication/inbox?category=real&limit=15`, {
+            const res = await axios.get(`${API_BASE_URL}/api/communication/inbox?category=real&limit=5`, {
                 headers: { Authorization: `Bearer ${user.token}` }
             });
             if (res.data.success) {

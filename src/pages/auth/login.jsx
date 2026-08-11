@@ -12,6 +12,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [isWaitlisted, setIsWaitlisted] = useState(false);
   const [isGoogleAuth, setIsGoogleAuth] = useState(false);
   const processingRef = useRef(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -29,7 +30,11 @@ export default function Login() {
     }
 
     if (errorParam) {
-      setError(errorParam === 'EmailExists' ? "Account already exists with this email." : "Authentication Error.");
+      if (errorParam === 'WAITLISTED') {
+        setIsWaitlisted(true);
+      } else {
+        setError(errorParam === 'EmailExists' ? "Account already exists with this email." : "Authentication Error.");
+      }
       setSearchParams({}, { replace: true });
     }
 
@@ -123,45 +128,66 @@ export default function Login() {
 
       {/* Form */}
       <div className="auth-card">
-        {error && <p className="auth-error-msg">{error}</p>}
-        <form onSubmit={handleLogin} className="auth-form-full">
-          <input
-            type="email"
-            placeholder="Email"
-            className="auth-input"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            className="auth-input"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
+        {isWaitlisted ? (
+          <div className="waitlist-ui" style={{ textAlign: "center", padding: "30px 10px", color: "var(--text-color)" }}>
+            <h3 style={{ fontSize: "24px", fontWeight: "600", marginBottom: "15px" }}>Access Restricted</h3>
+            <p style={{ fontSize: "15px", lineHeight: "1.6", marginBottom: "15px", opacity: 0.8 }}>
+              Nurotra is currently in an exclusive beta phase strictly for professionals and researchers.
+            </p>
+            <p style={{ fontSize: "15px", lineHeight: "1.6", marginBottom: "25px", opacity: 0.8 }}>
+              Your email has been securely added to our waitlist. We will notify you as soon as access expands.
+            </p>
+            <button 
+              onClick={() => setIsWaitlisted(false)} 
+              className="btn-primary auth-btn" 
+              style={{ background: "var(--bg-secondary)", color: "var(--text-color)", border: "1px solid var(--border-color)" }}
+            >
+              Back to Login
+            </button>
+          </div>
+        ) : (
+          <>
+            {error && <p className="auth-error-msg">{error}</p>}
+            <form onSubmit={handleLogin} className="auth-form-full">
+              <input
+                type="email"
+                placeholder="Email"
+                className="auth-input"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                required
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                className="auth-input"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+              />
 
-          <button type="submit" className="btn-primary auth-btn">Login</button>
-        </form>
+              <button type="submit" className="btn-primary auth-btn">Login</button>
+            </form>
 
-        <div className="auth-separator">OR</div>
+            <div className="auth-separator">OR</div>
 
-        <button
-          onClick={() => {
-            window.location.href = GOOGLE_AUTH_URL;
-          }}
+            <button
+              onClick={() => {
+                window.location.href = GOOGLE_AUTH_URL;
+              }}
 
-          className="btn-secondary auth-btn btn-google"
-        >
-          <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="google-icon" />
-          Continue with Google
-        </button>
+              className="btn-secondary auth-btn btn-google"
+            >
+              <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="google-icon" />
+              Continue with Google
+            </button>
 
-        <p className="auth-switch">
-          Don’t have an account?{" "}
-          <span onClick={() => navigate("/signup")}>Sign Up</span>
-        </p>
+            <p className="auth-switch">
+              Don’t have an account?{" "}
+              <span onClick={() => navigate("/signup")}>Sign Up</span>
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

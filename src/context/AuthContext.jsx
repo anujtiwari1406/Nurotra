@@ -35,6 +35,11 @@ export function AuthProvider({ children }) {
             // verifyOtp will call setUser once they enter the code.
             return userData;
         } catch (error) {
+            if (error.response?.data?.isWaitlisted) {
+                const err = new Error(error.response.data.message);
+                err.isWaitlisted = true;
+                throw err;
+            }
             throw new Error(error.response?.data?.message || "Signup failed");
         }
     };

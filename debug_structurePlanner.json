@@ -1,0 +1,117 @@
+{
+  "sections": [
+    {
+      "title": "Presentation",
+      "objective": "Cover Page",
+      "layoutType": "TITLE_COVER"
+    },
+    {
+      "title": "Agenda",
+      "objective": "Outline the main topics of the session.",
+      "layoutType": "AGENDA",
+      "imageQuery": ""
+    },
+    {
+      "title": "Learning Outcomes",
+      "objective": "Define the key learning objectives for students.",
+      "layoutType": "LEARNING_OUTCOMES",
+      "imageQuery": ""
+    },
+    {
+      "title": "Neural Networks: Definition",
+      "objective": "Explain what neural networks are and their purpose in AI.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Neural Networks: Architecture",
+      "objective": "Detail the architecture of a typical neural network.",
+      "layoutType": "PROCESS_FLOW",
+      "imageQuery": ""
+    },
+    {
+      "title": "Neural Networks: Types",
+      "objective": "Compare different types of neural networks: Feedforward, Convolutional, and Recurrent.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Neural Networks: Applications",
+      "objective": "List various applications of neural networks in real-world scenarios.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Neural Networks: Advantages",
+      "objective": "Discuss the advantages of using neural networks over traditional algorithms.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Neural Networks: Challenges",
+      "objective": "Identify the challenges faced when implementing neural networks.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Deep Learning Applications: Definition",
+      "objective": "Define deep learning and its relation to machine learning.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Deep Learning Applications: Use Cases",
+      "objective": "Explore various use cases of deep learning in sectors like healthcare, finance, and entertainment.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Deep Learning Applications: Impact on Industries",
+      "objective": "Discuss how deep learning is transforming different industries.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Deep Learning Applications: Future Trends",
+      "objective": "Predict future trends in deep learning technology.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Model Ethics: Importance",
+      "objective": "Explain the importance of ethics in AI and machine learning.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Model Ethics: Ethical Considerations",
+      "objective": "Identify key ethical considerations when developing AI models.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Model Ethics: Bias in AI",
+      "objective": "Discuss the issue of bias in AI models and its implications.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Model Ethics: Regulatory Frameworks",
+      "objective": "Outline existing regulatory frameworks governing AI ethics.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Group Activity",
+      "objective": "Provide space for group activities related to the topics discussed.",
+      "layoutType": "EMPTY_ACTIVITY",
+      "imageQuery": ""
+    },
+    {
+      "title": "Reflection",
+      "objective": "Provide space for students to reflect on what they learned.",
+      "layoutType": "EMPTY_REVIEW",
+      "imageQuery": ""
+    }
+  ]
+}

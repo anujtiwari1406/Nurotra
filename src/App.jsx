@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation, useParams } from "react-router-dom";
-import Login from "./pages/auth/login";
-import Signup from "./pages/auth/signUp";
-import OtpVerify from "./pages/auth/OtpVerify";
+import GlobalAuthGuard from "./components/GlobalAuthGuard";
 import Header from "./components/Header";
 import Hero from "./components/Hero";
 import Categories from "./components/Categories";
@@ -72,9 +70,10 @@ export default function App() {
           <NuroInterrupt />
           {/* Global Email Digest Notification — works on any page */}
           <DigestNotification onOpenInbox={() => window.location.href = '/communication-agent'} />
-          <Routes>
+          <GlobalAuthGuard>
+            <Routes>
 
-            {/* MAIN LANDING PAGE */}
+              {/* MAIN LANDING PAGE */}
             <Route path="/influencer/overview" element={<Overview />} />
             <Route path="/brand/overview" element={<Overview />} />
 
@@ -99,9 +98,9 @@ export default function App() {
 
             {/* COLLBAI AGENT PAGE */}
             <Route path="/collab" element={<CollabLanding />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
-            <Route path="/verify-otp" element={<OtpVerify />} />
+            <Route path="/login" element={<OrchestratorLayout />} />
+            <Route path="/signup" element={<OrchestratorLayout />} />
+            <Route path="/verify-otp" element={<OrchestratorLayout />} />
             <Route path="/influencer-form" element={<InfluencerForm />} />
             <Route path="/influencer/dashboard" element={<InfluencerDashboard />} />
             {/* If userId is present, an Influencer is inspecting a Brand */}
@@ -147,7 +146,8 @@ export default function App() {
               </div>
             } />
 
-          </Routes>
+            </Routes>
+          </GlobalAuthGuard>
         </SocketProvider>
       </CurrencyProvider>
     </NuroCoreProvider>

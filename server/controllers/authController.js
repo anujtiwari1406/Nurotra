@@ -4,6 +4,8 @@ const { logEvent } = require("../utils/eventLogger");
 const Brand = require("../models/Brand");
 const Influencer = require("../models/Influencer");
 const PendingUser = require("../models/PendingUser");
+const Waitlist = require("../models/Waitlist");
+const { isDomainAllowed } = require("../utils/domainFilter");
 const jwt = require("jsonwebtoken");
 const sendEmail = require("../utils/sendEmail");
 
@@ -35,6 +37,20 @@ const registerUser = async (req, res) => {
             await User.deleteOne({ _id: userExists._id });
             await Brand.deleteOne({ userId: userExists._id });
             await Influencer.deleteOne({ userId: userExists._id });
+        }
+
+        // Exclusivity Check (Domain Filter)
+        if (!isDomainAllowed(email)) {
+            // Upsert into Waitlist to avoid duplicates
+            await Waitlist.findOneAndUpdate(
+                { email },
+                { name, email, role, authType: "manual", status: "pending", createdAt: Date.now() },
+                { upsert: true, new: true }
+            );
+            return res.status(403).json({
+                isWaitlisted: true,
+                message: "Nurotra is currently in an exclusive beta for professionals. You have been added to the waitlist."
+            });
         }
 
         // 3. Generate OTP

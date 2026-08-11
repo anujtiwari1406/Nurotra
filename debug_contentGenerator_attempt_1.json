@@ -1,0 +1,335 @@
+{
+  "slides": [
+    {
+      "slide_number": 1,
+      "layoutType": "TITLE_COVER",
+      "background": "dark",
+      "type_scale": "XL",
+      "title": "Artificial Intelligence and Machine Learning Fundamentals",
+      "subtitle": "CSE301 Lecture by Dr. Anuj Tiwari",
+      "eyebrow_label": "Welcome to CSE301",
+      "structured_notes": "Definition\nIntroduction to the fundamentals of AI and ML.\n\nFlow:\n- Overview of AI\n- Introduction to ML\n- Importance in modern technology\n\nExample:\nApplications in various industries.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This is an introductory slide, no visual is needed.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 2,
+      "layoutType": "AGENDA",
+      "background": "light",
+      "type_scale": "LG",
+      "title": "Agenda",
+      "structured_notes": "Overview of Topics\nKey areas we will cover today:\n\n- Neural Networks\n- Deep Learning Applications\n- Model Ethics\n\nFlow:\n- Introduction to each topic\n- Discussion and examples\n- Q&A session",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "An agenda slide does not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 3,
+      "layoutType": "LEARNING_OUTCOMES",
+      "background": "light",
+      "type_scale": "LG",
+      "title": "Learning Outcomes",
+      "structured_notes": "Objectives for Students\nBy the end of this session, students will:\n\n- Understand the basics of Neural Networks\n- Identify applications of Deep Learning\n- Discuss ethical considerations in AI\n\nFlow:\n- Learning through examples\n- Engaging discussions",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "Learning outcomes are clearly stated and do not require a visual.",
+        "diagram_data": {}
+      }
+    },
+    {
+      "slide_number": 4,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Neural Networks: Definition",
+      "structured_notes": "Definition\nNeural networks are computational models inspired by the human brain.\n\nPurpose:\n- Process data in complex ways\n- Recognize patterns\n- Make predictions\n\nExample:\nUsed in image and speech recognition.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a straightforward definition and purpose, so no visual is needed.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will explore what neural networks are. Neural networks are computational models that mimic the way our brains work. They are designed to process data in complex ways, allowing them to recognize patterns and make predictions. For example, they are widely used in applications like image and speech recognition."
+    },
+    {
+      "slide_number": 5,
+      "layoutType": "PROCESS_FLOW",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Neural Networks: Architecture",
+      "structured_notes": "Components:\n- Input Layer\n- Hidden Layers\n- Output Layer\n\nFlow:\n1. Input data is fed into the input layer.\n2. Data is processed through hidden layers.\n3. Final output is produced in the output layer.",
+      "visual": {
+        "needed": true,
+        "category": "diagram",
+        "subtype": "process_flow",
+        "reasoning": "The architecture of a neural network involves sequential steps that can be effectively illustrated as a process flow.",
+        "diagram_data": {
+          "nodes": [
+            "Input Layer",
+            "Hidden Layers",
+            "Output Layer"
+          ]
+        }
+      },
+      "speaker_notes": "Now, let's delve into the architecture of a typical neural network. A neural network consists of three main components: the input layer, hidden layers, and the output layer. The process begins when input data is fed into the input layer. This data is then processed through one or more hidden layers, where computations occur. Finally, the processed data results in an output from the output layer."
+    },
+    {
+      "slide_number": 6,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Neural Networks: Types",
+      "structured_notes": "Types:\n- Feedforward Neural Networks\n  - Data moves in one direction\n  - Commonly used for classification tasks\n\n- Convolutional Neural Networks\n  - Specialized for image processing\n  - Recognizes spatial hierarchies\n\n- Recurrent Neural Networks\n  - Designed for sequential data\n  - Useful in language modeling and time series prediction.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide compares different types of neural networks, which can be effectively conveyed through structured text without the need for visuals.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will compare different types of neural networks. First, we have Feedforward Neural Networks, where data moves in one direction, making them suitable for classification tasks. Next, Convolutional Neural Networks are specialized for image processing, as they can recognize spatial hierarchies in data. Lastly, Recurrent Neural Networks are designed for sequential data, making them particularly useful in applications like language modeling and time series prediction."
+    },
+    {
+      "slide_number": 7,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Neural Networks: Applications",
+      "structured_notes": "Definition\nNeural networks are computational models inspired by the human brain.\n\nApplications:\n- Image Recognition\n- Natural Language Processing\n- Autonomous Vehicles\n- Healthcare Diagnostics\n- Financial Forecasting\n\nExample:\nUsing neural networks for facial recognition in security systems.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide lists applications and does not require a visual.",
+        "diagram_data": {}
+      },
+      "qr_url": "https://wooclap.com/AI2026"
+    },
+    {
+      "slide_number": 8,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Neural Networks: Advantages",
+      "structured_notes": "Definition\nNeural networks offer several benefits over traditional algorithms.\n\nAdvantages:\n- Ability to learn from large datasets\n- High accuracy in predictions\n- Adaptability to new data\n- Capability to model complex relationships\n\nExample:\nNeural networks outperform traditional algorithms in image classification tasks.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide discusses advantages and does not require a visual.",
+        "diagram_data": {}
+      },
+      "qr_url": "https://wooclap.com/AI2026"
+    },
+    {
+      "slide_number": 9,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Neural Networks: Challenges",
+      "structured_notes": "Definition\nImplementing neural networks comes with its own set of challenges.\n\nChallenges:\n- Requirement of large amounts of data\n- High computational power needed\n- Risk of overfitting\n- Difficulty in interpreting results\n\nExample:\nTraining a neural network for medical diagnosis requires extensive data and validation.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide identifies challenges and does not require a visual.",
+        "diagram_data": {}
+      },
+      "qr_url": "https://wooclap.com/AI2026"
+    },
+    {
+      "slide_number": 10,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Deep Learning Applications: Definition",
+      "structured_notes": "Definition\nDeep learning is a subset of machine learning that uses neural networks with many layers.\n\nKey Points:\n- Involves large datasets\n- Learns features automatically\n- Mimics human brain structure\n\nExample:\nImage recognition in social media platforms.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide provides a definition and key points, which do not require a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will define deep learning and its relationship to machine learning. Deep learning is a subset of machine learning that utilizes neural networks with multiple layers to analyze various forms of data. It is particularly effective in handling large datasets and can automatically learn features from the data, mimicking the way the human brain processes information. A common example of deep learning in action is image recognition, which is widely used in social media platforms to tag and categorize photos.",
+      "qr_url": ""
+    },
+    {
+      "slide_number": 11,
+      "layoutType": "THREE_COLUMNS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Deep Learning Applications: Use Cases",
+      "structured_notes": "Healthcare:\n- Disease diagnosis\n- Medical imaging analysis\n\nFinance:\n- Fraud detection\n- Algorithmic trading\n\nEntertainment:\n- Content recommendation\n- Game AI development",
+      "visual": {
+        "needed": true,
+        "category": "diagram",
+        "subtype": "comparison_table",
+        "reasoning": "This slide compares different sectors and their use cases for deep learning, making a comparison table appropriate.",
+        "diagram_data": {
+          "headers": [
+            "Sector",
+            "Use Cases"
+          ],
+          "rows": [
+            [
+              "Healthcare",
+              "Disease diagnosis, Medical imaging analysis"
+            ],
+            [
+              "Finance",
+              "Fraud detection, Algorithmic trading"
+            ],
+            [
+              "Entertainment",
+              "Content recommendation, Game AI development"
+            ]
+          ]
+        }
+      },
+      "speaker_notes": "Now, let's explore various use cases of deep learning across different sectors. In healthcare, deep learning is revolutionizing disease diagnosis and enhancing medical imaging analysis. In finance, it plays a crucial role in fraud detection and algorithmic trading, allowing for more efficient and accurate financial operations. Lastly, in the entertainment industry, deep learning is used for content recommendation systems and developing AI for games, providing personalized experiences for users.",
+      "qr_url": "https://wooclap.com/AI2026"
+    },
+    {
+      "slide_number": 12,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Deep Learning Applications: Impact on Industries",
+      "structured_notes": "Transformative Effects:\n- Increased efficiency\n- Enhanced decision-making\n- New business models\n\nChallenges:\n- Data privacy concerns\n- Ethical implications\n- Need for skilled workforce",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide discusses impacts and challenges, which do not require a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will discuss how deep learning is transforming various industries. The impact includes increased efficiency in processes, enhanced decision-making capabilities, and the emergence of new business models that leverage AI technologies. However, there are also challenges that come with these advancements, such as data privacy concerns, ethical implications of AI usage, and the growing need for a skilled workforce to manage and implement these technologies effectively.",
+      "qr_url": ""
+    },
+    {
+      "slide_number": 13,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Deep Learning Applications: Future Trends",
+      "structured_notes": "Definition\nFuture trends in deep learning focus on advancements in technology and applications.\n\nKey Trends:\n- Increased automation in industries\n- Enhanced personalization in services\n- Growth in AI-driven decision-making\n\nExample:\nAI in healthcare predicting patient outcomes.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide presents future trends in a straightforward bullet format, no visual is needed.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will explore the future trends in deep learning applications. As we look ahead, we can expect to see increased automation across various industries, which will streamline processes and improve efficiency. Additionally, enhanced personalization in services will allow businesses to cater to individual customer needs more effectively. Finally, the growth of AI-driven decision-making will revolutionize how organizations operate, particularly in sectors like healthcare, where AI can predict patient outcomes."
+    },
+    {
+      "slide_number": 14,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Model Ethics: Importance",
+      "structured_notes": "Definition\nModel ethics refers to the moral principles guiding AI and ML development.\n\nImportance:\n- Ensures fairness and accountability\n- Builds trust with users\n- Prevents misuse of technology\n\nExample:\nEthical AI in hiring processes.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "The content is focused on the importance of ethics, which is effectively conveyed through bullet points without the need for visuals.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "This slide emphasizes the importance of ethics in AI and machine learning. Model ethics ensures that AI systems are developed with fairness and accountability in mind, which is crucial for building trust with users. Moreover, ethical considerations help prevent the misuse of technology, such as biased algorithms in hiring processes that could unfairly disadvantage certain groups."
+    },
+    {
+      "slide_number": 15,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Model Ethics: Ethical Considerations",
+      "structured_notes": "Definition\nEthical considerations are the factors that influence the moral implications of AI models.\n\nKey Considerations:\n- Bias and fairness\n- Transparency in algorithms\n- Accountability for AI decisions\n\nExample:\nAddressing bias in facial recognition systems.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "The slide outlines ethical considerations in a clear bullet format, making visuals unnecessary.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will identify key ethical considerations when developing AI models. These include addressing bias and ensuring fairness in algorithms, which is critical for equitable outcomes. Transparency in algorithms is also essential, as users need to understand how decisions are made. Lastly, accountability for AI decisions is vital to ensure that developers and organizations take responsibility for the impacts of their technologies."
+    },
+    {
+      "slide_number": 16,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Model Ethics: Bias in AI",
+      "structured_notes": "Definition\nBias in AI refers to systematic errors in predictions due to prejudiced assumptions in the data.\n\nImplications:\n- Affects fairness and equality in AI applications.\n- Can lead to discrimination against certain groups.\n\nExamples:\n- Facial recognition systems misidentifying individuals from minority groups.\n- Hiring algorithms favoring certain demographics over others.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "The content is primarily textual and does not require a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "In this slide, we will explore the concept of bias in AI. Bias can manifest in various ways, often leading to unfair outcomes. For instance, facial recognition technology has been shown to misidentify individuals from minority groups, which raises significant ethical concerns. It's crucial to understand how these biases arise and their implications on society."
+    },
+    {
+      "slide_number": 17,
+      "layoutType": "BULLETS",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Model Ethics: Regulatory Frameworks",
+      "structured_notes": "Definition\nRegulatory frameworks are guidelines and laws that govern the ethical use of AI.\n\nKey Frameworks:\n- GDPR: Protects personal data and privacy in AI applications.\n- AI Act: Proposed EU legislation to regulate AI technologies.\n\nImportance:\n- Ensures accountability in AI development.\n- Promotes transparency and fairness in AI systems.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "The content is primarily textual and does not require a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "This slide outlines the existing regulatory frameworks that govern AI ethics. The General Data Protection Regulation (GDPR) is a significant law that protects personal data and privacy, while the proposed AI Act in the EU aims to regulate AI technologies comprehensively. Understanding these frameworks is essential for ensuring accountability and transparency in AI development."
+    },
+    {
+      "slide_number": 18,
+      "layoutType": "EMPTY_ACTIVITY",
+      "background": "light",
+      "type_scale": "MD",
+      "title": "Group Activity",
+      "structured_notes": "Activity Objective\nEngage in discussions about bias and regulatory frameworks in AI.\n\nInstructions:\n- Form groups of 4-5 students.\n- Discuss real-world examples of bias in AI.\n- Explore how regulatory frameworks can mitigate these issues.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide is designed for group activities and does not require a visual.",
+        "diagram_data": {}
+      },
+      "speaker_notes": "Now, let's move into a group activity. Please form groups of four to five students. Discuss real-world examples of bias in AI and explore how existing regulatory frameworks can help mitigate these issues. This is a great opportunity to engage with the material and share your thoughts with your peers."
+    },
+    {
+      "slide_number": 19,
+      "layoutType": "EMPTY_REVIEW",
+      "background": "light",
+      "type_scale": "LG",
+      "title": "Reflection",
+      "structured_notes": "Reflection Space\nTake a moment to think about the key concepts we've covered today.\n\nKey Points to Consider:\n- What is your biggest takeaway from the session?\n- How do you see AI and ML impacting your future career?\n- What questions do you still have about the topics discussed?\n\nActivity:\n- Pair up with a partner and discuss your reflections.\n- Write down any questions or thoughts you want to explore further.",
+      "visual": {
+        "needed": false,
+        "category": null,
+        "subtype": null,
+        "reasoning": "This slide is meant for reflection and discussion, so no visual is needed.",
+        "diagram_data": {}
+      },
+      "qr_url": "https://wooclap.com/AI2026"
+    }
+  ]
+}

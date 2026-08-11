@@ -1,6 +1,8 @@
 const passport = require("passport");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 const User = require("../models/User");
+const Waitlist = require("../models/Waitlist");
+const { isDomainAllowed } = require("../utils/domainFilter");
 
 // Only load Google Strategy if keys are present to prevent crashes
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
@@ -14,6 +16,19 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
             },
             async (accessToken, refreshToken, profile, done) => {
                 try {
+                    const email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
+
+                    // Exclusivity Check (Domain Filter)
+                    if (email && !isDomainAllowed(email)) {
+                        // Upsert to Waitlist
+                        await Waitlist.findOneAndUpdate(
+                            { email },
+                            { name: profile.displayName || "Google User", email, authType: "google", status: "pending", createdAt: Date.now() },
+                            { upsert: true, new: true }
+                        );
+                        return done(null, false, { message: 'WAITLISTED' });
+                    }
+
                     // 1. Check if user already exists with googleId
                     let user = await User.findOne({ googleId: profile.id });
 
@@ -22,7 +37,6 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
                     }
 
                     // 2. Check if user exists with email (LINK ACCOUNT)
-                    const email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
                     if (email) {
                         user = await User.findOne({ email });
                         if (user) {
