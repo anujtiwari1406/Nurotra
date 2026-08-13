@@ -162,13 +162,19 @@ class EmailAdapter extends CommunicationAdapter {
                     const headers = content.data.payload.headers;
                     const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "(No Subject)";
                     const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
-                    const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "";
-                    const bodySnippet = content.data.snippet || "";
+                    let bodySnippet = content.data.snippet || "";
 
                     // Parse sender name and email from "Name <email>" format
                     const emailMatch = from.match(/<([^>]+)>/);
                     const senderEmail = emailMatch ? emailMatch[1].toLowerCase() : from.toLowerCase().trim();
                     const senderName = emailMatch ? from.replace(/<[^>]+>/, "").trim().replace(/"/g, "") : senderEmail.split("@")[0];
+
+                    // Process attachments and append them to snippet/message
+                    const attachments = await this._processAttachments(gmail, userId, msg.id, content.data.payload.parts);
+                    if (attachments.length > 0) {
+                        const attachmentLinks = attachments.map(a => `📎 [Attachment: ${a.filename}](${a.downloadUrl})`).join("\n");
+                        bodySnippet = `${bodySnippet}\n\n${attachmentLinks}`;
+                    }
 
                     normalizedMessages.push({
                         platform: "email",
@@ -286,8 +292,14 @@ class EmailAdapter extends CommunicationAdapter {
                     const headers = content.data.payload.headers;
                     const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "No Subject";
                     const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "Unknown Sender";
-                    const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "Unknown Date";
-                    const bodySnippet = content.data.snippet || "No text available.";
+                    let bodySnippet = content.data.snippet || "No text available.";
+
+                    // Process attachments and append them to snippet/message
+                    const attachments = await this._processAttachments(gmail, userId, msg.id, content.data.payload.parts);
+                    if (attachments.length > 0) {
+                        const attachmentLinks = attachments.map(a => `📎 [Attachment: ${a.filename}](${a.downloadUrl})`).join("\n");
+                        bodySnippet = `${bodySnippet}\n\n${attachmentLinks}`;
+                    }
 
                     compiledContext += `--- Email from ${from} ---\n`;
                     compiledContext += `Date: ${date}\n`;
@@ -303,6 +315,92 @@ class EmailAdapter extends CommunicationAdapter {
             console.error("[EmailAdapter] Failed to search Gmail history:", error.message);
             return `[Google Data Error] Could not retrieve Gmail context: ${error.message}`;
         }
+    }
+
+    /**
+     * Traverses the parts of a Gmail message to extract, download, and save attachments as WorkspaceFiles.
+     */
+    async _processAttachments(gmail, userId, msgId, parts) {
+        const found = [];
+        if (!parts) return found;
+
+        const traverse = (partsList) => {
+            let list = [];
+            for (const part of partsList) {
+                if (part.body && part.body.attachmentId) {
+                    list.push({
+                        attachmentId: part.body.attachmentId,
+                        filename: part.filename || "attachment",
+                        mimeType: part.mimeType,
+                        size: part.body.size || 0
+                    });
+                }
+                if (part.parts) {
+                    list = list.concat(traverse(part.parts));
+                }
+            }
+            return list;
+        };
+
+        const attachments = traverse(parts);
+        if (attachments.length === 0) return found;
+
+        const Document = require("../../../models/Document");
+        const WorkspaceFile = require("../../../models/WorkspaceFile");
+
+        for (const att of attachments) {
+            try {
+                console.log(`[EmailAdapter] Downloading attachment "${att.filename}" (ID: ${att.attachmentId})`);
+                const attachmentResponse = await gmail.users.messages.attachments.get({
+                    userId: "me",
+                    messageId: msgId,
+                    id: att.attachmentId
+                });
+
+                if (attachmentResponse?.data?.data) {
+                    // Base64url decode
+                    const base64Data = attachmentResponse.data.data
+                        .replace(/-/g, "+")
+                        .replace(/_/g, "/");
+                    const fileBuffer = Buffer.from(base64Data, "base64");
+
+                    // Determine file extension
+                    const filename = att.filename;
+                    const ext = filename.includes(".") ? filename.split(".").pop().toLowerCase() : "bin";
+
+                    // 1. Create a Document entry to reference
+                    const newDoc = await Document.create({
+                        userId,
+                        name: filename,
+                        type: ['docx', 'xlsx', 'pptx', 'pdf'].includes(ext) ? (ext === 'docx' ? 'word' : ext === 'xlsx' ? 'excel' : ext === 'pptx' ? 'ppt' : ext) : 'generic',
+                        status: 'final',
+                        description: `Email attachment from message ${msgId}`,
+                    });
+
+                    // 2. Create the WorkspaceFile entry
+                    await WorkspaceFile.create({
+                        userId,
+                        documentId: newDoc._id,
+                        fileName: filename,
+                        fileType: ext,
+                        fileData: fileBuffer,
+                        size: fileBuffer.length
+                    });
+
+                    const backendUrl = getBackendUrl();
+                    const downloadUrl = `${backendUrl}/api/workspace/download/${newDoc._id}`;
+                    found.push({
+                        filename,
+                        downloadUrl,
+                        docId: newDoc._id
+                    });
+                    console.log(`[EmailAdapter] Successfully saved attachment "${filename}" as document ${newDoc._id}`);
+                }
+            } catch (err) {
+                console.error(`[EmailAdapter] Failed to download or save attachment "${att.filename}":`, err.message);
+            }
+        }
+        return found;
     }
 }
 

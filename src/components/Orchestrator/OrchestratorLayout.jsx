@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, MessageSquare, Menu } from 'lucide-react';
+import { Plus, MessageSquare, Menu, Bell, BellRing } from 'lucide-react';
 import { motion } from 'framer-motion';
 import OrchestratorChat from './OrchestratorChat';
 import SmartInboxWidget from './SmartInboxWidget';
 import { useAuth } from '../../context/AuthContext';
+import { useWebPush } from '../../hooks/useWebPush';
 import { API_BASE_URL } from '../../config';
 import '../../styles/orchestrator.css'; 
 import '../../styles/header.css';
@@ -28,9 +29,12 @@ const charVariants = {
 const OrchestratorLayout = () => {
   const navigate = useNavigate();
   const { user, loginWithToken } = useAuth();
+  const { isSupported, isSubscribed, toggleSubscription, loading: pushLoading, error: pushError } = useWebPush(user?.token);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [chats, setChats] = useState([]);
-  const [activeChatId, setActiveChatId] = useState(null);
+  const [activeChatId, setActiveChatId] = useState(() => {
+    return sessionStorage.getItem('nurotra_active_chat_id') || null;
+  });
 
   const fetchHistory = async () => {
     if (!user || !user.token) return;
@@ -64,11 +68,17 @@ const OrchestratorLayout = () => {
   const closeSidebar = () => setIsSidebarOpen(false);
 
   const handleNewChat = () => {
+    sessionStorage.removeItem('nurotra_active_chat_id');
     setActiveChatId(null);
     closeSidebar();
   };
 
   const handleSelectChat = (chatId) => {
+    if (chatId) {
+      sessionStorage.setItem('nurotra_active_chat_id', chatId);
+    } else {
+      sessionStorage.removeItem('nurotra_active_chat_id');
+    }
     setActiveChatId(chatId);
     closeSidebar();
   };
@@ -134,6 +144,44 @@ const OrchestratorLayout = () => {
                ))}
             </motion.div>
           </div>
+
+          {isSupported && (
+            <button
+              className="operate-agents-btn"
+              onClick={toggleSubscription}
+              disabled={pushLoading}
+              title={isSubscribed ? 'Click to disable push alerts' : pushError === 'stale' ? 'Old subscription cleared — click to activate' : 'Enable Web Push Alerts'}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: isSubscribed
+                  ? 'rgba(34, 197, 94, 0.15)'
+                  : pushError === 'stale'
+                  ? 'rgba(234, 179, 8, 0.15)'
+                  : 'rgba(168, 85, 247, 0.15)',
+                borderColor: isSubscribed
+                  ? 'rgba(34, 197, 94, 0.4)'
+                  : pushError === 'stale'
+                  ? 'rgba(234, 179, 8, 0.4)'
+                  : 'rgba(168, 85, 247, 0.4)',
+                color: isSubscribed
+                  ? '#4ade80'
+                  : pushError === 'stale'
+                  ? '#fbbf24'
+                  : '#c084fc'
+              }}
+            >
+              {isSubscribed ? <BellRing size={16} /> : <Bell size={16} />}
+              {pushLoading
+                ? 'Connecting...'
+                : isSubscribed
+                ? 'Push Alerts Active'
+                : pushError === 'stale'
+                ? '⚠ Click Again to Activate'
+                : 'Enable Push Alerts'}
+            </button>
+          )}
 
           <button 
             className="operate-agents-btn"

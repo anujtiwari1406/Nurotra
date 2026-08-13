@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Nurotra — Push Notification Tester</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f0f1a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .card {
+            background: #1a1a2e;
+            border: 1px solid rgba(168,85,247,0.3);
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 520px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        h1 {
+            font-size: 1.6rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #a855f7, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 6px;
+        }
+        .subtitle { color: #94a3b8; font-size: 0.9rem; margin-bottom: 30px; }
+        label { display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; font-weight: 600; letter-spacing: 0.5px; }
+        input {
+            width: 100%;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            color: #e2e8f0;
+            padding: 10px 14px;
+            font-size: 0.9rem;
+            margin-bottom: 16px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        input:focus { border-color: rgba(168,85,247,0.6); }
+        .btn {
+            width: 100%;
+            padding: 13px;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-purple {
+            background: linear-gradient(135deg, #a855f7, #7c3aed);
+            color: white;
+        }
+        .btn-purple:hover { opacity: 0.88; transform: translateY(-1px); }
+        .btn-blue {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            color: white;
+        }
+        .btn-blue:hover { opacity: 0.88; transform: translateY(-1px); }
+        .btn-green {
+            background: linear-gradient(135deg, #22c55e, #15803d);
+            color: white;
+        }
+        .btn-green:hover { opacity: 0.88; transform: translateY(-1px); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+        .status {
+            margin-top: 20px;
+            padding: 14px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-all;
+            display: none;
+        }
+        .status.success { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); color: #4ade80; }
+        .status.error   { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #f87171; }
+        .status.info    { background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3); color: #93c5fd; }
+        .divider { border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0; }
+        .step-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            letter-spacing: 1px;
+            margin-bottom: 14px;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>✦ Nurotra Push Tester</h1>
+    <p class="subtitle">Test Web Push Notifications instantly — no Postman needed</p>
+
+    <div class="step-label">Step 1 — Your Auth Token</div>
+    <label>Paste your JWT token (from localStorage → nurotra_user → token)</label>
+    <input type="password" id="tokenInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+
+    <button class="btn btn-purple" onclick="autoFillToken()">
+        🔍 Auto-fill Token from This Browser
+    </button>
+
+    <hr class="divider" />
+
+    <div class="step-label">Step 2 — Clear Old Subscription (Do This First!)</div>
+    <button class="btn btn-blue" onclick="clearAndResubscribe()" style="background: linear-gradient(135deg,#f59e0b,#d97706);">
+        🧹 Clear Old &amp; Subscribe Fresh
+    </button>
+
+    <hr class="divider" />
+
+    <div class="step-label">Step 3 — Fire a Test Notification</div>
+    <button class="btn btn-green" onclick="sendTest()">
+        ⚡ Send Test Push NOW
+    </button>
+
+    <div id="status" class="status"></div>
+</div>
+
+<script>
+    const API = window.location.origin.includes('5173') || window.location.origin.includes('5174')
+        ? 'http://localhost:5000'
+        : window.location.origin;
+
+    function show(msg, type = 'info') {
+        const el = document.getElementById('status');
+        el.textContent = msg;
+        el.className = `status ${type}`;
+        el.style.display = 'block';
+    }
+
+    function getToken() {
+        const raw = document.getElementById('tokenInput').value.trim();
+        if (raw) return raw;
+        // Try to read from same-origin localStorage
+        try {
+            const stored = localStorage.getItem('nurotra_user');
+            if (stored) return JSON.parse(stored)?.token;
+        } catch(_) {}
+        return null;
+    }
+
+    function autoFillToken() {
+        try {
+            const stored = localStorage.getItem('nurotra_user');
+            if (stored) {
+                const user = JSON.parse(stored);
+                if (user?.token) {
+                    document.getElementById('tokenInput').value = user.token;
+                    show('✅ Token auto-filled from your browser session!\nUser: ' + (user.name || user.email || 'Unknown'), 'success');
+                    return;
+                }
+            }
+            show('⚠️ No active session found. Please log in to Nurotra first, then open this page.', 'error');
+        } catch(e) {
+            show('❌ Could not read token: ' + e.message, 'error');
+        }
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+        return outputArray;
+    }
+
+    async function clearAndResubscribe() {
+        const token = getToken();
+        if (!token) {
+            show('❌ No token found. Click "Auto-fill Token" first.', 'error');
+            return;
+        }
+
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+            show('❌ Your browser does not support Web Push.\nUse Chrome or Edge.', 'error');
+            return;
+        }
+
+        show('⏳ Step 1/5 — Requesting notification permission...', 'info');
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+            show('❌ Permission denied. Click the 🔒 icon in the address bar → Allow Notifications.', 'error');
+            return;
+        }
+
+        try {
+            show('⏳ Step 3/5 — Purging service worker cache...', 'info');
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            for (let registration of registrations) {
+                await registration.unregister();
+            }
+            show('🧹 Old service workers purged! Re-registering...', 'info');
+            await new Promise(r => setTimeout(r, 800)); // brief pause
+
+            show('⏳ Step 4/5 — Registering fresh service worker...', 'info');
+            const reg = await navigator.serviceWorker.register('/sw.js');
+            await navigator.serviceWorker.ready;
+
+            show('⏳ Step 5/5 — Fetching VAPID key & subscribing...', 'info');
+            const vapidRes = await fetch(`${API}/api/notifications/vapid-key`);
+            const vapidData = await vapidRes.json();
+            if (!vapidData.success) throw new Error('Server VAPID error: ' + vapidData.error);
+
+            const convertedKey = urlBase64ToUint8Array(vapidData.publicKey);
+            const newSub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: convertedKey
+            });
+
+            // Save to backend
+            const saveRes = await fetch(`${API}/api/notifications/subscribe`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ subscription: newSub.toJSON() })
+            });
+            const saveData = await saveRes.json();
+            if (!saveData.success) throw new Error('Backend save failed: ' + saveData.error);
+
+            show('✅ SUCCESS! Push notifications are now active.\nSubscription ID: ' + saveData.subscriptionId + '\n\nNow click "Send Test Push NOW" ⚡', 'success');
+        } catch(e) {
+            show('❌ Failed:\n' + e.message + '\n\nTip: In Chrome, go to Settings → Privacy → Notifications and clear this site, then try again.', 'error');
+        }
+    }
+
+    async function sendTest() {
+        const token = getToken();
+        if (!token) {
+            show('❌ No token found. Complete Step 1 first.', 'error');
+            return;
+        }
+
+        show('⏳ Firing test push notification...', 'info');
+        try {
+            const res = await fetch(`${API}/api/notifications/test`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            const data = await res.json();
+            if (data.success) {
+                show(`✅ Push notification sent!\nDelivered: ${data.deliveredCount || 0} subscription(s)\n\nYou should see a browser notification pop up right now. If not, make sure you completed Step 2 (Subscribe) first.`, 'success');
+            } else {
+                show('❌ Send failed: ' + (data.error || JSON.stringify(data)), 'error');
+            }
+        } catch(e) {
+            show('❌ Request failed:\n' + e.message, 'error');
+        }
+    }
+
+    // Auto-fill on page load if same origin
+    window.onload = () => {
+        try {
+            const stored = localStorage.getItem('nurotra_user');
+            if (stored) {
+                const user = JSON.parse(stored);
+                if (user?.token) {
+                    document.getElementById('tokenInput').value = user.token;
+                    show('✅ Session detected: ' + (user.name || user.email || 'Logged In') + '\nReady to test! Jump to Step 2 → Subscribe.', 'success');
+                }
+            }
+        } catch(_) {}
+    };
+</script>
+</body>
+</html>

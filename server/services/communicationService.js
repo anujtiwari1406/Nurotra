@@ -47,6 +47,8 @@ CRITICAL INSTRUCTIONS:
 - RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "username123"), resolve it to "username123@gmail.com".
 - TIME PARSING: "tomorrow at 2 PM" → compute the ISO date for tomorrow 14:00 in IST (UTC+5:30). Always populate start_time as a full ISO string.
 - ⚠️ CATCH-UP / FOLLOW-UP EMAILS ARE NOT MEETINGS: If the user says "send an email for a catch-up", "send a follow-up email", "email them for a check-in", "send an email to reconnect" — these are ALWAYS "send_message" or "draft_message" intents. NEVER classify them as "meeting_lifecycle" or "meeting_comm". A meeting intent is ONLY valid if the user explicitly asks to "schedule a Zoom", "create a Google Meet", "set up a call", "book a meeting", or "send a calendar invite". The phrase "catch up" alone in an email context is NOT a meeting request.
+- GROUP CONTACT MEMORY: If the user asks to "save", "remember", "keep in mind", "store", or "add" a list of email addresses under a team or group name (e.g. "keep these emails as Team Nurotra", "save these as my dev team"), ALWAYS classify as intent: "manage_contacts" with needs_clarification: false. Extract ALL email addresses from the message into extracted_data.contacts as [{"email": "..."}] and set extracted_data.group_name to the group label (e.g. "Team Nurotra").
+- GROUP RECIPIENT REFERENCE: If the user addresses a named group when sending or drafting an email (e.g. "send an email to Team Nurotra", "draft an invitation for Team Nurotra"), set extracted_data.recipient_alias to the group name (e.g. "Team Nurotra") and leave extracted_data.recipients as an empty array. The system will resolve the group to real emails from the database automatically.
 
 Respond with this exact JSON structure:
 {
@@ -124,6 +126,27 @@ ACTIVE GOALS: ${memory.longTermPlan?.activeGoals?.join(", ") || "None"}
             response_text: "I encountered an issue processing your request. Could you try rephrasing?"
         };
     }
+}
+
+/**
+ * Group Contact Resolution.
+ * Searches contacts by group tag and returns all matching email addresses.
+ * Returns an array of email strings if a group is found, or null if not a group.
+ */
+async function resolveGroupContacts(userId, groupAlias) {
+    if (!groupAlias) return null;
+    const trimmed = groupAlias.trim();
+    // Query contacts tagged with this group name (case-insensitive)
+    const groupContacts = await Contact.find({
+        userId,
+        isArchived: false,
+        groups: new RegExp('^' + trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i')
+    }).lean();
+    if (groupContacts.length > 0) {
+        console.log(`[CommService] Resolved group "${trimmed}" → ${groupContacts.length} contacts: ${groupContacts.map(c => c.email).join(', ')}`);
+        return groupContacts.map(c => c.email).filter(Boolean);
+    }
+    return null;
 }
 
 /**
@@ -858,8 +881,20 @@ async function executeBulkSend(userId, data) {
 }
 
 // ─── CONTACT MANAGEMENT ────────────────────────────────────────────────────
-async function manageContacts(userId, data) {
-    const { contacts = [], group_name = "" } = data;
+async function manageContacts(userId, data, rawPrompt = "") {
+    let { contacts = [], group_name = "" } = data;
+
+    // ── [FIX 1] Auto-extract emails from the raw prompt if LLM missed them ──
+    // This handles cases where the user types emails inline (e.g. "keep these emails: a@x.com, b@x.com as Team Nurotra")
+    // but the LLM fails to populate extracted_data.contacts properly.
+    if (rawPrompt && contacts.length === 0) {
+        const EMAIL_REGEX = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
+        const found = rawPrompt.match(EMAIL_REGEX) || [];
+        if (found.length > 0) {
+            contacts = found.map(email => ({ email: email.toLowerCase().trim() }));
+            console.log(`[CommService] [FIX] Auto-extracted ${contacts.length} emails from prompt for group "${group_name}": ${found.join(', ')}`);
+        }
+    }
 
     if (!contacts.length) {
         // List existing contacts 
@@ -887,7 +922,7 @@ async function manageContacts(userId, data) {
         };
     }
 
-    // Add new contacts
+    // Add / upsert contacts into MongoDB
     const added = [];
     for (const c of contacts) {
         try {
@@ -909,10 +944,32 @@ async function manageContacts(userId, data) {
         }
     }
 
+    // ── [FIX 2] Sync group into NuroMemory personalEntities so the AI remembers ──
+    if (group_name && added.length > 0) {
+        try {
+            await NuroMemory.findOneAndUpdate(
+                { userId },
+                {
+                    $addToSet: {
+                        personalEntities: {
+                            name: group_name,
+                            role: "Contact Group",
+                            notes: `Emails: ${added.map(c => c.email).join(', ')}`
+                        }
+                    }
+                },
+                { upsert: true }
+            );
+            console.log(`[CommService] NuroMemory synced: group "${group_name}" with ${added.length} members.`);
+        } catch (memErr) {
+            console.warn(`[CommService] NuroMemory sync failed (non-critical):`, memErr.message);
+        }
+    }
+
     return {
         success: added.length > 0,
         contacts: added,
-        message: `✅ Added ${added.length} contact(s)${group_name ? ` to group "${group_name}"` : ""}. ${group_name ? "Should I remember this as your core team?" : ""}`
+        message: `✅ Saved ${added.length} contact(s)${group_name ? ` to group "${group_name}"` : ""} and updated your memory. ${group_name ? `I'll remember **${group_name}** for future outreach!` : ""}`
     };
 }
 
@@ -1334,6 +1391,25 @@ async function processMessage(userId, prompt, history = [], context = null) {
     // Step 3: Route to handler
     let actionResult = null;
 
+    // ── [FIX 3] Group Recipient Expansion ──────────────────────────────────────
+    // If the extracted recipient_alias refers to a named group (e.g. "Team Nurotra"),
+    // resolve it to the actual stored email addresses BEFORE routing to any handler.
+    // This runs for send_message, draft_message, and broadcast_completion paths.
+    const groupExpansionIntents = ['send_message', 'draft_message', 'broadcast_completion', 'bulk_send', 'meeting_comm', 'bulk_personalized'];
+    if (groupExpansionIntents.includes(classification.intent)) {
+        const aliasToCheck = data.recipient_alias || (data.recipients && data.recipients.length === 1 ? data.recipients[0] : null);
+        // Only attempt group expansion if we have an alias that is NOT a valid email address
+        if (aliasToCheck && !aliasToCheck.includes('@')) {
+            const groupEmails = await resolveGroupContacts(userId, aliasToCheck);
+            if (groupEmails && groupEmails.length > 0) {
+                data.recipients = groupEmails;
+                delete data.recipient_alias; // Clean up the alias since we now have real emails
+                console.log(`[CommService] [GROUP EXPAND] "${aliasToCheck}" → [${groupEmails.join(', ')}]`);
+            }
+        }
+    }
+    // ────────────────────────────────────────────────────────────────────────────
+
     switch (classification.intent) {
         case "send_message":
             actionResult = await executeSendMessage(userId, data);
@@ -1369,7 +1445,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
             actionResult = await executeBulkSend(userId, data);
             break;
         case "manage_contacts":
-            actionResult = await manageContacts(userId, data);
+            // Pass raw prompt so manageContacts can auto-extract emails if LLM missed them
+            actionResult = await manageContacts(userId, data, prompt);
             break;
         case "meeting_lifecycle":
             actionResult = await handleMeetingLifecycle(userId, data);

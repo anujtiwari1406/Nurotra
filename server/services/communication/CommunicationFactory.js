@@ -4,11 +4,12 @@ const TeamsAdapter = require('./adapters/TeamsAdapter');
 const InstagramAdapter = require('./adapters/InstagramAdapter');
 const SMSAdapter = require('./adapters/SMSAdapter');
 const SlackAdapter = require('./adapters/SlackAdapter');
+const WebPushAdapter = require('./adapters/WebPushAdapter');
 
 class CommunicationFactory {
     /**
      * Returns the concrete adapter for the specified platform.
-     * @param {string} platform - 'email', 'whatsapp', 'teams', 'instagram', 'sms'
+     * @param {string} platform - 'email', 'whatsapp', 'teams', 'instagram', 'sms', 'webpush'
      * @returns {CommunicationAdapter}
      */
     static getService(platform) {
@@ -25,6 +26,9 @@ class CommunicationFactory {
                 return new SlackAdapter();
             case 'sms':
                 return new SMSAdapter();
+            case 'webpush':
+            case 'push':
+                return new WebPushAdapter();
             default:
                 throw new Error(`Platform ${platform} is not supported.`);
         }
@@ -32,3 +36,4 @@ class CommunicationFactory {
 }
 
 module.exports = CommunicationFactory;
+

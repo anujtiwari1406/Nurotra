@@ -9,6 +9,8 @@ const connection = {
     host: process.env.REDIS_HOST || '127.0.0.1',
     port: process.env.REDIS_PORT || 6379,
     password: process.env.REDIS_PASSWORD || undefined,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: null,
     tls: process.env.REDIS_HOST && process.env.REDIS_HOST.includes('upstash.io') ? {} : undefined
 };
 
@@ -284,7 +286,7 @@ Task Title: ${timeTask.title}`;
                     context: { isAutonomousFailsafe: true }
                 }).catch(err => console.error(`[TemporalWorker] Failsafe mission failed:`, err));
 
-                // Send completion email
+                // Send completion email & Web Push
                 await sendEmail({
                     email: user.email,
                     subject: `[Nurotra] Autocomplete: Task "${timeTask.title}" Completed`,
@@ -302,6 +304,20 @@ Task Title: ${timeTask.title}`;
                         </div>
                     `
                 }).catch(err => console.error("[TemporalWorker] Completed email failed:", err));
+
+                try {
+                    const CommunicationFactory = require('./communication/CommunicationFactory');
+                    const webPushAdapter = CommunicationFactory.getService("webpush");
+                    await webPushAdapter.sendMessage(timeTask.userId, {
+                        title: `⚡ Task Completed: "${timeTask.title}"`,
+                        body: `Nurotra successfully executed your task autonomously. Click to view results.`,
+                        url: `/dashboard`,
+                        type: 'task_completion',
+                        taskId: timeTask._id
+                    });
+                } catch (pushErr) {
+                    console.error("[TemporalWorker] Push notification failed:", pushErr.message);
+                }
 
             } else {
                 // PHYSICAL / CRITICAL: Awaiting user consent
@@ -324,7 +340,7 @@ Task Title: ${timeTask.title}`;
                     });
                 }
 
-                // Send consent email
+                // Send consent email & Web Push
                 await sendEmail({
                     email: user.email,
                     subject: `[Nurotra] Action Required: Execute Task "${timeTask.title}"?`,
@@ -343,6 +359,20 @@ Task Title: ${timeTask.title}`;
                         </div>
                     `
                 }).catch(err => console.error("[TemporalWorker] Consent email failed:", err));
+
+                try {
+                    const CommunicationFactory = require('./communication/CommunicationFactory');
+                    const webPushAdapter = CommunicationFactory.getService("webpush");
+                    await webPushAdapter.sendMessage(timeTask.userId, {
+                        title: `🚨 Authorization Required: "${timeTask.title}"`,
+                        body: `Task deadline reached. Please authorize execution, reschedule, or cancel.`,
+                        url: `/dashboard`,
+                        type: 'task_approval',
+                        taskId: timeTask._id
+                    });
+                } catch (pushErr) {
+                    console.error("[TemporalWorker] Push notification failed:", pushErr.message);
+                }
             }
 
         } catch (error) {

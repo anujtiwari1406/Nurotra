@@ -117,6 +117,15 @@ app.use("/api/brand", require("./routes/brandRoutes"));
 app.use("/api/influencer", require("./routes/influencerRoutes"));
 app.use("/api/match", require("./routes/matchRoutes"));
 app.use("/api/chat", require("./routes/chatRoutes"));
+// VAPID keys initialization for Web Push Notifications
+const webpush = require("web-push");
+if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
+    const vapidKeys = webpush.generateVAPIDKeys();
+    process.env.VAPID_PUBLIC_KEY = vapidKeys.publicKey;
+    process.env.VAPID_PRIVATE_KEY = vapidKeys.privateKey;
+    console.log("🔑 [WebPush] Auto-generated VAPID keys for Web Push Notifications.");
+}
+
 app.use("/api/message", require("./routes/messageRoutes"));
 app.use("/api/upload", require("./routes/uploadRoutes"));
 app.use("/api/nuro", require("./routes/nuroRoutes"));
@@ -128,6 +137,7 @@ app.use("/api/admin", require("./routes/adminRoutes"));
 app.use("/api/time-agent", require("./routes/timeAgentRoutes"));
 app.use("/api/orchestrator", require("./routes/orchestratorRoutes"));
 app.use("/api/communication", require("./routes/communicationRoutes"));
+app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/integrations", require("./routes/integrationRoutes"));
 app.use("/api/resources", require("./routes/resourceRoutes"));
 app.use("/api/action-agent", require("./routes/actionAgentRoutes"));
@@ -156,47 +166,47 @@ server.timeout = 900000;
 server.headersTimeout = 910000;
 server.keepAliveTimeout = 90000;
 
-// Database Connection and Server Startup
-connectDB().then(() => {
-    const ActionWorkflow = require("./models/ActionWorkflow");
-    ActionWorkflow.updateMany(
-        { status: { $in: ["running", "waiting", "intervention", "delayed", "retrying"] } },
-        { $set: { status: "failed", activeMicroLog: "System restarted. Task terminated for stability." } }
-    ).then(res => {
-        if (res.modifiedCount > 0) {
-            console.log(`\n[RECOVERY] Reset ${res.modifiedCount} stuck Action Agent tasks on startup.`);
-        }
-    }).catch(err => console.error("[RECOVERY] Failed to reset tasks:", err.message));
+// Listen immediately on PORT so HTTP server starts instantly without waiting for DB delay
+server.listen(PORT, "0.0.0.0", () => {
+    console.log(`\n================================================`);
+    console.log(` NUROTRA BACKEND ACTIVE ON PORT ${PORT}`);
+    console.log(` System Time: ${new Date().toISOString()}`);
+    console.log(` OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
+    console.log(`================================================\n`);
 
-    server.listen(PORT, () => {
-
-        console.log(`\n================================================`);
-        console.log(` NUROTRA BACKEND ACTIVE ON PORT ${PORT}`);
-        console.log(` System Time: ${new Date().toISOString()}`);
-        console.log(` OpenAI: ${process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
-        console.log(`================================================\n`);
-
-        // Start Background Workers only if not in testing mode
-        if (process.env.NODE_ENV !== 'test') {
-            // Start Temporal Worker (scheduled orchestrator missions)
-            const temporalWorker = require("./services/temporalWorkerService");
-            temporalWorker.start();
-
-            // Start Email Digest Worker (background Gmail scraping + 3x daily digests)
-            const emailDigestWorker = require("./services/emailDigestWorkerService");
-            emailDigestWorker.start();
-
-            // Start Follow-Up Worker (Phase 2 Follow-Up Tracker)
-            const followUpWorker = require("./services/followUpWorkerService");
-            followUpWorker.start();
-
-            // Start Proactive Agency background listener
-            require("./services/orchestratorService").startProactiveAgency();
-
-            // Start Scheduled Task Worker (All-Day Multi-Task Orchestration)
-            require("./services/timeAgentService").startScheduledTaskWorker();
-        }
+    // Connect Database asynchronously
+    connectDB().then(() => {
+        const ActionWorkflow = require("./models/ActionWorkflow");
+        ActionWorkflow.updateMany(
+            { status: { $in: ["running", "waiting", "intervention", "delayed", "retrying"] } },
+            { $set: { status: "failed", activeMicroLog: "System restarted. Task terminated for stability." } }
+        ).then(res => {
+            if (res.modifiedCount > 0) {
+                console.log(`\n[RECOVERY] Reset ${res.modifiedCount} stuck Action Agent tasks on startup.`);
+            }
+        }).catch(err => console.error("[RECOVERY] Failed to reset tasks:", err.message));
     });
+
+    // Start Background Workers only if not in testing mode
+    if (process.env.NODE_ENV !== 'test') {
+        // Start Temporal Worker (scheduled orchestrator missions)
+        const temporalWorker = require("./services/temporalWorkerService");
+        temporalWorker.start();
+
+        // Start Email Digest Worker (background Gmail scraping + 3x daily digests)
+        const emailDigestWorker = require("./services/emailDigestWorkerService");
+        emailDigestWorker.start();
+
+        // Start Follow-Up Worker (Phase 2 Follow-Up Tracker)
+        const followUpWorker = require("./services/followUpWorkerService");
+        followUpWorker.start();
+
+        // Start Proactive Agency background listener
+        require("./services/orchestratorService").startProactiveAgency();
+
+        // Start Scheduled Task Worker (All-Day Multi-Task Orchestration)
+        require("./services/timeAgentService").startScheduledTaskWorker();
+    }
 });
 
 module.exports = app;
