@@ -723,6 +723,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   const [isExecuting, setIsExecuting] = useState(false);
   const [attachments, setAttachments] = useState([]);
   const fileInputRef = useRef(null);
+  const textareaRef = useRef(null);
   const isNewlyCreatedChat = useRef(false);
   
   const incomingBuffer = useRef([]);
@@ -1275,11 +1276,10 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                 
                 <ul className="feature-roadmap" style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   {[
-                    { label: "Create a professional project report on The Holy Book Bhagavat Gita", prompt: "Create a professional project report on The Holy Book Bhagavat Gita" },
-                    { label: "Analyse and summarize my workspace documents.", prompt: "Analyse and summarize my workspace documents" },
-                    { label: "Schedule my professional workflow for tomorrow.", prompt: "Schedule my professional workflow for tomorrow" },
-                    { label: "Draft a professional email/outreach to my team.", prompt: "Draft a professional email to my team" },
-                    { label: "Automate my daily task list and tracking.", prompt: "Automate my daily task list and tracking" }
+                    { label: "Generate a report and research analysis on the Bhagavad Gita.", prompt: "Generate a report and research analysis on the Bhagavad Gita." },
+                    { label: "Create a ppt on image attached lecture plan and send it to example.gmail.com", prompt: "Create a ppt on image attached lecture plan and send it to example.gmail.com" },
+                    { label: "Save example1.gmail.com, example2.gmail.com & example3.gmail.com as Team xyz.", prompt: "Save example1.gmail.com, example2.gmail.com & example3.gmail.com as Team xyz." },
+                    { label: "Create a report on sales vs marketing and their application to organisations and send it to Team xyz after 10 min.", prompt: "Create a report on sales vs marketing and their application to organisations and send it to Team xyz after 10 min." }
                   ].map((feature, i) => (
                     <motion.li 
                       key={i} 
@@ -1288,7 +1288,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                       transition={{ delay: 0.6 + i * 0.15, duration: 0.4 }}
                       whileHover={{ scale: 1.03, x: 10, color: '#fff', textShadow: '0 0 10px rgba(255,255,255,0.5)' }}
                       onClick={() => {
-                        executePrompt(feature.prompt);
+                        setPrompt(feature.prompt);
+                        textareaRef.current?.focus();
                       }}
                       style={{ display: 'flex', alignItems: 'center', gap: '15px', color: 'rgba(255,255,255,0.7)', fontSize: '1.1rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
                       className="feature-item-link"
@@ -1624,6 +1625,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             )}
 
             <textarea
+              ref={textareaRef}
               className="master-textarea"
               placeholder="What are we Executing today with Nurotra..."
               value={prompt}
