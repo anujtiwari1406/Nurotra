@@ -90,6 +90,15 @@ export const authService = {
             return userData;
         }
         return null;
+    },
+
+    submitOnboarding: async (data) => {
+        // Using the api instance which handles the Authorization header automatically
+        const response = await api.post("/auth/onboarding", data);
+        if (response.data && response.data.token) {
+            localStorage.setItem("nurotra_user", JSON.stringify(response.data));
+        }
+        return response.data;
     }
 };
 

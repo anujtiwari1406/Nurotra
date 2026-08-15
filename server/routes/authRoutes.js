@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail } = require("../controllers/authController");
+const { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding } = require("../controllers/authController");
 
 router.post("/register", registerUser);
 router.post("/login", loginUser);
@@ -64,5 +64,6 @@ router.get(
 const { protect } = require("../middleware/authMiddleware");
 // const { registerUser, loginUser, getMe } = require("../controllers/authController"); // Already imported
 router.get("/me", protect, getMe);
+router.post("/onboarding", protect, submitOnboarding);
 
 module.exports = router;

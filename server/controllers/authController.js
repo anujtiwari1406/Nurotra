@@ -172,6 +172,7 @@ const verifyOtp = async (req, res) => {
                     profileImg: newUser.profileImg,
                     totalCollabs: 0,
                     successfulCollabs: 0,
+                    onboarding_completed: newUser.onboarding_completed,
                     token: generateToken(newUser._id),
                 });
             }
@@ -253,6 +254,7 @@ const loginUser = async (req, res) => {
                 totalCollabs: user.totalCollabs || 0,
                 successfulCollabs: user.successfulCollabs || 0,
                 gmailEmail: user.gmailEmail,
+                onboarding_completed: user.onboarding_completed,
                 token: generateToken(user._id),
             });
 
@@ -282,6 +284,7 @@ const getMe = async (req, res) => {
             totalCollabs: user.totalCollabs || 0,
             successfulCollabs: user.successfulCollabs || 0,
             gmailEmail: user.gmailEmail,
+            onboarding_completed: user.onboarding_completed,
             token: req.headers.authorization.split(" ")[1] // Echo back token or just rely on client having it
         });
     } catch (error) {
@@ -319,4 +322,54 @@ const testEmail = async (req, res) => {
     }
 };
 
-module.exports = { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail };
+// @desc    Submit onboarding profile data
+// @route   POST /api/auth/onboarding
+// @access  Private
+const submitOnboarding = async (req, res) => {
+    try {
+        const { fullName, age, nationality, profession } = req.body;
+        
+        if (!fullName || !age || !nationality || !profession) {
+            return res.status(400).json({ message: "All fields are required" });
+        }
+
+        if (age < 13 || age > 120) {
+            return res.status(400).json({ message: "Age must be between 13 and 120" });
+        }
+
+        const user = await User.findById(req.user._id);
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        if (user.onboarding_completed) {
+            return res.status(400).json({ message: "Onboarding already completed" });
+        }
+
+        user.fullName = fullName;
+        user.age = age;
+        user.nationality = nationality;
+        user.profession = profession;
+        user.onboarding_completed = true;
+
+        await user.save();
+
+        res.status(200).json({
+            _id: user._id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            uniqueId: user.uniqueId,
+            profileImg: user.profileImg,
+            totalCollabs: user.totalCollabs || 0,
+            successfulCollabs: user.successfulCollabs || 0,
+            gmailEmail: user.gmailEmail,
+            onboarding_completed: user.onboarding_completed,
+            token: req.headers.authorization ? req.headers.authorization.split(" ")[1] : ""
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+module.exports = { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding };

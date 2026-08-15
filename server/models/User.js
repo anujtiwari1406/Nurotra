@@ -25,6 +25,13 @@ const UserSchema = new mongoose.Schema({
     microsoftRefreshToken: { type: String },
     seenMatches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
+    // Onboarding Fields
+    onboarding_completed: { type: Boolean, default: false },
+    fullName: { type: String },
+    age: { type: Number, min: 13, max: 120 },
+    nationality: { type: String },
+    profession: { type: String },
+
     // Admin Control Room Fields
     lifecycleStatus: {
         type: String,

@@ -37,6 +37,13 @@ const protect = async (req, res, next) => {
                 return res.status(401).json({ message: "Session invalid. Please log in again." });
             }
             
+            // Enforce onboarding
+            // Note: Use a regex or startsWith for more robust path matching if needed, but originalUrl is usually exact here.
+            const allowedPaths = ['/api/auth/me', '/api/auth/onboarding', '/api/auth/logout'];
+            if (req.user.onboarding_completed === false && !allowedPaths.includes(req.originalUrl)) {
+                return res.status(403).json({ message: "Onboarding required", requireOnboarding: true });
+            }
+
             return next();
         } catch (error) {
             if (error.name === 'TokenExpiredError') {
