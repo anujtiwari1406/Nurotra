@@ -66,9 +66,10 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
         - data_sources: Array of external platforms to fetch raw data from based on the user's explicit request. Possible values: ["slack", "gmail", "drive"]. Leave empty [] if the user does not mention searching or pulling data from these platforms.
         - is_vague: true ONLY if history AND current prompt lack a Topic AND a Deadline, OR if it is a Galgotias lecture missing required metadata.
         - is_conversational: true if the user is merely greeting or making small talk without requesting a task (e.g. "hi", "hello", "thanks", "how are you").
+        - is_informational: true if the user asks about your capabilities, how a workflow is performed, or asks a curious question about how you handle things (e.g., "how do you handle my communications?").
         - clarification_prompt: A concise question to ask for the MISSING information. null if not vague.
         - client_context: Any specific standard, format, or client constraint explicitly requested (e.g., "Galgotias", "MSTP standard", "Ayushi's formatting"). Leave null if none.
-        - galgotias_metadata: ONLY for Galgotias context. An object containing {"course_code": "", "instructor": "", "date": "", "wooclap_links": []}. If any of these are missing from the prompt/history, set them to null.
+        - galgotias_metadata: ONLY for Galgotias context. An object containing {"course_code": "", "instructor": "", "date": ""}. If any of these are missing from the prompt/history, set them to null.
         - academic_level: Academic context if detected (e.g., "High School", "University", "PhD"). null if not academic.
         - subject_domain: Broad subject category (e.g., "Computer Science", "History", "Business"). null if unknown.
 
@@ -77,7 +78,7 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
           "topic": "...", "audience": "...", "purpose": "...", "tone": "...",
           "content_density": "...", "complexity": "...", "slides": 7, "output_format": null,
           "deadline": null, "urgency": "...", "requires_docs": false, "is_revision": false, 
-          "agents": ["time"], "data_sources": [], "is_vague": false, "is_conversational": false, "clarification_prompt": null, "client_context": null,
+          "agents": ["time"], "data_sources": [], "is_vague": false, "is_conversational": false, "is_informational": false, "clarification_prompt": null, "client_context": null,
           "academic_level": null, "subject_domain": null, "galgotias_metadata": null
         }
     `;
@@ -175,7 +176,6 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
             
             if (!gm.course_code || gm.course_code === "null") missing.push("Course Code");
             if (!gm.instructor || gm.instructor === "null") missing.push("Instructor Name");
-            if (!gm.wooclap_links || gm.wooclap_links.length === 0) missing.push("Wooclap event code (or simply attach your QR screenshots using the + button)");
             
             if (missing.length > 0) {
                 parsed.is_vague = true;

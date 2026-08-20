@@ -11,6 +11,7 @@ const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper')
 const TimeTask = require('../models/TimeTask');
 const ScheduledTask = require('../models/ScheduledTask');
 const { getBackendUrl } = require("../utils/urlHelper");
+const visionParser = require('../services/visionParser');
 
 const emitEndSessionDebrief = async (userId, sendUpdate) => {
     try {
@@ -329,20 +330,32 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         globalSessionAssets[activeChatId] = {};
     }
 
-    // In-memory asset store for this mission: filename -> Buffer
-    // Includes files from current turn AND any referenced from a previous partial_intent turn
     const assetMap = activeChatId ? globalSessionAssets[activeChatId] : {};
-    for (const f of uploadedFiles) {
-        assetMap[f.originalname] = f.buffer;
+    
+    // NEW VISION PARSER LOGIC
+    let visionExtractedText = "";
+    if (uploadedFiles && uploadedFiles.length > 0) {
+        const multimediaContext = uploadedFiles.map(f => ({
+            data: f.buffer.toString('base64'),
+            mimeType: f.mimetype
+        }));
+        sendUpdate('narrative', 'Analyzing uploaded images with Vision AI...', true);
+        visionExtractedText = await visionParser.extractTextFromImages(multimediaContext);
+        
+        for (const f of uploadedFiles) {
+            assetMap[f.originalname] = f.buffer;
+        }
     }
+    
+    const enrichedPrompt = prompt + visionExtractedText;
 
     // Time Agent interception moved down to preserve partial_intent
 
     // STEP 1: Intent Analysis
     const [intentResult, docTypeResult, riskResult] = await Promise.all([
-        orchestratorService.engine.classifyIntent(prompt),
-        orchestratorService.engine.detectDocType(prompt),
-        orchestratorService.engine.detectRisk(prompt)
+        orchestratorService.engine.classifyIntent(enrichedPrompt),
+        orchestratorService.engine.detectDocType(enrichedPrompt),
+        orchestratorService.engine.detectRisk(enrichedPrompt)
     ]);
     
     const consolidatedIntent = {
@@ -368,7 +381,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     let analyzerResult = { is_vague: false };
     if (!isCommOnlyMission && (!hasCommKeyword || hasTimeKeyword)) {
-        analyzerResult = await intentAnalyzer.analyzeIntent(prompt, history, [], temporalContext);
+        analyzerResult = await intentAnalyzer.analyzeIntent(enrichedPrompt, history, [], temporalContext);
     }
     
     // ── PARTIAL INTENT MERGE: Check if we have a previous clarification state in history ──
@@ -448,6 +461,28 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             sharedContext.isResumed = true;
             console.log('[NOO] Restored shared_context tasks, outputs, and originalPrompt from partial_intent');
         }
+    }
+    
+    // CEO REQUIREMENT: Handle Informational Intent
+    if (mergedIntentData.is_informational && !sharedContext.isResumed && !mergedIntentData.topic && !mergedIntentData.clarification_prompt) {
+        const aiService = require('../services/aiService');
+        const historyString = Array.isArray(history) 
+            ? history.map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text || m.content || ""}`).join("\\n")
+            : "";
+        const systemPrompt = `You are Nurotra Orchestrator, an advanced AI executive assistant. The user is asking an informational or curious question about your capabilities or workflows. Answer them clearly and concisely, explaining how you perform tasks like communications, generating presentations, or scheduling. Do not ask for details to execute a task, just explain how you work.\\n\\n[CONVERSATION HISTORY]:\\n${historyString}`;
+        
+        const chatResponse = await aiService.generateWithFallback(
+            enrichedPrompt, 
+            systemPrompt, 
+            [],
+            [],
+            { forceJson: false }
+        );
+        if (activeChatId) {
+            await orchestratorChatController.saveMessage(activeChatId, null, chatResponse);
+        }
+        sendUpdate('complete', chatResponse, false, { chatId: activeChatId, isChat: true });
+        return;
     }
     
     // CEO REQUIREMENT: Handle Conversational Intent
@@ -633,8 +668,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
         let result = null;
         try {
+            const timeoutPromise = new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('Agent execution timed out after 60s')), 60000)
+            );
+            
+            let executionPromise = Promise.resolve();
             if (agent === 'docs_agent') {
-                result = await docsAgentService.executeTask(missionPrompt, {
+                executionPromise = docsAgentService.executeTask(missionPrompt, {
                     ...task,
                     context: sharedContext,
                     uploadedFiles,          // Pass Multer file buffers
@@ -642,28 +682,33 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                     intentData: mergedIntentData  // Pass merged intent with Galgotias metadata
                 }, user, (log) => {
                     sendUpdate('execution', log, false);
+                }).then(res => {
+                    if (res && res.document) {
+                        deliverables.push({ id: res.document._id, name: res.document.name, type: res.type || 'Document' });
+                    }
+                    return res;
                 });
-                if (result && result.document) {
-                    deliverables.push({ id: result.document._id, name: result.document.name, type: result.type || 'Document' });
-                }
             } 
             else if (agent === 'action_agent') {
-                result = await actionExecutionService.executeStep(task, sharedContext);
+                executionPromise = actionExecutionService.executeStep(task, sharedContext);
             }
             else if (agent === 'communication_agent') {
-                const enrichedPrompt = buildCommPrompt(missionPrompt, sharedContext);
+                const enrichedCommPrompt = buildCommPrompt(missionPrompt, sharedContext);
                 const contextObjects = { outputs: sharedContext.outputs };
-                result = await communicationService.processMessage(userId, enrichedPrompt, history, contextObjects);
-                
-                if (!result?.needs_clarification && !result?.is_vague) {
-                    const commAction = result?.action || {};
-                    sendUpdate('comm_result', result?.message || 'Outreach complete.', false, {
-                        agent, platform: commAction?.results?.[0]?.platform || 'email',
-                        status: commAction?.success ? 'sent' : 'failed',
-                        message: result?.message
-                    });
-                }
+                executionPromise = communicationService.processMessage(userId, enrichedCommPrompt, history, contextObjects).then(res => {
+                    if (!res?.needs_clarification && !res?.is_vague) {
+                        const commAction = res?.action || {};
+                        sendUpdate('comm_result', res?.message || 'Outreach complete.', false, {
+                            agent, platform: commAction?.results?.[0]?.platform || 'email',
+                            status: commAction?.success ? 'sent' : 'failed',
+                            message: res?.message
+                        });
+                    }
+                    return res;
+                });
             }
+
+            result = await Promise.race([executionPromise, timeoutPromise]);
             if (result?.needs_clarification || result?.is_vague) {
                 const clarifyMsg = result.message || result.clarification_prompt || "I need more details to proceed with this specific task.";
                 sendUpdate('thought', `${agentLabel} requires additional input. Pausing mission.`, true);
