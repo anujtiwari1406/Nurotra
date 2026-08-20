@@ -1,4 +1,4 @@
-const fetch = require('node-fetch'); // Ensure node-fetch is available
+const axios = require('axios');
 
 async function extractTextFromImages(multimediaContext) {
     if (!multimediaContext || multimediaContext.length === 0) {
@@ -38,20 +38,18 @@ async function extractTextFromImages(multimediaContext) {
             }
         }
 
-        const res = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST",
+        const res = await axios.post("https://api.openai.com/v1/chat/completions", {
+            model: "gpt-4o",
+            messages: messages,
+            max_tokens: 500
+        }, {
             headers: {
                 "Content-Type": "application/json",
                 "Authorization": `Bearer ${OPENAI_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: "gpt-4o",
-                messages: messages,
-                max_tokens: 500
-            })
+            }
         });
 
-        const data = await res.json();
+        const data = res.data;
         
         if (data.choices && data.choices.length > 0) {
             return `\n[IMAGE EXTRACTION CONTEXT]:\n${data.choices[0].message.content}\n`;
