@@ -223,6 +223,18 @@ export const nuroService = {
 };
 
 export const adminService = {
+    get: async (url, config) => {
+        const response = await api.get(`/admin${url.startsWith('/') ? url : '/' + url}`, config);
+        return response;
+    },
+    post: async (url, data, config) => {
+        const response = await api.post(`/admin${url.startsWith('/') ? url : '/' + url}`, data, config);
+        return response;
+    },
+    patch: async (url, data, config) => {
+        const response = await api.patch(`/admin${url.startsWith('/') ? url : '/' + url}`, data, config);
+        return response;
+    },
     getStats: async (params) => {
         const response = await api.get("/admin/stats", { params });
         return response.data;

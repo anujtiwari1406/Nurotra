@@ -183,6 +183,21 @@ const OrchestratorLayout = () => {
             </button>
           )}
 
+          {user?.role === 'admin' && (
+            <button 
+              className="operate-agents-btn"
+              onClick={() => navigate('/admin/overview')}
+              style={{
+                borderColor: 'rgba(234, 179, 8, 0.4)',
+                color: '#fbbf24',
+                background: 'rgba(234, 179, 8, 0.15)',
+                fontWeight: '600'
+              }}
+            >
+              🛡️ Admin Control Room
+            </button>
+          )}
+
           <button 
             className="operate-agents-btn"
             onClick={() => navigate('/agents')}

@@ -1,129 +1,428 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Sidebar from "../../components/Sidebar";
-import "../../styles/dashboard.css";
-import "../../styles/admin.css"; // Specialized styles
 import BackgroundEffects from "../../components/BackgroundEffects";
-import { useAuth } from "../../context/AuthContext";
-import { adminService } from "../../services/apiService";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { adminService } from "../../services/apiService"; // Make sure to extend this if needed
+import "../../styles/dashboard.css";
+import "../../styles/admin.css";
+
+// Shared Components (Phase 1)
+import MetricDrilldownCard from "../../components/admin/MetricDrilldownCard";
+import PaginatedTable from "../../components/admin/PaginatedTable";
+import FunnelVisualizer from "../../components/admin/FunnelVisualizer";
+import UserTimeline from "../../components/admin/UserTimeline";
 
 export default function AdminDashboard() {
-    const { logout } = useAuth();
     const location = useLocation();
-
-    // Determine active panel from route
+    
+    // Determine active panel from route: /admin/overview, /admin/users, /admin/sessions, /admin/workflows
     const pathParts = location.pathname.split('/');
-    const subRoute = pathParts[2] || "influencers";
-    const activeTab = subRoute;
+    const activeTab = pathParts[2] || "overview";
 
-    const [stats, setStats] = useState({ funnel: { undecided: 0 }, atRiskCount: 0, onboardingFunnel: [] });
-    const [users, setUsers] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState("");
-    const [filterStatus, setFilterStatus] = useState("");
-    const [showAtRiskOnly, setShowAtRiskOnly] = useState(false);
-    const [selectedUser, setSelectedUser] = useState(null);
-    const [userTimeline, setUserTimeline] = useState([]);
-    const [timelineLoading, setTimelineLoading] = useState(false);
-    const [newNote, setNewNote] = useState("");
-    const [globalStats, setGlobalStats] = useState({ combinedFunnel: [], brandFunnel: [], influencerFunnel: [] });
-
-    const fetchData = useCallback(async () => {
-        try {
-            setLoading(true);
-            const role = activeTab === "influencers" ? "influencer" : activeTab === "brands" ? "brand" : activeTab === "undecided" ? "user" : "";
-            const [statsRes, usersRes, globalRes] = await Promise.all([
-                adminService.getStats({ role }),
-                adminService.getUsers({
-                    status: filterStatus,
-                    atRisk: showAtRiskOnly,
-                    search,
-                    role
-                }),
-                adminService.getStats({}) // Get everything (influencers + brands)
-            ]);
-            setStats(statsRes);
-            setUsers(usersRes);
-            setGlobalStats(globalRes);
-        } catch (error) {
-            console.error("Failed to fetch admin data:", error);
-        } finally {
-            setLoading(false);
-        }
-    }, [filterStatus, showAtRiskOnly, search, activeTab]);
+    // Global loading and error state
+    const [loading, setLoading] = useState(false);
+    // Data states
+    const [overviewData, setOverviewData] = useState(null);
+    const [orgsData, setOrgsData] = useState([]);
+    const [usersData, setUsersData] = useState([]);
+    const [cohortsData, setCohortsData] = useState([]);
+    const [sessionsData, setSessionsData] = useState([]);
+    const [commandsData, setCommandsData] = useState([]);
+    const [workflowsData, setWorkflowsData] = useState([]);
+    const [agentsData, setAgentsData] = useState([]);
+    const [multiAgentCombinations, setMultiAgentCombinations] = useState([]);
+    const [multiAgentSequences, setMultiAgentSequences] = useState([]);
+    const [featuresData, setFeaturesData] = useState([]);
+    const [featureFunnelData, setFeatureFunnelData] = useState([]);
+    const [selectedFeature, setSelectedFeature] = useState("");
+    const [engagementData, setEngagementData] = useState(null);
+    const [outcomesData, setOutcomesData] = useState(null);
+    const [timeSavedData, setTimeSavedData] = useState(null);
+    const [feedbackData, setFeedbackData] = useState([]);
+    const [feedbackStatsData, setFeedbackStatsData] = useState(null);
+    const [errorsData, setErrorsData] = useState(null);
 
     useEffect(() => {
-        fetchData();
-    }, [fetchData]);
-
-    const handleFetchTimeline = async (user) => {
-        setSelectedUser(user);
-        setTimelineLoading(true);
-        try {
-            const timeline = await adminService.getUserTimeline(user._id);
-            setUserTimeline(timeline);
-        } catch (error) {
-            console.error("Failed to fetch timeline");
-        } finally {
-            setTimelineLoading(false);
-        }
-    };
-
-    const handleUpdateStatus = async (userId, newStatus) => {
-        try {
-            await adminService.updateUser(userId, { lifecycleStatus: newStatus });
-            fetchData();
-        } catch (error) {
-            alert("Failed to update status");
-        }
-    };
-
-    const getInactivityDays = (lastActivity) => {
-        const diff = Date.now() - new Date(lastActivity).getTime();
-        return Math.floor(diff / (1000 * 60 * 60 * 24));
-    };
-
-    const handleSaveIntervention = async () => {
-        try {
-            if (newNote.trim()) {
-                await adminService.addNote(selectedUser._id, { text: newNote, adminName: "Admin" });
+        const loadData = async () => {
+            setLoading(true);
+            try {
+                // Determine what to fetch based on activeTab
+                if (activeTab === "overview") {
+                    const res = await adminService.get('/analytics/evidence');
+                    setOverviewData(res.data);
+                } else if (activeTab === "organizations") {
+                    const res = await adminService.get('/analytics/organizations');
+                    setOrgsData(res.data.organizations || []);
+                } else if (activeTab === "users") {
+                    const res = await adminService.get('/analytics/users');
+                    setUsersData(res.data.users || []);
+                } else if (activeTab === "engagement") {
+                    const res = await adminService.get('/analytics/engagement');
+                    setEngagementData(res.data);
+                } else if (activeTab === "cohorts") {
+                    const res = await adminService.get('/analytics/cohorts');
+                    setCohortsData(res.data.cohorts || []);
+                } else if (activeTab === "commands") {
+                    const res = await adminService.get('/analytics/evidence');
+                    setCommandsData(res.data.commandProductivity ? [res.data.commandProductivity] : []);
+                } else if (activeTab === "sessions") {
+                    const res = await adminService.get('/analytics/sessions');
+                    setSessionsData(res.data.sessions || []);
+                } else if (activeTab === "workflows" || activeTab === "ai-workforce") {
+                    const res = await adminService.get('/analytics/evidence');
+                    setWorkflowsData(res.data.actualWork ? [res.data.actualWork] : []);
+                    setAgentsData(res.data.agenticEvidence ? res.data.agenticEvidence.agentSuccessRates : []);
+                } else if (activeTab === "multi-agent") {
+                    const res = await adminService.get('/analytics/multi-agent');
+                    setMultiAgentCombinations(res.data.combinations || []);
+                    setMultiAgentSequences(res.data.sequences || []);
+                } else if (activeTab === "features") {
+                    const url = selectedFeature ? `/analytics/features?feature=${encodeURIComponent(selectedFeature)}` : '/analytics/features';
+                    const res = await adminService.get(url);
+                    setFeaturesData(res.data.usage || []);
+                    setFeatureFunnelData(res.data.funnel || []);
+                } else if (activeTab === "outcomes-time-saved") {
+                    const [oRes, tRes] = await Promise.all([
+                        adminService.get('/analytics/outcomes'),
+                        adminService.get('/analytics/time-saved')
+                    ]);
+                    setOutcomesData(oRes.data);
+                    setTimeSavedData(tRes.data);
+                } else if (activeTab === "feedback") {
+                    const [fList, fStats] = await Promise.all([
+                        adminService.get('/analytics/feedback'),
+                        adminService.get('/analytics/feedback/stats')
+                    ]);
+                    setFeedbackData(fList.data.feedback || []);
+                    setFeedbackStatsData(fStats.data);
+                } else if (activeTab === "errors") {
+                    const res = await adminService.get('/analytics/errors/stats');
+                    setErrorsData(res.data);
+                }
+            } catch (err) {
+                console.error(err);
+                setError("Failed to load data for " + activeTab);
+            } finally {
+                setLoading(false);
             }
-            await adminService.updateUser(selectedUser._id, {
-                internalScores: selectedUser.internalScores
-            });
-            setNewNote("");
-            setSelectedUser(null);
-            fetchData();
-        } catch (error) {
-            alert("Failed to save changes");
-        }
-    };
+        };
+        loadData();
+    }, [activeTab, selectedFeature]);
 
-    const FunnelDisplay = ({ data, title }) => {
-        if (!data || data.length === 0) {
-            return <div className="no-data-msg">Gathering live data for {title}...</div>;
-        }
-
-        return (
-            <div className="onboarding-funnel">
-                {data.map((step, i) => (
-                    <div key={i} className="funnel-step">
-                        <div className="step-bar" style={{
-                            height: `${Math.max(4, (step.count / (data[0]?.count || 1)) * 180)}px`,
-                            opacity: step.count === 0 ? 0.3 : 1
-                        }}>
-                            <span className="step-count">{step.count}</span>
-                        </div>
-                        <span className="step-label">{step.label}</span>
-                        {i < data.length - 1 && step.count > 0 && (
-                            <span className="drop-off">
-                                ↓ {Math.round((1 - (data[i + 1].count / step.count)) * 100)}%
-                            </span>
-                        )}
-                    </div>
-                ))}
+    const renderOverviewTab = () => (
+        <div className="analytics-view">
+            <h2>Platform Evidence Snapshot</h2>
+            <div className="analytics-grid-three">
+                <MetricDrilldownCard title="Activated Users" metric={overviewData?.productAdoption?.activatedUsers || 0} change="-" />
+                <MetricDrilldownCard title="Workflows Completed" metric={overviewData?.actualWork?.workflowsCompleted || 0} change="-" />
+                <MetricDrilldownCard title="Time Saved" metric={`${Math.round((overviewData?.userValue?.totalTimeSavedMs || 0) / 60000)} mins`} change="-" />
             </div>
-        );
+            
+            <div className="funnel-container" style={{ marginTop: '2rem' }}>
+                <h3>Lifecycle Funnel</h3>
+                <FunnelVisualizer steps={overviewData?.funnel || []} />
+            </div>
+        </div>
+    );
+
+    const renderUsersTab = () => (
+        <div className="admin-table-container">
+            <h2>User Base & Registered Accounts ({usersData.length})</h2>
+            <PaginatedTable 
+                columns={[
+                    { header: "User Email", accessor: "email" },
+                    { header: "Role", accessor: "role" },
+                    { header: "Lifecycle Stage", accessor: (row) => row.nurotraLifecycle || "registered" },
+                    { header: "Onboarding Status", accessor: (row) => row.onboarding_completed ? "✅ Completed" : "⏳ Pending" },
+                    { header: "Joined Date", accessor: (row) => row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "-" }
+                ]}
+                data={usersData} 
+                onPageChange={() => {}}
+                loading={loading}
+            />
+        </div>
+    );
+
+    const renderSessionsTab = () => (
+        <div className="admin-table-container">
+            <h2>Session Monitoring</h2>
+            <PaginatedTable 
+                columns={[
+                    { header: "User ID", accessor: "userId" },
+                    { header: "Start Time", accessor: "startTime" },
+                    { header: "Duration (ms)", accessor: "durationMs" },
+                    { header: "Status", accessor: "status" }
+                ]}
+                data={sessionsData} 
+                onPageChange={() => {}}
+                loading={loading}
+            />
+        </div>
+    );
+
+    const renderWorkflowsTab = () => (
+        <div className="admin-table-container">
+            <h2>Agent Executions & Workflows</h2>
+            <PaginatedTable 
+                columns={[
+                    { header: "Total Workflows", accessor: "workflowsTotal" },
+                    { header: "Completed", accessor: "workflowsCompleted" },
+                    { header: "Commands Total", accessor: "commandsTotal" }
+                ]}
+                data={workflowsData} 
+                onPageChange={() => {}}
+                loading={loading}
+            />
+        </div>
+    );
+
+    const renderOrganizationsTab = () => (
+        <div className="admin-table-container">
+            <h2>Organizations & Universities</h2>
+            <p>Tracking institutional traction and enterprise adoption.</p>
+            <PaginatedTable 
+                columns={[
+                    { header: "Organization", accessor: "organization" },
+                    { header: "User Count", accessor: "userCount" },
+                    { header: "Total Workflows", accessor: "totalWorkflows" },
+                    { header: "Success Rate (%)", accessor: "retention" }
+                ]}
+                data={orgsData} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderCohortsTab = () => (
+        <div className="admin-table-container">
+            <h2>Registration Cohorts (Weekly)</h2>
+            <p>Tracking long-term retention of users grouped by registration week.</p>
+            <PaginatedTable 
+                columns={[
+                    { header: "Cohort", accessor: "cohort" },
+                    { header: "Registered", accessor: "registered" },
+                    { header: "D1", accessor: (row) => row.retention?.D1 },
+                    { header: "D7", accessor: (row) => row.retention?.D7 },
+                    { header: "D14", accessor: (row) => row.retention?.D14 },
+                    { header: "D30", accessor: (row) => row.retention?.D30 }
+                ]}
+                data={cohortsData} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderCommandsTab = () => (
+        <div className="admin-table-container">
+            <h2>Commands Intelligence</h2>
+            <p>Raw user intents before agent orchestration.</p>
+            <PaginatedTable columns={[]} data={commandsData} onPageChange={() => {}} loading={loading} />
+        </div>
+    );
+
+    const renderAgentsTab = () => (
+        <div className="admin-table-container">
+            <h2>AI Workforce Performance</h2>
+            <p>Granular breakdown of executions, duration, and success rate per agent.</p>
+            <PaginatedTable 
+                columns={[
+                    { header: "Agent Type", accessor: "agentType" },
+                    { header: "Success Rate", accessor: "successRate" }
+                ]}
+                data={agentsData} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderMultiAgentTab = () => (
+        <div className="admin-table-container">
+            <h2>Multi-Agent Coordination</h2>
+            <p>Ordered execution paths and most common agent combinations.</p>
+            
+            <h3 style={{ marginTop: '2rem' }}>Ordered Execution Sequences</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Agent Sequence", accessor: (row) => row.sequence?.join(" → ") },
+                    { header: "Execution Count", accessor: "count" }
+                ]}
+                data={multiAgentSequences} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+
+            <h3 style={{ marginTop: '2rem' }}>Top Agent Combinations (Unordered)</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Agents Involved", accessor: (row) => row.agents?.join(" + ") },
+                    { header: "Workflow Count", accessor: "count" }
+                ]}
+                data={multiAgentCombinations} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderFeaturesTab = () => (
+        <div className="admin-table-container">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <div>
+                    <h2>Feature Intelligence</h2>
+                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Aggregate and per-feature conversion funnel & usage statistics.</p>
+                </div>
+                <div>
+                    <label style={{ marginRight: '8px', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>Filter Funnel by Feature: </label>
+                    <select 
+                        value={selectedFeature} 
+                        onChange={(e) => setSelectedFeature(e.target.value)}
+                        style={{ padding: '6px 12px', borderRadius: '6px', background: 'var(--card-bg, #1e293b)', color: '#fff', border: '1px solid #334155' }}
+                    >
+                        <option value="">All Features (Aggregate)</option>
+                        {featuresData.map(f => (
+                            <option key={f.feature} value={f.feature}>{f.feature}</option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+            
+            <div className="funnel-container" style={{ margin: '2rem 0' }}>
+                <h3>Feature Funnel {selectedFeature ? `(${selectedFeature})` : "(Aggregate)"}</h3>
+                <FunnelVisualizer data={featureFunnelData} steps={featureFunnelData} />
+            </div>
+
+            <h3 style={{ marginTop: '2rem' }}>Feature Usage (Canonical Taxonomy)</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Feature Name", accessor: "feature" },
+                    { header: "Total Uses", accessor: "totalUses" },
+                    { header: "Unique Users", accessor: "uniqueUsers" },
+                    { header: "Repeat Users", accessor: "repeatUsers" },
+                    { header: "Successful Uses", accessor: "successfulUses" },
+                    { header: "Last Used", accessor: (row) => row.lastUsedDate ? new Date(row.lastUsedDate).toLocaleDateString() : "Never" }
+                ]}
+                data={featuresData} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderEngagementTab = () => (
+        <div className="analytics-view">
+            <h2>User Engagement & Active Users</h2>
+            <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
+                <MetricDrilldownCard title="Daily Active Users (DAU)" metric={engagementData?.dau || 0} change="-" />
+                <MetricDrilldownCard title="Weekly Active Users (WAU)" metric={engagementData?.wau || 0} change="-" />
+                <MetricDrilldownCard title="Monthly Active Users (MAU)" metric={engagementData?.mau || 0} change="-" />
+                <MetricDrilldownCard title="DAU / MAU Stickiness" metric={`${engagementData?.stickiness || 0}%`} change="-" />
+            </div>
+        </div>
+    );
+
+    const renderOutcomesTimeSavedTab = () => (
+        <div className="admin-table-container">
+            <h2>Outcomes & Time Saved Rollups</h2>
+            <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
+                <MetricDrilldownCard title="Total Time Saved" metric={`${Math.round((timeSavedData?.totalTimeSavedMs || 0) / 60000)} mins`} change="-" />
+                <MetricDrilldownCard title="Avg Time Saved / Workflow" metric={`${Math.round((timeSavedData?.avgTimeSavedMs || 0) / 1000)}s`} change="-" />
+                <MetricDrilldownCard title="Output Reuse Rate" metric={`${outcomesData?.outcomes?.outputReuseRate || 0}%`} change="-" />
+            </div>
+
+            <h3>Time Saved by Agent Type</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Agent Type", accessor: "agentType" },
+                    { header: "Total Time Saved (ms)", accessor: "totalMs" },
+                    { header: "Executions Count", accessor: "count" }
+                ]}
+                data={timeSavedData?.byAgent || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderFeedbackTab = () => (
+        <div className="admin-table-container">
+            <h2>User Feedback & Segmented Ratings</h2>
+            <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
+                <MetricDrilldownCard title="Average Rating" metric={`${feedbackStatsData?.averageRating || 0} / 5.0`} change="-" />
+                <MetricDrilldownCard title="Total Submissions" metric={feedbackStatsData?.totalSubmissions || 0} change="-" />
+            </div>
+
+            <h3 style={{ marginTop: '2rem' }}>Ratings by Agent</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Agent Type", accessor: "agentType" },
+                    { header: "Avg Rating", accessor: "avgRating" },
+                    { header: "Submissions", accessor: "count" }
+                ]}
+                data={feedbackStatsData?.byAgent || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+
+            <h3 style={{ marginTop: '2rem' }}>Recent Complaints / Low Ratings (≤ 2 Stars)</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "User", accessor: "user" },
+                    { header: "User Type", accessor: "userType" },
+                    { header: "Rating", accessor: "rating" },
+                    { header: "Agent", accessor: "agentType" },
+                    { header: "Feedback Text", accessor: "feedbackText" },
+                    { header: "Tags", accessor: (row) => row.tags?.join(", ") }
+                ]}
+                data={feedbackStatsData?.lowRatingComplaints || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const renderErrorsTab = () => (
+        <div className="admin-table-container">
+            <h2>System Errors & Reliability Metrics</h2>
+            <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
+                <MetricDrilldownCard title="Error Rate" metric={`${errorsData?.errorRate || 0}%`} change="-" />
+                <MetricDrilldownCard title="Retry Rate" metric={`${errorsData?.retryRate || 0}%`} change="-" />
+                <MetricDrilldownCard title="Recovery Rate" metric={`${errorsData?.recoveryRate || 0}%`} change="-" />
+                <MetricDrilldownCard title="Method Switched Count" metric={errorsData?.methodSwitchedCount || 0} change="-" />
+            </div>
+
+            <h3 style={{ marginTop: '2rem' }}>Top Failed Execution Errors</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Error Message", accessor: "message" },
+                    { header: "Agent Type", accessor: "agentType" },
+                    { header: "Failed Step", accessor: "stepLabel" },
+                    { header: "Count", accessor: "count" }
+                ]}
+                data={errorsData?.mostCommonErrors || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+        </div>
+    );
+
+    const titleMap = {
+        overview: "Platform Overview",
+        organizations: "Organizations & Universities",
+        users: "User Base & Adoption",
+        engagement: "Engagement & Active Users",
+        cohorts: "Registration Cohorts & Retention",
+        sessions: "Session Intelligence",
+        commands: "Command Intelligence",
+        workflows: "Agent Workflows",
+        "ai-workforce": "AI Workforce",
+        "multi-agent": "Multi-Agent Coordination",
+        features: "Features",
+        "outcomes-time-saved": "Outcomes & Time Saved",
+        feedback: "User Feedback",
+        errors: "System Errors & Reliability"
     };
 
     return (
@@ -132,207 +431,28 @@ export default function AdminDashboard() {
             <Sidebar role="admin" />
 
             <div className="influencer-main no-header">
-                {/* Header is now in Sidebar. Navbar removed to maximize space. */}
-
                 <div className="admin-dashboard-container">
                     <div className="admin-view-header">
-                        <h1>{activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Control Room</h1>
-                        <p className="text-gray">Real-time monitoring and intervention engine</p>
+                        <h1>{titleMap[activeTab] || "Platform Overview"}</h1>
+                        <p className="text-gray">Nurotra Product Evidence Engine</p>
                     </div>
 
-                    {activeTab !== "analytics" ? (
-                        <>
-                            {/* Lifecycle Funnel */}
-                            <div className="lifecycle-funnel-grid">
-                                {Object.entries(stats.funnel).map(([label, count]) => (
-                                    <div key={label} className="funnel-card" onClick={() => setFilterStatus(label === filterStatus ? "" : label)}>
-                                        <span className={`count ${label === filterStatus ? "text-accent" : ""}`}>{count}</span>
-                                        <span className="label">{label.replace("_", " ")}</span>
-                                    </div>
-                                ))}
-                            </div>
-
-                            {/* At Risk Banner */}
-                            {stats.atRiskCount > 0 && (
-                                <div className="at-risk-banner">
-                                    <span>🚨 <strong>{stats.atRiskCount} Users At Risk</strong> (Dropout or Inactive)</span>
-                                    <button
-                                        className={`btn-small ${showAtRiskOnly ? "btn-active" : ""}`}
-                                        onClick={() => setShowAtRiskOnly(!showAtRiskOnly)}
-                                    >
-                                        {showAtRiskOnly ? "Show All Users" : "Intervene Now"}
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* Filters & Search */}
-                            <div className="admin-controls-row">
-                                <div className="search-box">
-                                    <input
-                                        type="text"
-                                        placeholder={`Search ${activeTab}...`}
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                    />
-                                </div>
-                                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-                                    <option value="">All Stages</option>
-                                    <option value="applied">Applied</option>
-                                    <option value="undecided">Undecided</option>
-                                    <option value="onboarded">Onboarded</option>
-                                    <option value="activated">Activated</option>
-                                    <option value="brand_viewed">Brand Viewed</option>
-                                    <option value="outreach_sent">Outreach Sent</option>
-                                    <option value="brand_responded">Brand Replied</option>
-                                    <option value="collab_in_progress">Active Collab</option>
-                                    <option value="collab_completed">Completed</option>
-                                </select>
-                            </div>
-
-                            {/* User Table */}
-                            <div className="admin-table-container">
-                                <table className="admin-table">
-                                    <thead>
-                                        <tr>
-                                            <th>#</th>
-                                            <th>User</th>
-                                            <th>Stage</th>
-                                            <th>Onboarding</th>
-                                            <th>Last Activity</th>
-                                            <th>Quality Index</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>{users.map((u, i) => (
-                                        <tr key={u._id}><td>{i + 1}</td>
-                                            <td>
-                                                <div className="user-info-cell">
-                                                    <img src={u.profileImg || "/default-avatar.png"} alt="" className="avatar-small" />
-                                                    <div>
-                                                        <strong>{u.name}</strong>
-                                                        <span className="text-gray">{u.email}</span>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <span className={`status-badge status-${u.lifecycleStatus}`}>
-                                                    {u.lifecycleStatus.replace("_", " ")}
-                                                </span>
-                                                {getInactivityDays(u.lastActivityAt) >= 2 && <span className="risk-tag">At Risk</span>}
-                                            </td>
-                                            <td>
-                                                <div className="onboarding-dots">
-                                                    {Object.entries(u.onboardingProgress || {}).map(([step, done]) => (
-                                                        <span key={step} className={`dot ${done ? "done" : ""}`} title={step} />
-                                                    ))}
-                                                </div>
-                                            </td>
-                                            <td>{getInactivityDays(u.lastActivityAt)}d ago</td>
-                                            <td>
-                                                <div className="score-stack">
-                                                    <span className="score-label">REL: {u.internalScores?.reliability || 0}</span>
-                                                    <div className="score-bar"><div style={{ width: `${u.internalScores?.reliability || 0}%` }} /></div>
-                                                    <span className="score-label">RES: {u.internalScores?.responsiveness || 0}</span>
-                                                    <div className="score-bar"><div style={{ width: `${u.internalScores?.responsiveness || 0}%` }} /></div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <button className="btn-icon" title="View Timeline" onClick={() => handleFetchTimeline(u)}>🕒</button>
-                                                <button className="btn-icon" title="Add Note" onClick={() => setSelectedUser(u)}>📝</button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </>
-                    ) : (
-                        <div className="analytics-view">
-                            <div className="analytics-grid-three">
-                                <div className="analytics-card full-width combined-card">
-                                    <h3>Total Platform Lifecycle (Combined)</h3>
-                                    <FunnelDisplay data={globalStats.combinedFunnel} title="Total Platform" />
-                                </div>
-                                <div className="analytics-card brand-card">
-                                    <h3>Brand Lifecycle Funnel</h3>
-                                    <FunnelDisplay data={globalStats.brandFunnel} title="Brands" />
-                                </div>
-                                <div className="analytics-card influencer-card">
-                                    <h3>Influencer Lifecycle Funnel</h3>
-                                    <FunnelDisplay data={globalStats.influencerFunnel} title="Influencers" />
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Intervention & Timeline Modal */}
-                    {selectedUser && (
-                        <div className="admin-modal-overlay">
-                            <div className="admin-modal wide-modal">
-                                <div className="modal-header">
-                                    <h3>Intervene: {selectedUser.name}</h3>
-                                    <button className="close-btn" onClick={() => { setSelectedUser(null); setUserTimeline([]); }}>×</button>
-                                </div>
-                                <div className="modal-content-grid">
-                                    <div className="intervention-panel">
-                                        <div className="score-inputs">
-                                            <label>Reliability Score (0-100)
-                                                <input
-                                                    type="number"
-                                                    value={selectedUser.internalScores?.reliability || 0}
-                                                    onChange={(e) => setSelectedUser({ ...selectedUser, internalScores: { ...selectedUser.internalScores, reliability: e.target.value } })}
-                                                />
-                                            </label>
-                                            <label>Responsiveness (0-100)
-                                                <input
-                                                    type="number"
-                                                    value={selectedUser.internalScores?.responsiveness || 0}
-                                                    onChange={(e) => setSelectedUser({ ...selectedUser, internalScores: { ...selectedUser.internalScores, responsiveness: e.target.value } })}
-                                                />
-                                            </label>
-                                        </div>
-                                        <div className="notes-section">
-                                            <h4>Admin Notes</h4>
-                                            <div className="notes-list">
-                                                {(selectedUser.adminNotes || []).map((n, i) => (
-                                                    <div key={i} className="note-card">
-                                                        <p>{n.text}</p>
-                                                        <small>{new Date(n.createdAt).toLocaleDateString()} - {n.adminName}</small>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <textarea
-                                                placeholder="Add a private internal note..."
-                                                value={newNote}
-                                                onChange={(e) => setNewNote(e.target.value)}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="timeline-panel">
-                                        <h4>Activity Timeline</h4>
-                                        {timelineLoading ? (
-                                            <div className="loader-small">Loading timeline...</div>
-                                        ) : (
-                                            <div className="timeline-list">
-                                                {userTimeline.length > 0 ? userTimeline.map((log, i) => (
-                                                    <div key={i} className="timeline-item">
-                                                        <span className="time">{new Date(log.timestamp).toLocaleTimeString()}</span>
-                                                        <span className={`event-badge ${log.eventType}`}>{log.eventType.replace("_", " ")}</span>
-                                                        <p className="meta">{JSON.stringify(log.metadata)}</p>
-                                                    </div>
-                                                )) : <p>No events logged yet.</p>}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="modal-footer">
-                                    <button onClick={() => { setSelectedUser(null); setUserTimeline([]); }}>Cancel</button>
-                                    <button className="btn-primary" onClick={handleSaveIntervention}>Save Changes</button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    <div className="admin-content-area" style={{ padding: '20px 0' }}>
+                        {activeTab === "overview" && renderOverviewTab()}
+                        {activeTab === "organizations" && renderOrganizationsTab()}
+                        {activeTab === "users" && renderUsersTab()}
+                        {activeTab === "engagement" && renderEngagementTab()}
+                        {activeTab === "cohorts" && renderCohortsTab()}
+                        {activeTab === "sessions" && renderSessionsTab()}
+                        {activeTab === "commands" && renderCommandsTab()}
+                        {activeTab === "workflows" && renderWorkflowsTab()}
+                        {activeTab === "ai-workforce" && renderAgentsTab()}
+                        {activeTab === "multi-agent" && renderMultiAgentTab()}
+                        {activeTab === "features" && renderFeaturesTab()}
+                        {activeTab === "outcomes-time-saved" && renderOutcomesTimeSavedTab()}
+                        {activeTab === "feedback" && renderFeedbackTab()}
+                        {activeTab === "errors" && renderErrorsTab()}
+                    </div>
                 </div>
             </div>
         </div>

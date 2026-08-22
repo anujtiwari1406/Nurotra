@@ -7,9 +7,45 @@ const { getStructureTemplate } = require("./documentStructureMap");
 
 const getSystemPrompt = (intentData, sourceContent) => {
     const isPPT = intentData?.output_format === 'ppt' || intentData?.output_format === 'presentation';
+    const isExcel = intentData?.output_format === 'excel' || intentData?.output_format === 'xlsx';
     const isAcademic = !!intentData?.academic_level;
     const docTemplate = getStructureTemplate(intentData?.topic || "", intentData?.client_context || "");
     
+    if (isExcel) {
+        return `
+        You are the Nurotra Financial & Data Architect (Excel Engine). Transform source material and user requirements into a comprehensive, multi-tab Excel spreadsheet dataset.
+        [SOURCE MATERIAL]:
+        ${(sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.'}
+        
+        STRICT EXCEL GENERATION RULES:
+        1. Produce a multi-tab Excel workbook structure ("sheets" array).
+        2. Create 3 to 6 distinct sheets tailored to the request (e.g. "Executive Summary", "ARR & Revenue Growth", "CAC & LTV Analysis", "Department Expenses", "Quarterly KPI Tracker").
+        3. For EACH sheet, provide:
+           - "name": String (max 30 chars, descriptive tab name)
+           - "headers": Array of column title strings (e.g., ["Metric / Line Item", "Year 1", "Year 2", "Year 3", "Year 4", "Year 5"])
+           - "rows": Array of arrays containing real/calculated values, metrics, percentages, or formulas.
+        4. Populate realistic, highly accurate numbers, benchmarks, percentages, and metrics appropriate for the domain.
+        
+        Output Strictly JSON containing a "sheets" array matching this format:
+        {
+          "sheets": [
+            {
+              "name": "Executive Dashboard",
+              "headers": ["Key Performance Metric", "Year 1 (2025)", "Year 2 (2026)", "Year 3 (2027)", "Year 4 (2028)", "Year 5 (2029)"],
+              "rows": [
+                 ["Annual Recurring Revenue (ARR)", "$2,500,000", "$6,000,000", "$12,500,000", "$22,000,000", "$35,000,000"],
+                 ["Gross Margin %", "80%", "81%", "82%", "83%", "85%"],
+                 ["Customer Acquisition Cost (CAC)", "$12,000", "$11,500", "$10,800", "$10,200", "$9,500"],
+                 ["Lifetime Value (LTV)", "$48,000", "$52,000", "$58,000", "$65,000", "$72,000"],
+                 ["LTV : CAC Ratio", "4.0x", "4.5x", "5.4x", "6.4x", "7.6x"],
+                 ["Monthly Logo Churn Rate", "1.5%", "1.4%", "1.2%", "1.1%", "1.0%"]
+              ]
+            }
+          ]
+        }
+        `;
+    }
+
     if (!isPPT) {
         return `
         You are the Nurotra Content Architect (Docs Agent). Transform source material into executive-grade professional assets.
@@ -281,20 +317,19 @@ All content slides MUST have: structured_notes.
 };
 
 const generateContent = async (prompt, intentData, structureData, sourceContent = "", multimediaContext = []) => {
-  // If structure is large, use parallel chunking for 3x speed
-  if (structureData.sections && structureData.sections.length > 3) {
+  // Excel generates all sheets in a single LLM call — parallel chunking breaks sheet aggregation.
+  const isExcel = intentData?.output_format === 'excel' || intentData?.output_format === 'xlsx';
+  // If structure is large, use parallel chunking for 3x speed (but NOT for Excel)
+  if (!isExcel && structureData.sections && structureData.sections.length > 3) {
     return generateContentInParallel(prompt, intentData, structureData, sourceContent, multimediaContext);
   }
 
   const activeSystemPrompt = getSystemPrompt(intentData, sourceContent);
 
-  const extendedPrompt = `
-        Generate the content for the sections defined in the Structure below.
-        
-        User Goal: ${prompt}
-        Intent: ${JSON.stringify(intentData)}
-        Structure: ${JSON.stringify(structureData)}
-    `;
+  // For Excel: the system prompt is self-contained — do NOT inject slide-structure sections which confuse the LLM.
+  const extendedPrompt = isExcel
+    ? `Generate a comprehensive Excel workbook as described.\n\nUser Goal: ${prompt}\nIntent: ${JSON.stringify({ topic: intentData.topic, output_format: intentData.output_format })}`
+    : `Generate the content for the sections defined in the Structure below.\n\n        User Goal: ${prompt}\n        Intent: ${JSON.stringify(intentData)}\n        Structure: ${JSON.stringify(structureData)}`;
 
   try {
     let text = await aiService.generateWithFallback(extendedPrompt, activeSystemPrompt, [], multimediaContext);
@@ -318,6 +353,7 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
     throw error;
   }
 };
+
 const generateContentInParallel = async (prompt, intentData, structureData, sourceContent = "", multimediaContext = []) => {
   const sections = structureData.sections || [];
   console.log(`[Agent 5] Initiating Parallel Generation for ${sections.length} sections...`);

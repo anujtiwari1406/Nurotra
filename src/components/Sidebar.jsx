@@ -24,11 +24,22 @@ export default function Sidebar({ role = "influencer" }) {
 
   let items = [];
 
-  if (role === "admin") {
+    if (role === "admin") {
     items = [
-      { id: "influencers", label: "Influencers", icon: "📊", to: "/admin/influencers" },
-      { id: "brands", label: "Brands", icon: "🏢", to: "/admin/brands" },
-      { id: "analytics", label: "Analytics", icon: "📈", to: "/admin/analytics" },
+      { id: "overview", label: "Overview", icon: "📈", to: "/admin/overview" },
+      { id: "organizations", label: "Organizations", icon: "🏢", to: "/admin/organizations" },
+      { id: "users", label: "Users", icon: "👥", to: "/admin/users" },
+      { id: "engagement", label: "Engagement", icon: "📊", to: "/admin/engagement" },
+      { id: "cohorts", label: "Cohorts & Retention", icon: "🗓️", to: "/admin/cohorts" },
+      { id: "sessions", label: "Sessions", icon: "🕒", to: "/admin/sessions" },
+      { id: "commands", label: "Commands", icon: "⌨️", to: "/admin/commands" },
+      { id: "workflows", label: "Workflows", icon: "⚡", to: "/admin/workflows" },
+      { id: "ai-workforce", label: "AI Workforce", icon: "🤖", to: "/admin/ai-workforce" },
+      { id: "multi-agent", label: "Multi-Agent Coordination", icon: "🔗", to: "/admin/multi-agent" },
+      { id: "features", label: "Features", icon: "✨", to: "/admin/features" },
+      { id: "outcomes-time-saved", label: "Outcomes & Time Saved", icon: "💎", to: "/admin/outcomes-time-saved" },
+      { id: "feedback", label: "Feedback", icon: "⭐", to: "/admin/feedback" },
+      { id: "errors", label: "Errors & Reliability", icon: "🚨", to: "/admin/errors" },
     ];
   } else {
     // Base items

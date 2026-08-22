@@ -88,6 +88,7 @@ const renderOutput = async (processedData, format) => {
             const excelResult = await cloudExportService.generateBuffer({
                 name: processedData.topic || "Data_Export",
                 type: 'excel',
+                sheets: processedData.sheets,
                 rawStructure: processedData
             }, 'xlsx');
             return {

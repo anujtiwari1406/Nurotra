@@ -304,6 +304,10 @@ const rescueToFormat = (docData, ext) => {
         rescued = JSON.parse(JSON.stringify(docData));
     }
 
+    if (docData.sheets && (!rescued.sheets || !Array.isArray(rescued.sheets) || rescued.sheets.length === 0)) {
+        rescued.sheets = docData.sheets;
+    }
+
     if (ext === '.docx') {
         // [CRITICAL FIX] If we have hydrated slides (which contain image_urls), 
         // we MUST map them to sections to ensure images are included in the buffer.
@@ -353,25 +357,48 @@ const rescueToFormat = (docData, ext) => {
             }];
         }
     }
-    if (ext === '.xlsx' && (!rescued.sheets || rescued.sheets.length === 0)) {
-        // Create a more structured "Document Model" for non-dashboard exports
-        // This ensures Power BI always sees a high-quality tabular structure
-        const summaryRows = [];
-        if (rescued.title || docData.name) summaryRows.push(["Title", rescued.title || docData.name]);
-        if (type) summaryRows.push(["Document Type", type]);
+    if (ext === '.xlsx' && (!rescued.sheets || !Array.isArray(rescued.sheets) || rescued.sheets.length === 0)) {
+        if (rescued.slides && Array.isArray(rescued.slides) && rescued.slides.length > 0) {
+            rescued.sheets = rescued.slides.map((s, idx) => {
+                const sheetName = String(s.name || s.title || `Sheet ${idx + 1}`).substring(0, 30).replace(/[\[\]\?\*\/\\\:]/g, '');
+                // [FIX] Sheet objects from LLM have direct .headers/.rows (not nested under .table)
+                if (s.headers && Array.isArray(s.headers) && s.rows && Array.isArray(s.rows)) {
+                    return { name: sheetName, headers: s.headers, rows: s.rows.length > 0 ? s.rows : [["Data", "N/A"]] };
+                }
+                const headers = s.table?.headers || ["Metric / Parameter", "Value / Detail"];
+                let rows = s.table?.rows;
+                if (!rows || !Array.isArray(rows) || rows.length === 0) {
+                    const bulletList = s.paragraphs || s.bullets || s.bullet_points || [];
+                    const items = Array.isArray(bulletList) ? bulletList : [String(bulletList)];
+                    rows = items.map((item, i) => [`Line ${i + 1}`, String(item)]);
+                }
+                return { name: sheetName, headers, rows: rows.length > 0 ? rows : [["Data", "N/A"]] };
+            });
+        } else if (rescued.sections && Array.isArray(rescued.sections) && rescued.sections.length > 0) {
+            rescued.sheets = rescued.sections.map((sec, idx) => {
+                const sheetName = String(sec.heading || `Section ${idx + 1}`).substring(0, 30).replace(/[\[\]\?\*\/\\\:]/g, '');
+                const headers = ["Block Type", "Content Detail"];
+                const rows = (sec.blocks || []).map(b => [String(b.type || "paragraph"), String(b.text || JSON.stringify(b))]);
+                return { name: sheetName, headers, rows: rows.length > 0 ? rows : [["Content", "N/A"]] };
+            });
+        } else {
+            const summaryRows = [];
+            if (rescued.title || docData.name) summaryRows.push(["Title", rescued.title || docData.name]);
+            if (type) summaryRows.push(["Document Type", type]);
 
-        const contentRows = content ? String(content).split('\n')
-            .filter(l => l.trim())
-            .map(l => {
-                const clean = l.trim().replace(/^[-*#\d.]+\s+/, '');
-                return ["Content Node", clean];
-            }) : [["Info", "No content available"]];
+            const contentRows = content ? String(content).split('\n')
+                .filter(l => l.trim())
+                .map(l => {
+                    const clean = l.trim().replace(/^[-*#\d.]+\s+/, '');
+                    return ["Content Node", clean];
+                }) : [["Info", "Generated Excel Data Model"]];
 
-        rescued.sheets = [{
-            name: "Document Data Model",
-            headers: ["Context", "DataValue"],
-            rows: [...summaryRows, ...contentRows]
-        }];
+            rescued.sheets = [{
+                name: "Document Data Model",
+                headers: ["Context", "DataValue"],
+                rows: [...summaryRows, ...contentRows]
+            }];
+        }
     }
     if (ext === '.pptx' && (!rescued.slides || rescued.slides.length === 0)) {
         rescued.slides = [{

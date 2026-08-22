@@ -1,116 +1,123 @@
 {
   "sections": [
     {
-      "title": "Presentation",
-      "objective": "Cover Page",
-      "layoutType": "TITLE_COVER"
-    },
-    {
-      "title": "Agenda",
-      "objective": "Outline the main topics of the session.",
-      "layoutType": "AGENDA",
-      "imageQuery": ""
-    },
-    {
-      "title": "Learning Outcomes",
-      "objective": "Define the key learning objectives for students.",
-      "layoutType": "LEARNING_OUTCOMES",
-      "imageQuery": ""
-    },
-    {
-      "title": "Neural Networks: Definition",
-      "objective": "Explain what neural networks are and their purpose in AI.",
+      "title": "5-Year B2B SaaS Financial Model Overview: Definition",
+      "objective": "Define what a B2B SaaS Financial Model is and its purpose.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Neural Networks: Architecture",
-      "objective": "Detail the architecture of a typical neural network.",
-      "layoutType": "PROCESS_FLOW",
-      "imageQuery": ""
-    },
-    {
-      "title": "Neural Networks: Types",
-      "objective": "Compare different types of neural networks: Feedforward, Convolutional, and Recurrent.",
-      "layoutType": "THREE_COLUMNS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Neural Networks: Applications",
-      "objective": "List various applications of neural networks in real-world scenarios.",
+      "title": "5-Year B2B SaaS Financial Model Overview: Importance",
+      "objective": "Explain why a financial model is crucial for B2B SaaS companies.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Neural Networks: Advantages",
-      "objective": "Discuss the advantages of using neural networks over traditional algorithms.",
+      "title": "5-Year B2B SaaS Financial Model Overview: Key Components",
+      "objective": "List and describe the key components of a B2B SaaS financial model.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Neural Networks: Challenges",
-      "objective": "Identify the challenges faced when implementing neural networks.",
+      "title": "Industry Benchmark Data: 2025/2026 Metrics",
+      "objective": "Present the relevant industry benchmark data for 2025/2026.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Deep Learning Applications: Definition",
-      "objective": "Define deep learning and its relation to machine learning.",
+      "title": "Industry Benchmark Data: Gross Margin",
+      "objective": "Discuss the significance of an 80% gross margin in SaaS.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Deep Learning Applications: Use Cases",
-      "objective": "Explore various use cases of deep learning in sectors like healthcare, finance, and entertainment.",
-      "layoutType": "THREE_COLUMNS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Deep Learning Applications: Impact on Industries",
-      "objective": "Discuss how deep learning is transforming different industries.",
+      "title": "Industry Benchmark Data: ACV",
+      "objective": "Explain the concept of $12k ACV and its implications.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Deep Learning Applications: Future Trends",
-      "objective": "Predict future trends in deep learning technology.",
+      "title": "Industry Benchmark Data: Churn Rate",
+      "objective": "Analyze the impact of a 1.5% monthly logo churn rate.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Model Ethics: Importance",
-      "objective": "Explain the importance of ethics in AI and machine learning.",
+      "title": "Industry Benchmark Data: CAC Payback",
+      "objective": "Detail the importance of a 12-month CAC payback period.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Model Ethics: Ethical Considerations",
-      "objective": "Identify key ethical considerations when developing AI models.",
+      "title": "Industry Benchmark Data: Sales/Marketing Expense",
+      "objective": "Evaluate the significance of sales/marketing expense at 40% of revenue.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Model Ethics: Bias in AI",
-      "objective": "Discuss the issue of bias in AI models and its implications.",
+      "title": "Financial Model Structure: Multi-Tab Structure",
+      "objective": "Outline the multi-tab structure of the financial model.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Model Ethics: Regulatory Frameworks",
-      "objective": "Outline existing regulatory frameworks governing AI ethics.",
+      "title": "Financial Model Structure: ARR Growth",
+      "objective": "Explain how to calculate ARR growth and its importance.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Group Activity",
-      "objective": "Provide space for group activities related to the topics discussed.",
-      "layoutType": "EMPTY_ACTIVITY",
+      "title": "Financial Model Structure: CAC",
+      "objective": "Detail the calculation of Customer Acquisition Cost (CAC).",
+      "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Reflection",
-      "objective": "Provide space for students to reflect on what they learned.",
-      "layoutType": "EMPTY_REVIEW",
+      "title": "Financial Model Structure: LTV",
+      "objective": "Discuss the calculation and significance of Customer Lifetime Value (LTV).",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Financial Model Structure: Monthly Churn Rate",
+      "objective": "Analyze how to track and manage monthly churn rate.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Financial Model Structure: Department Expense Breakdown",
+      "objective": "Provide insights into how to break down departmental expenses.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Financial Model Structure: Executive Summary Dashboard",
+      "objective": "Describe the components of an executive financial summary dashboard.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Excel Formulas and Functions: Key Formulas",
+      "objective": "List essential Excel formulas used in the financial model.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Excel Formulas and Functions: Best Practices",
+      "objective": "Discuss best practices for using Excel in financial modeling.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Quarterly Projections: Projection Methodology",
+      "objective": "Explain the methodology for creating quarterly projections.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Quarterly Projections: Example Projections",
+      "objective": "Provide examples of quarterly projections based on the model.",
+      "layoutType": "BULLETS",
       "imageQuery": ""
     }
   ]

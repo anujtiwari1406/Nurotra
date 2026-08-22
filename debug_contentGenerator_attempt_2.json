@@ -1,307 +1,2355 @@
 {
   "slides": [
     {
-      "slide_number": 1,
-      "layoutType": "TITLE_COVER",
-      "background": "dark",
-      "type_scale": "XL",
-      "title": "Presentation",
-      "subtitle": "Artificial Intelligence and Machine Learning Fundamentals",
-      "eyebrow_label": "CSE301",
-      "structured_notes": "Introduction to the course on AI and ML fundamentals.\n\nFocus Areas:\n- Neural Networks\n- Deep Learning Applications\n- Model Ethics\n\nObjective:\nTo provide a comprehensive understanding of AI and ML concepts.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This is a cover slide, no visual is needed.",
-        "diagram_data": {}
-      }
+      "name": "Executive Summary",
+      "headers": [
+        "Key Performance Metric",
+        "Year 1 (2025)",
+        "Year 2 (2026)",
+        "Year 3 (2027)",
+        "Year 4 (2028)",
+        "Year 5 (2029)"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin %",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$11,500",
+          "$11,000",
+          "$10,500",
+          "$10,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$52,000",
+          "$58,000",
+          "$65,000",
+          "$72,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x",
+          "4.5x",
+          "5.3x",
+          "6.2x",
+          "7.2x"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%",
+          "1.4%",
+          "1.3%",
+          "1.2%",
+          "1.0%"
+        ]
+      ],
+      "slide_number": 1
     },
     {
-      "slide_number": 2,
-      "layoutType": "AGENDA",
-      "background": "light",
-      "type_scale": "LG",
-      "title": "Agenda",
-      "structured_notes": "Overview of today's topics:\n\n- Neural Networks\n- Deep Learning Applications\n- Model Ethics\n\nPurpose:\nTo guide the session and set expectations.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines the agenda, no visual is needed.",
-        "diagram_data": {}
-      }
+      "name": "ARR Growth",
+      "headers": [
+        "Quarter",
+        "ARR Growth",
+        "Cumulative ARR",
+        "Growth Rate (%)"
+      ],
+      "rows": [
+        [
+          "Q1 2025",
+          "$500,000",
+          "$500,000",
+          "20%"
+        ],
+        [
+          "Q2 2025",
+          "$750,000",
+          "$1,250,000",
+          "30%"
+        ],
+        [
+          "Q3 2025",
+          "$1,000,000",
+          "$2,250,000",
+          "40%"
+        ],
+        [
+          "Q4 2025",
+          "$1,250,000",
+          "$3,500,000",
+          "50%"
+        ],
+        [
+          "Q1 2026",
+          "$1,500,000",
+          "$5,000,000",
+          "60%"
+        ],
+        [
+          "Q2 2026",
+          "$2,000,000",
+          "$7,000,000",
+          "70%"
+        ]
+      ],
+      "slide_number": 2
     },
     {
-      "slide_number": 3,
-      "layoutType": "LEARNING_OUTCOMES",
-      "background": "light",
-      "type_scale": "LG",
-      "title": "Learning Outcomes",
-      "structured_notes": "By the end of this session, students will be able to:\n\n- Define key concepts in AI and ML.\n- Explain the structure and function of neural networks.\n- Identify applications of deep learning in various fields.\n- Discuss ethical considerations in AI development.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide presents learning outcomes, no visual is needed.",
-        "diagram_data": {}
-      }
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "=B2/B3"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "=B4/B2"
+        ]
+      ],
+      "slide_number": 3
     },
     {
-      "slide_number": 4,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Neural Networks: Definition",
-      "structured_notes": "Definition\nNeural networks are computational models inspired by the human brain.\n\nPurpose:\n- Process complex data inputs\n- Learn patterns and make predictions\n\nExample:\nUsed in image recognition and natural language processing.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a definition and purpose, which does not require a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will explore what neural networks are. Neural networks are computational models that mimic the way our brains work. They are designed to process complex data inputs, learn patterns, and make predictions. For example, they are widely used in image recognition and natural language processing."
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate (%)",
+        "Cumulative Churn Rate (%)"
+      ],
+      "rows": [
+        [
+          "January",
+          "1.5%",
+          "1.5%"
+        ],
+        [
+          "February",
+          "1.5%",
+          "3.0%"
+        ],
+        [
+          "March",
+          "1.5%",
+          "4.5%"
+        ],
+        [
+          "April",
+          "1.5%",
+          "6.0%"
+        ],
+        [
+          "May",
+          "1.5%",
+          "7.5%"
+        ],
+        [
+          "June",
+          "1.5%",
+          "9.0%"
+        ]
+      ],
+      "slide_number": 4
     },
     {
-      "slide_number": 5,
-      "layoutType": "PROCESS_FLOW",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Neural Networks: Architecture",
-      "structured_notes": "Components:\n- Input Layer: Receives data\n- Hidden Layers: Process data\n- Output Layer: Produces results\n\nFlow:\n1. Data input\n2. Processing through hidden layers\n3. Output generation",
-      "visual": {
-        "needed": true,
-        "category": "diagram",
-        "subtype": "process_flow",
-        "reasoning": "This slide details the architecture of a neural network, which involves sequential processing steps.",
-        "diagram_data": {
-          "nodes": [
-            "Input Layer",
-            "Hidden Layers",
-            "Output Layer"
-          ]
-        }
-      },
-      "speaker_notes": "Now, let's discuss the architecture of a typical neural network. It consists of three main components: the input layer, which receives the data; the hidden layers, which process the data; and the output layer, which generates the results. The flow of data starts from the input layer, moves through the hidden layers for processing, and finally reaches the output layer where the results are produced."
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "Expense ($)",
+        "Percentage of Revenue (%)"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "=0.4*B2",
+          "40%"
+        ],
+        [
+          "Product Development",
+          "=0.25*B2",
+          "25%"
+        ],
+        [
+          "General & Administrative",
+          "=0.15*B2",
+          "15%"
+        ],
+        [
+          "Customer Support",
+          "=0.1*B2",
+          "10%"
+        ],
+        [
+          "Research & Development",
+          "=0.1*B2",
+          "10%"
+        ]
+      ],
+      "slide_number": 5
     },
     {
-      "slide_number": 6,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Neural Networks: Types",
-      "structured_notes": "Feedforward:\n- Data moves in one direction\n- Commonly used for classification tasks\n\nConvolutional:\n- Specialized for image processing\n- Uses filters to capture spatial hierarchies\n\nRecurrent:\n- Designed for sequential data\n- Maintains memory of previous inputs",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide compares different types of neural networks, which can be effectively conveyed through text.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will compare different types of neural networks. First, we have feedforward networks, where data moves in one direction and is commonly used for classification tasks. Next, convolutional networks are specialized for image processing, utilizing filters to capture spatial hierarchies. Lastly, recurrent networks are designed for sequential data, maintaining memory of previous inputs, making them suitable for tasks like language modeling."
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "ARR ($)",
+        "Growth Rate (%)",
+        "Monthly Recurring Revenue ($)",
+        "Churn Rate (%)"
+      ],
+      "rows": [
+        [
+          "2025",
+          2500000,
+          20,
+          208333,
+          1.5
+        ],
+        [
+          "2026",
+          3000000,
+          22,
+          250000,
+          1.5
+        ],
+        [
+          "2027",
+          4000000,
+          33,
+          333333,
+          1.5
+        ],
+        [
+          "2028",
+          5000000,
+          25,
+          416667,
+          1.5
+        ],
+        [
+          "2029",
+          6500000,
+          30,
+          541667,
+          1.5
+        ]
+      ],
+      "slide_number": 6
     },
     {
-      "slide_number": 7,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Neural Networks: Applications",
-      "structured_notes": "Definition\nNeural networks are computational models inspired by the human brain.\n\nApplications:\n- Image recognition in social media platforms.\n- Natural language processing in virtual assistants.\n- Autonomous driving systems in vehicles.\n- Fraud detection in banking.\n- Medical diagnosis in healthcare.\n\nExample:\nUsing neural networks for facial recognition in security systems.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide lists applications and does not require a visual.",
-        "diagram_data": {}
-      }
+      "name": "CAC & LTV",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ]
+      ],
+      "slide_number": 7
     },
     {
-      "slide_number": 8,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Neural Networks: Advantages",
-      "structured_notes": "Definition\nNeural networks offer several benefits over traditional algorithms.\n\nAdvantages:\n- Ability to learn from large datasets.\n- High accuracy in pattern recognition.\n- Flexibility in handling various data types.\n- Capability to improve performance over time with more data.\n- Reduced need for feature engineering.\n\nExample:\nNeural networks outperform traditional algorithms in image classification tasks.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide discusses advantages and does not require a visual.",
-        "diagram_data": {}
-      }
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate (%)",
+        "Customers Lost",
+        "Remaining Customers"
+      ],
+      "rows": [
+        [
+          "January",
+          1.5,
+          15,
+          985
+        ],
+        [
+          "February",
+          1.5,
+          15,
+          970
+        ],
+        [
+          "March",
+          1.5,
+          15,
+          955
+        ],
+        [
+          "April",
+          1.5,
+          15,
+          940
+        ],
+        [
+          "May",
+          1.5,
+          15,
+          925
+        ],
+        [
+          "June",
+          1.5,
+          15,
+          910
+        ],
+        [
+          "July",
+          1.5,
+          15,
+          895
+        ],
+        [
+          "August",
+          1.5,
+          15,
+          880
+        ],
+        [
+          "September",
+          1.5,
+          15,
+          865
+        ],
+        [
+          "October",
+          1.5,
+          15,
+          850
+        ],
+        [
+          "November",
+          1.5,
+          15,
+          835
+        ],
+        [
+          "December",
+          1.5,
+          15,
+          820
+        ]
+      ],
+      "slide_number": 8
     },
     {
-      "slide_number": 9,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Neural Networks: Challenges",
-      "structured_notes": "Definition\nImplementing neural networks comes with its own set of challenges.\n\nChallenges:\n- High computational resource requirements.\n- Risk of overfitting with small datasets.\n- Difficulty in interpreting results (black box problem).\n- Need for extensive tuning of hyperparameters.\n- Long training times for complex models.\n\nExample:\nOverfitting occurs when a model learns noise in the training data instead of the actual signal.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide identifies challenges and does not require a visual.",
-        "diagram_data": {}
-      }
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "Expense ($)",
+        "Percentage of Revenue (%)"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          1000000,
+          40
+        ],
+        [
+          "Product Development",
+          600000,
+          24
+        ],
+        [
+          "Customer Support",
+          300000,
+          12
+        ],
+        [
+          "General & Administrative",
+          400000,
+          16
+        ],
+        [
+          "Total Expenses",
+          "=SUM(B2:B5)",
+          "=SUM(C2:C5)"
+        ]
+      ],
+      "slide_number": 9
     },
     {
-      "slide_number": 10,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Deep Learning Applications: Definition",
-      "structured_notes": "Definition\nDeep learning is a subset of machine learning that uses neural networks with many layers.\n\nKey Points:\n- Utilizes large amounts of data\n- Learns from unstructured data\n- Mimics human brain function\n\nExample:\nImage recognition in social media platforms.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide provides a definition and key points, which do not require a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will define deep learning and its relationship with machine learning. Deep learning is a powerful subset of machine learning that leverages neural networks with multiple layers to analyze vast amounts of data. It is particularly effective in handling unstructured data, such as images and text, and it mimics the way the human brain processes information. For instance, social media platforms use deep learning for image recognition, allowing them to tag and categorize photos automatically."
+      "name": "Executive Summary",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$3,000,000",
+          "$4,000,000",
+          "$5,000,000",
+          "$6,500,000"
+        ],
+        [
+          "Gross Margin (%)",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Churn Rate (%)",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ]
+      ],
+      "slide_number": 10
     },
     {
-      "slide_number": 11,
-      "layoutType": "THREE_COLUMNS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Deep Learning Applications: Use Cases",
-      "structured_notes": "Healthcare\nDeep learning aids in diagnosing diseases through medical imaging.\n\nFinance\nUsed for fraud detection and algorithmic trading.\n\nEntertainment\nEnhances user experience through personalized recommendations.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "The use cases are presented in a structured format that does not require a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "Now, let's explore various use cases of deep learning across different sectors. In healthcare, deep learning is revolutionizing diagnostics by analyzing medical images to detect diseases early. In finance, it plays a crucial role in fraud detection by analyzing transaction patterns and is also used in algorithmic trading to make quick decisions based on market data. In the entertainment industry, deep learning enhances user experience by providing personalized recommendations based on viewing habits."
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "ARR Growth Rate",
+        "Total ARR",
+        "New Customers",
+        "Churned Customers"
+      ],
+      "rows": [
+        [
+          "2025",
+          "30%",
+          "$3,000,000",
+          "250",
+          "50"
+        ],
+        [
+          "2026",
+          "35%",
+          "$4,050,000",
+          "300",
+          "75"
+        ],
+        [
+          "2027",
+          "40%",
+          "$5,670,000",
+          "400",
+          "100"
+        ],
+        [
+          "2028",
+          "45%",
+          "$8,215,500",
+          "500",
+          "125"
+        ],
+        [
+          "2029",
+          "50%",
+          "$12,322,500",
+          "700",
+          "150"
+        ]
+      ],
+      "slide_number": 11
     },
     {
-      "slide_number": 12,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Deep Learning Applications: Impact on Industries",
-      "structured_notes": "Transforming Industries\nDeep learning is reshaping industries by improving efficiency and decision-making.\n\nAdvantages:\n- Increased accuracy in predictions\n- Automation of repetitive tasks\n- Enhanced customer experiences\n\nChallenges:\n- Requires large datasets\n- High computational costs.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide discusses impacts and challenges, which do not necessitate a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will discuss how deep learning is transforming various industries. It significantly improves efficiency and decision-making processes. The advantages include increased accuracy in predictions, automation of repetitive tasks, and enhanced customer experiences. However, there are challenges, such as the need for large datasets and high computational costs, which can be barriers to implementation."
+      "name": "CAC Overview",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ],
+        [
+          "Sales & Marketing Expense (% of Revenue)",
+          "40%"
+        ]
+      ],
+      "slide_number": 12
     },
     {
-      "slide_number": 13,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Deep Learning Applications: Future Trends",
-      "structured_notes": "Definition\nFuture trends in deep learning focus on advancements in technology and applications.\n\nKey Trends:\n- Increased automation in industries.\n- Enhanced natural language processing capabilities.\n- Growth in AI-driven personalized experiences.\n\nExample:\nAI in healthcare predicting patient outcomes.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "The content is focused on textual trends and does not require a visual.",
-        "diagram_data": {}
-      }
+      "name": "CAC Calculation",
+      "headers": [
+        "Formula",
+        "Description"
+      ],
+      "rows": [
+        [
+          "CAC = Total Sales & Marketing Expenses / New Customers",
+          "Calculates the cost to acquire a new customer."
+        ],
+        [
+          "CAC Payback Period = CAC / Monthly Gross Margin Contribution",
+          "Time taken to recover CAC."
+        ],
+        [
+          "Monthly Gross Margin Contribution = (Monthly Revenue - Monthly Expenses) / New Customers",
+          "Contribution margin per customer."
+        ]
+      ],
+      "slide_number": 13
     },
     {
-      "slide_number": 14,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Model Ethics: Importance",
-      "structured_notes": "Definition\nModel ethics refers to the moral principles guiding AI development.\n\nImportance:\n- Ensures fairness and accountability in AI systems.\n- Protects user privacy and data security.\n- Builds trust in AI technologies.\n\nExample:\nEthical AI in hiring processes to avoid discrimination.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "The slide discusses ethical principles which do not require a visual representation.",
-        "diagram_data": {}
-      }
+      "name": "LTV Overview",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x"
+        ],
+        [
+          "Average Customer Lifespan (Months)",
+          "36"
+        ]
+      ],
+      "slide_number": 14
     },
     {
-      "slide_number": 15,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Model Ethics: Ethical Considerations",
-      "structured_notes": "Definition\nEthical considerations are critical factors in AI model development.\n\nKey Considerations:\n- Transparency in algorithms and decision-making.\n- Mitigating bias in training data.\n- Ensuring accountability for AI actions.\n\nExample:\nRegular audits of AI systems to ensure compliance with ethical standards.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "The content is focused on ethical considerations which do not require a visual.",
-        "diagram_data": {}
-      }
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate (%)",
+        "Churned Customers",
+        "Remaining Customers"
+      ],
+      "rows": [
+        [
+          "January",
+          "1.5%",
+          "50",
+          "1,650"
+        ],
+        [
+          "February",
+          "1.5%",
+          "50",
+          "1,600"
+        ],
+        [
+          "March",
+          "1.5%",
+          "50",
+          "1,550"
+        ],
+        [
+          "April",
+          "1.5%",
+          "50",
+          "1,500"
+        ],
+        [
+          "May",
+          "1.5%",
+          "50",
+          "1,450"
+        ]
+      ],
+      "slide_number": 15
     },
     {
-      "slide_number": 16,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Model Ethics: Bias in AI",
-      "structured_notes": "Definition\nBias in AI refers to systematic errors that lead to unfair outcomes.\n\nImplications:\n- Affects decision-making processes.\n- Can reinforce stereotypes.\n- Leads to mistrust in AI systems.\n\nExample:\nFacial recognition systems misidentifying individuals based on race.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide discusses bias in AI without requiring a visual representation.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will explore the concept of bias in AI. Bias refers to systematic errors that can lead to unfair outcomes in AI models. This is a critical issue as it can affect decision-making processes, reinforce stereotypes, and ultimately lead to mistrust in AI systems. For example, facial recognition systems have been shown to misidentify individuals based on race, which highlights the real-world implications of bias in AI."
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Sales",
+          "$600,000",
+          "$800,000",
+          "$1,000,000",
+          "$1,200,000",
+          "$1,500,000"
+        ],
+        [
+          "Marketing",
+          "$600,000",
+          "$800,000",
+          "$1,000,000",
+          "$1,200,000",
+          "$1,500,000"
+        ],
+        [
+          "R&D",
+          "$400,000",
+          "$500,000",
+          "$600,000",
+          "$700,000",
+          "$800,000"
+        ],
+        [
+          "Customer Support",
+          "$300,000",
+          "$400,000",
+          "$500,000",
+          "$600,000",
+          "$700,000"
+        ],
+        [
+          "General & Administrative",
+          "$200,000",
+          "$300,000",
+          "$400,000",
+          "$500,000",
+          "$600,000"
+        ]
+      ],
+      "slide_number": 16
     },
     {
-      "slide_number": 17,
-      "layoutType": "BULLETS",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Model Ethics: Regulatory Frameworks",
-      "structured_notes": "Definition\nRegulatory frameworks are guidelines governing AI ethics.\n\nKey Frameworks:\n- GDPR: Protects personal data in AI applications.\n- AI Act: Proposes regulations for high-risk AI systems.\n- OECD Principles: Encourages responsible AI development.\n\nExample:\nGDPR's impact on data handling in AI.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide outlines regulatory frameworks without needing a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "This slide outlines existing regulatory frameworks that govern AI ethics. Regulatory frameworks are essential as they provide guidelines for responsible AI development. Key frameworks include the General Data Protection Regulation (GDPR), which protects personal data in AI applications, the proposed AI Act that focuses on high-risk AI systems, and the OECD Principles that encourage responsible AI development. An example of this is how GDPR impacts data handling in AI systems."
+      "name": "Executive Summary",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Total ARR",
+          "$3,000,000",
+          "$4,050,000",
+          "$5,670,000",
+          "$8,215,500",
+          "$12,322,500"
+        ],
+        [
+          "Total Customers",
+          "1,700",
+          "2,000",
+          "2,500",
+          "3,000",
+          "3,700"
+        ],
+        [
+          "Monthly Churn Rate",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ],
+        [
+          "CAC",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "LTV",
+          "$48,000",
+          "$52,000",
+          "$58,000",
+          "$65,000",
+          "$72,000"
+        ]
+      ],
+      "slide_number": 17
     },
     {
-      "slide_number": 18,
-      "layoutType": "EMPTY_ACTIVITY",
-      "background": "light",
-      "type_scale": "MD",
-      "title": "Group Activity",
-      "structured_notes": "Activity Overview\nEngage in discussions about bias and regulatory frameworks in AI.\n\nInstructions:\n- Form groups of 4-5.\n- Discuss real-world examples of bias in AI.\n- Explore how regulatory frameworks can mitigate these issues.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide is dedicated to group activities and does not require a visual.",
-        "diagram_data": {}
-      },
-      "speaker_notes": "In this slide, we will engage in a group activity. Please form groups of 4-5 and discuss real-world examples of bias in AI. Additionally, explore how existing regulatory frameworks can help mitigate these issues. This activity will allow you to apply what we've discussed and think critically about the implications of bias and regulation in AI."
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "Annual Recurring Revenue (ARR)",
+        "Growth Rate",
+        "Monthly Recurring Revenue (MRR)",
+        "Quarterly Projections"
+      ],
+      "rows": [
+        [
+          "2025",
+          "$2,500,000",
+          "N/A",
+          "$208,333",
+          "=B2/12"
+        ],
+        [
+          "2026",
+          "$6,000,000",
+          "140%",
+          "$500,000",
+          "=B3/12"
+        ],
+        [
+          "2027",
+          "$12,500,000",
+          "108%",
+          "$1,041,667",
+          "=B4/12"
+        ],
+        [
+          "2028",
+          "$22,000,000",
+          "76%",
+          "$1,833,333",
+          "=B5/12"
+        ],
+        [
+          "2029",
+          "$35,000,000",
+          "59%",
+          "$2,916,667",
+          "=B6/12"
+        ]
+      ],
+      "slide_number": 18
     },
     {
-      "slide_number": 19,
-      "layoutType": "EMPTY_REVIEW",
-      "background": "light",
-      "type_scale": "LG",
-      "title": "Reflection",
-      "structured_notes": "Definition\nA moment for students to think about their learning experience.\n\nPurpose:\n- Encourage self-assessment\n- Foster deeper understanding\n\nActivity:\nReflect on key concepts discussed in class.",
-      "visual": {
-        "needed": false,
-        "category": null,
-        "subtype": null,
-        "reasoning": "This slide is meant for reflection and does not require a visual.",
-        "diagram_data": {}
-      },
-      "qr_url": "https://wooclap.com/AI2026"
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value",
+        "Formula"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "N/A"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "=ACV/(Monthly Churn Rate)"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x",
+          "=LTV/CAC"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12",
+          "=CAC/(Monthly Revenue)"
+        ]
+      ],
+      "slide_number": 19
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate",
+        "Cumulative Churn"
+      ],
+      "rows": [
+        [
+          "January",
+          "1.5%",
+          "1.5%"
+        ],
+        [
+          "February",
+          "1.5%",
+          "=B2+B3"
+        ],
+        [
+          "March",
+          "1.5%",
+          "=B3+B4"
+        ],
+        [
+          "April",
+          "1.5%",
+          "=B4+B5"
+        ],
+        [
+          "May",
+          "1.5%",
+          "=B5+B6"
+        ],
+        [
+          "June",
+          "1.5%",
+          "=B6+B7"
+        ],
+        [
+          "July",
+          "1.5%",
+          "=B7+B8"
+        ],
+        [
+          "August",
+          "1.5%",
+          "=B8+B9"
+        ],
+        [
+          "September",
+          "1.5%",
+          "=B9+B10"
+        ],
+        [
+          "October",
+          "1.5%",
+          "=B10+B11"
+        ],
+        [
+          "November",
+          "1.5%",
+          "=B11+B12"
+        ],
+        [
+          "December",
+          "1.5%",
+          "=B12+B13"
+        ]
+      ],
+      "slide_number": 20
+    },
+    {
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "Expense",
+        "Percentage of Revenue"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "$1,000,000",
+          "40%"
+        ],
+        [
+          "Product Development",
+          "$500,000",
+          "20%"
+        ],
+        [
+          "Customer Support",
+          "$300,000",
+          "12%"
+        ],
+        [
+          "General & Administrative",
+          "$200,000",
+          "8%"
+        ],
+        [
+          "Research & Development",
+          "$400,000",
+          "16%"
+        ]
+      ],
+      "slide_number": 21
+    },
+    {
+      "name": "Executive Summary Dashboard",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin %",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ]
+      ],
+      "slide_number": 22
+    },
+    {
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "Annual Recurring Revenue (ARR)",
+        "Growth Rate",
+        "Monthly Recurring Revenue (MRR)"
+      ],
+      "rows": [
+        [
+          "2025",
+          "$2,500,000",
+          "N/A",
+          "$208,333"
+        ],
+        [
+          "2026",
+          "$6,000,000",
+          "140%",
+          "$500,000"
+        ],
+        [
+          "2027",
+          "$12,500,000",
+          "108%",
+          "$1,041,667"
+        ],
+        [
+          "2028",
+          "$22,000,000",
+          "76%",
+          "$1,833,333"
+        ],
+        [
+          "2029",
+          "$35,000,000",
+          "59%",
+          "$2,916,667"
+        ]
+      ],
+      "slide_number": 23
+    },
+    {
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ]
+      ],
+      "slide_number": 24
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate",
+        "Customers Lost",
+        "Remaining Customers"
+      ],
+      "rows": [
+        [
+          "January",
+          "1.5%",
+          "15",
+          "985"
+        ],
+        [
+          "February",
+          "1.5%",
+          "15",
+          "970"
+        ],
+        [
+          "March",
+          "1.5%",
+          "15",
+          "955"
+        ],
+        [
+          "April",
+          "1.5%",
+          "15",
+          "940"
+        ],
+        [
+          "May",
+          "1.5%",
+          "15",
+          "925"
+        ],
+        [
+          "June",
+          "1.5%",
+          "15",
+          "910"
+        ],
+        [
+          "July",
+          "1.5%",
+          "15",
+          "895"
+        ],
+        [
+          "August",
+          "1.5%",
+          "15",
+          "880"
+        ],
+        [
+          "September",
+          "1.5%",
+          "15",
+          "865"
+        ],
+        [
+          "October",
+          "1.5%",
+          "15",
+          "850"
+        ],
+        [
+          "November",
+          "1.5%",
+          "15",
+          "835"
+        ],
+        [
+          "December",
+          "1.5%",
+          "15",
+          "820"
+        ]
+      ],
+      "slide_number": 25
+    },
+    {
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "Expense Type",
+        "Amount",
+        "Percentage of Revenue"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "Salaries",
+          "$800,000",
+          "32%"
+        ],
+        [
+          "Sales & Marketing",
+          "Advertising",
+          "$400,000",
+          "16%"
+        ],
+        [
+          "Product Development",
+          "Salaries",
+          "$600,000",
+          "24%"
+        ],
+        [
+          "General & Administrative",
+          "Salaries",
+          "$300,000",
+          "12%"
+        ],
+        [
+          "Customer Support",
+          "Salaries",
+          "$200,000",
+          "8%"
+        ]
+      ],
+      "slide_number": 26
+    },
+    {
+      "name": "Executive Summary Dashboard",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin %",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ]
+      ],
+      "slide_number": 27
+    },
+    {
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "Annual Recurring Revenue (ARR)",
+        "Growth Rate (%)"
+      ],
+      "rows": [
+        [
+          "2025",
+          "$2,500,000",
+          ""
+        ],
+        [
+          "2026",
+          "$6,000,000",
+          "=((B3-B2)/B2)*100"
+        ],
+        [
+          "2027",
+          "$12,500,000",
+          "=((B4-B3)/B3)*100"
+        ],
+        [
+          "2028",
+          "$22,000,000",
+          "=((B5-B4)/B4)*100"
+        ],
+        [
+          "2029",
+          "$35,000,000",
+          "=((B6-B5)/B5)*100"
+        ]
+      ],
+      "slide_number": 28
+    },
+    {
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "=B2/B1"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ]
+      ],
+      "slide_number": 29
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%"
+        ],
+        [
+          "Annual Churn Rate",
+          "=1-(1-B2)^12"
+        ],
+        [
+          "Customer Retention Rate",
+          "=1-B2"
+        ]
+      ],
+      "slide_number": 30
+    },
+    {
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "Expense ($)",
+        "Percentage of Revenue (%)"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "=B2*0.40",
+          "40%"
+        ],
+        [
+          "Product Development",
+          "=B2*0.30",
+          "30%"
+        ],
+        [
+          "General & Administrative",
+          "=B2*0.20",
+          "20%"
+        ],
+        [
+          "Customer Support",
+          "=B2*0.10",
+          "10%"
+        ]
+      ],
+      "slide_number": 31
+    },
+    {
+      "name": "Executive Summary Dashboard",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin %",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ]
+      ],
+      "slide_number": 32
+    },
+    {
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "Annual Recurring Revenue (ARR)",
+        "Growth Rate",
+        "Monthly Recurring Revenue (MRR)"
+      ],
+      "rows": [
+        [
+          "2025",
+          "$2,500,000",
+          "N/A",
+          "$208,333"
+        ],
+        [
+          "2026",
+          "$6,000,000",
+          "140%",
+          "$500,000"
+        ],
+        [
+          "2027",
+          "$12,500,000",
+          "108%",
+          "$1,041,667"
+        ],
+        [
+          "2028",
+          "$22,000,000",
+          "76%",
+          "$1,833,333"
+        ],
+        [
+          "2029",
+          "$35,000,000",
+          "59%",
+          "$2,916,667"
+        ]
+      ],
+      "slide_number": 33
+    },
+    {
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ]
+      ],
+      "slide_number": 34
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate (%)",
+        "Cumulative Churn Rate (%)"
+      ],
+      "rows": [
+        [
+          "January",
+          "1.5%",
+          "1.5%"
+        ],
+        [
+          "February",
+          "1.5%",
+          "3.0%"
+        ],
+        [
+          "March",
+          "1.5%",
+          "4.5%"
+        ],
+        [
+          "April",
+          "1.5%",
+          "6.0%"
+        ],
+        [
+          "May",
+          "1.5%",
+          "7.5%"
+        ],
+        [
+          "June",
+          "1.5%",
+          "9.0%"
+        ],
+        [
+          "July",
+          "1.5%",
+          "10.5%"
+        ],
+        [
+          "August",
+          "1.5%",
+          "12.0%"
+        ],
+        [
+          "September",
+          "1.5%",
+          "13.5%"
+        ],
+        [
+          "October",
+          "1.5%",
+          "15.0%"
+        ],
+        [
+          "November",
+          "1.5%",
+          "16.5%"
+        ],
+        [
+          "December",
+          "1.5%",
+          "18.0%"
+        ]
+      ],
+      "slide_number": 35
+    },
+    {
+      "name": "Department Expenses Overview",
+      "headers": [
+        "Department",
+        "Expense ($)",
+        "Percentage of Revenue (%)"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "$1,000,000",
+          "40%"
+        ],
+        [
+          "R&D",
+          "$600,000",
+          "24%"
+        ],
+        [
+          "General & Administrative",
+          "$400,000",
+          "16%"
+        ],
+        [
+          "Customer Support",
+          "$300,000",
+          "12%"
+        ],
+        [
+          "Total Expenses",
+          "$2,300,000",
+          "100%"
+        ]
+      ],
+      "slide_number": 36
+    },
+    {
+      "name": "Sales & Marketing Expenses",
+      "headers": [
+        "Expense Type",
+        "Amount ($)",
+        "Percentage of Total (%)"
+      ],
+      "rows": [
+        [
+          "Advertising",
+          "$300,000",
+          "30%"
+        ],
+        [
+          "Salaries",
+          "$500,000",
+          "50%"
+        ],
+        [
+          "Tools & Software",
+          "$100,000",
+          "10%"
+        ],
+        [
+          "Training & Development",
+          "$100,000",
+          "10%"
+        ],
+        [
+          "Total Sales & Marketing",
+          "$1,000,000",
+          "100%"
+        ]
+      ],
+      "slide_number": 37
+    },
+    {
+      "name": "Executive Summary Dashboard",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "ARR",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin (%)",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "CAC",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "LTV",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Churn Rate (%)",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ]
+      ],
+      "slide_number": 38
+    },
+    {
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "Annual Recurring Revenue (ARR)",
+        "Growth Rate (%)"
+      ],
+      "rows": [
+        [
+          "2025",
+          "$2,500,000",
+          ""
+        ],
+        [
+          "2026",
+          "$6,000,000",
+          "=((B3-B2)/B2)*100"
+        ],
+        [
+          "2027",
+          "$12,500,000",
+          "=((B4-B3)/B3)*100"
+        ],
+        [
+          "2028",
+          "$22,000,000",
+          "=((B5-B4)/B4)*100"
+        ],
+        [
+          "2029",
+          "$35,000,000",
+          "=((B6-B5)/B5)*100"
+        ]
+      ],
+      "slide_number": 39
+    },
+    {
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "=B2/B1"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ]
+      ],
+      "slide_number": 40
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churned Customers",
+        "Remaining Customers",
+        "Churn Rate (%)"
+      ],
+      "rows": [
+        [
+          "January",
+          "50",
+          "950",
+          "=B2/C2"
+        ],
+        [
+          "February",
+          "45",
+          "905",
+          "=B3/C3"
+        ],
+        [
+          "March",
+          "40",
+          "865",
+          "=B4/C4"
+        ],
+        [
+          "April",
+          "35",
+          "830",
+          "=B5/C5"
+        ],
+        [
+          "May",
+          "30",
+          "800",
+          "=B6/C6"
+        ],
+        [
+          "June",
+          "25",
+          "775",
+          "=B7/C7"
+        ],
+        [
+          "July",
+          "20",
+          "755",
+          "=B8/C8"
+        ],
+        [
+          "August",
+          "15",
+          "740",
+          "=B9/C9"
+        ],
+        [
+          "September",
+          "10",
+          "730",
+          "=B10/C10"
+        ],
+        [
+          "October",
+          "5",
+          "725",
+          "=B11/C11"
+        ],
+        [
+          "November",
+          "5",
+          "720",
+          "=B12/C12"
+        ],
+        [
+          "December",
+          "5",
+          "715",
+          "=B13/C13"
+        ]
+      ],
+      "slide_number": 41
+    },
+    {
+      "name": "Department Expense Breakdown",
+      "headers": [
+        "Department",
+        "Expense Type",
+        "Amount",
+        "Percentage of Revenue"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "Expenses",
+          "$1,000,000",
+          "40%"
+        ],
+        [
+          "R&D",
+          "Expenses",
+          "$500,000",
+          "20%"
+        ],
+        [
+          "General & Administrative",
+          "Expenses",
+          "$300,000",
+          "12%"
+        ],
+        [
+          "Total Expenses",
+          "",
+          "=SUM(C2:C4)",
+          "=SUM(D2:D4)"
+        ]
+      ],
+      "slide_number": 42
+    },
+    {
+      "name": "Executive Financial Summary",
+      "headers": [
+        "Key Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "ARR",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin %",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "CAC",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "LTV",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Churn Rate",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ]
+      ],
+      "slide_number": 43
+    },
+    {
+      "name": "ARR Growth",
+      "headers": [
+        "Year",
+        "Annual Recurring Revenue (ARR)",
+        "Growth Rate (%)",
+        "Monthly Recurring Revenue (MRR)",
+        "Churned Revenue"
+      ],
+      "rows": [
+        [
+          "2025",
+          "$2,500,000",
+          "N/A",
+          "$208,333",
+          "$37,500"
+        ],
+        [
+          "2026",
+          "$6,000,000",
+          "140%",
+          "$500,000",
+          "$90,000"
+        ],
+        [
+          "2027",
+          "$12,500,000",
+          "108%",
+          "$1,041,667",
+          "$187,500"
+        ],
+        [
+          "2028",
+          "$22,000,000",
+          "76%",
+          "$1,833,333",
+          "$337,500"
+        ],
+        [
+          "2029",
+          "$35,000,000",
+          "59%",
+          "$2,916,667",
+          "$525,000"
+        ]
+      ],
+      "slide_number": 44
+    },
+    {
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "12"
+        ]
+      ],
+      "slide_number": 45
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate (%)",
+        "Churned Customers",
+        "Remaining Customers"
+      ],
+      "rows": [
+        [
+          "January",
+          "1.5%",
+          "15",
+          "985"
+        ],
+        [
+          "February",
+          "1.5%",
+          "15",
+          "970"
+        ],
+        [
+          "March",
+          "1.5%",
+          "15",
+          "955"
+        ],
+        [
+          "April",
+          "1.5%",
+          "15",
+          "940"
+        ],
+        [
+          "May",
+          "1.5%",
+          "15",
+          "925"
+        ],
+        [
+          "June",
+          "1.5%",
+          "15",
+          "910"
+        ],
+        [
+          "July",
+          "1.5%",
+          "15",
+          "895"
+        ],
+        [
+          "August",
+          "1.5%",
+          "15",
+          "880"
+        ],
+        [
+          "September",
+          "1.5%",
+          "15",
+          "865"
+        ],
+        [
+          "October",
+          "1.5%",
+          "15",
+          "850"
+        ],
+        [
+          "November",
+          "1.5%",
+          "15",
+          "835"
+        ],
+        [
+          "December",
+          "1.5%",
+          "15",
+          "820"
+        ]
+      ],
+      "slide_number": 46
+    },
+    {
+      "name": "Department Expense Breakdown",
+      "headers": [
+        "Department",
+        "Expense ($)",
+        "Percentage of Revenue (%)"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "$1,000,000",
+          "40%"
+        ],
+        [
+          "Product Development",
+          "$600,000",
+          "24%"
+        ],
+        [
+          "Customer Support",
+          "$300,000",
+          "12%"
+        ],
+        [
+          "General & Administrative",
+          "$400,000",
+          "16%"
+        ],
+        [
+          "Total Expenses",
+          "$2,300,000",
+          "100%"
+        ]
+      ],
+      "slide_number": 47
+    },
+    {
+      "name": "Executive Summary Dashboard",
+      "headers": [
+        "Key Performance Metric",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin (%)",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000",
+          "$48,000"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%",
+          "1.5%"
+        ],
+        [
+          "Sales/Marketing Expense (%)",
+          "40%",
+          "40%",
+          "40%",
+          "40%",
+          "40%"
+        ]
+      ],
+      "slide_number": 48
+    },
+    {
+      "name": "Executive Summary",
+      "headers": [
+        "Key Performance Metric",
+        "Year 1 (2025)",
+        "Year 2 (2026)",
+        "Year 3 (2027)",
+        "Year 4 (2028)",
+        "Year 5 (2029)"
+      ],
+      "rows": [
+        [
+          "Annual Recurring Revenue (ARR)",
+          "$2,500,000",
+          "$6,000,000",
+          "$12,500,000",
+          "$22,000,000",
+          "$35,000,000"
+        ],
+        [
+          "Gross Margin %",
+          "80%",
+          "80%",
+          "80%",
+          "80%",
+          "80%"
+        ],
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000",
+          "$11,500",
+          "$11,000",
+          "$10,500",
+          "$10,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000",
+          "$52,000",
+          "$58,000",
+          "$65,000",
+          "$72,000"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "4.0x",
+          "4.5x",
+          "5.3x",
+          "6.2x",
+          "7.2x"
+        ],
+        [
+          "Monthly Logo Churn Rate",
+          "1.5%",
+          "1.4%",
+          "1.3%",
+          "1.2%",
+          "1.0%"
+        ]
+      ],
+      "slide_number": 49
+    },
+    {
+      "name": "ARR Growth",
+      "headers": [
+        "Quarter",
+        "ARR Growth",
+        "Cumulative ARR",
+        "Quarterly Revenue",
+        "Quarterly Expenses"
+      ],
+      "rows": [
+        [
+          "Q1 2025",
+          "$500,000",
+          "$500,000",
+          "$125,000",
+          "$50,000"
+        ],
+        [
+          "Q2 2025",
+          "$750,000",
+          "$1,250,000",
+          "$312,500",
+          "$125,000"
+        ],
+        [
+          "Q3 2025",
+          "$1,000,000",
+          "$2,250,000",
+          "$562,500",
+          "$225,000"
+        ],
+        [
+          "Q4 2025",
+          "$1,250,000",
+          "$3,500,000",
+          "$875,000",
+          "$350,000"
+        ],
+        [
+          "Q1 2026",
+          "$1,500,000",
+          "$5,000,000",
+          "$1,250,000",
+          "$500,000"
+        ]
+      ],
+      "slide_number": 50
+    },
+    {
+      "name": "CAC & LTV Analysis",
+      "headers": [
+        "Metric",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Customer Acquisition Cost (CAC)",
+          "$12,000"
+        ],
+        [
+          "Lifetime Value (LTV)",
+          "$48,000"
+        ],
+        [
+          "CAC Payback Period (Months)",
+          "=B2/B3"
+        ],
+        [
+          "LTV : CAC Ratio",
+          "=B4/B2"
+        ]
+      ],
+      "slide_number": 51
+    },
+    {
+      "name": "Monthly Churn Rate",
+      "headers": [
+        "Month",
+        "Churn Rate",
+        "Cumulative Churn"
+      ],
+      "rows": [
+        [
+          "Jan 2025",
+          "1.5%",
+          "1.5%"
+        ],
+        [
+          "Feb 2025",
+          "1.5%",
+          "=B2+B3"
+        ],
+        [
+          "Mar 2025",
+          "1.5%",
+          "=B3+B4"
+        ],
+        [
+          "Apr 2025",
+          "1.5%",
+          "=B4+B5"
+        ],
+        [
+          "May 2025",
+          "1.5%",
+          "=B5+B6"
+        ]
+      ],
+      "slide_number": 52
+    },
+    {
+      "name": "Department Expenses",
+      "headers": [
+        "Department",
+        "Expense",
+        "Percentage of Revenue"
+      ],
+      "rows": [
+        [
+          "Sales & Marketing",
+          "$1,000,000",
+          "40%"
+        ],
+        [
+          "R&D",
+          "$500,000",
+          "20%"
+        ],
+        [
+          "General & Administrative",
+          "$300,000",
+          "12%"
+        ],
+        [
+          "Customer Support",
+          "$200,000",
+          "8%"
+        ],
+        [
+          "Total Expenses",
+          "=SUM(B2:B5)",
+          "=SUM(C2:C5)"
+        ]
+      ],
+      "slide_number": 53
     }
   ]
 }

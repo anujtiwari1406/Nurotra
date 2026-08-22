@@ -84,7 +84,80 @@ const SystemExecutionLogSchema = new mongoose.Schema({
         type: String,
         enum: ["detailed", "summarized", "pattern_only"],
         default: "detailed"
-    }
+    },
+
+    // ── Analytics extensions (added for admin dashboard v2) ────────────────
+
+    // Cross-references to the session and command that spawned this execution.
+    sessionId: { type: String, index: true, default: null },
+    commandId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Command",
+        default: null,
+        index: true
+    },
+
+    // Execution duration in milliseconds (endTime − startTime).
+    // Computed and stored on completion to avoid repeated arithmetic in queries.
+    durationMs: { type: Number, default: null },
+    endTime:    { type: Date, default: null },
+
+    // ── Cost ───────────────────────────────────────────────────────────────
+    tokensUsed:  { type: Number, default: null },
+    computeCost: { type: Number, default: null },   // USD, to 6 decimal places
+
+    // ── Time Saved ──────────────────────────────────────────────────────────
+    //
+    // ⚠️  DEPENDENCY FLAG: These fields MUST be populated by the orchestrator or
+    // the individual agent at task completion. They cannot be inferred
+    // retrospectively by the admin dashboard.
+    //
+    // timeSavedEstimate     → milliseconds of human time Nurotra saved
+    // timeSavedManualMs     → estimated time a human would have taken (ms)
+    // timeSavedMethod       → how the estimate was produced (transparent audit)
+    //
+    // Example methods: "agent_heuristic", "category_average", "user_reported"
+    //
+    // Until agents emit this data, these fields will be null. The dashboard
+    // should surface a "time saved data pending" placeholder rather than
+    // showing zeros.
+    timeSavedEstimate:    { type: Number, default: null },  // ms
+    timeSavedManualMs:    { type: Number, default: null },  // ms (manual baseline)
+    timeSavedMethod: {
+        type: String,
+        enum: ["agent_heuristic", "category_average", "user_reported", "formula", null],
+        default: null
+    },
+
+    // ── Multi-Agent Coordination ─────────────────────────────────────────────
+    // isMultiAgent: true when more than one agent type participated in this
+    // execution chain (i.e., agentsInvolved.length > 1).
+    isMultiAgent: { type: Boolean, default: false, index: true },
+
+    // Ordered list of agent types that participated. Order = execution order.
+    agentsInvolved: [{
+        type: String,
+        enum: ["Orchestrator", "DocsAgent", "ActionAgent", "TimeAgent", "CommAgent"]
+    }],
+
+    // Agent-to-agent handoffs within this execution.
+    // Each entry: { from, to, at: Date }
+    agentHandoffs: [{
+        from: { type: String },
+        to:   { type: String },
+        at:   { type: Date }
+    }],
+
+    // ── Outcome Tracking ──────────────────────────────────────────────────
+    // "Nurotra generated something" vs "the user actually used the result".
+    // These flags are updated by downstream events (e.g. output_viewed in
+    // ActivityLog), NOT set at execution time.
+    outputGenerated:  { type: Boolean, default: false },
+    outputViewed:     { type: Boolean, default: false },
+    outputDownloaded: { type: Boolean, default: false },
+    outputShared:     { type: Boolean, default: false },
+    outputReused:     { type: Boolean, default: false },
+    workflowRepeated: { type: Boolean, default: false }
 });
 
 // Auto-update lastUpdated timestamp on save
@@ -100,3 +173,13 @@ SystemExecutionLogSchema.pre('save', function(next) {
 });
 
 module.exports = mongoose.model("SystemExecutionLog", SystemExecutionLogSchema);
+
+// ── Compound indexes ──────────────────────────────────────────────────────────
+// All added before first write (pre-data) to avoid costly background index builds.
+SystemExecutionLogSchema.index({ userId: 1, timestamp: -1 });           // per-user history
+SystemExecutionLogSchema.index({ sessionId: 1, timestamp: -1 });        // per-session logs
+SystemExecutionLogSchema.index({ workflowId: 1, timestamp: -1 });       // per-workflow drill-down
+SystemExecutionLogSchema.index({ commandId: 1 });                       // command → executions
+SystemExecutionLogSchema.index({ isMultiAgent: 1, timestamp: -1 });     // multi-agent analytics
+SystemExecutionLogSchema.index({ agentType: 1, state: 1, timestamp: -1 }); // agent success/failure rates
+SystemExecutionLogSchema.index({ userId: 1, agentType: 1, timestamp: -1 }); // per-user agent breakdown

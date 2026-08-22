@@ -287,19 +287,22 @@ const docsAgentService = {
                     console.error(`[DEBUG] Failed to write debug_contentGenerator_attempt_${qaAttempts + 1}.json`, err);
                 }
 
-                if (!content || !content.slides || content.slides.length === 0) {
-                    console.warn("[DocsAgent] Validation Failed: No content generated.");
-                    if (qaAttempts >= MAX_QA_ATTEMPTS - 1) throw new Error("Content synthesis failed to produce valid slides after multiple attempts.");
-                    qaFeedback = "You generated zero slides or empty content. You MUST generate valid slides.";
+                const hasSlides = content?.slides && Array.isArray(content.slides) && content.slides.length > 0;
+                const hasSheets = content?.sheets && Array.isArray(content.sheets) && content.sheets.length > 0;
+
+                if (!content || (!hasSlides && !hasSheets)) {
+                    console.warn("[DocsAgent] Validation Failed: No content (slides/sheets) generated.");
+                    if (qaAttempts >= MAX_QA_ATTEMPTS - 1) throw new Error("Content synthesis failed to produce valid slides/sheets after multiple attempts.");
+                    qaFeedback = "You generated zero slides or empty content. You MUST generate valid content.";
                     qaAttempts++;
                     continue;
                 }
 
                 // [NEW] Structural Integrity Validation (Assert Content Generator didn't alter Structure Planner)
                 let structuralMismatch = null;
-                if (structure.sections && content.slides.length !== structure.sections.length) {
+                if (hasSlides && structure.sections && content.slides.length !== structure.sections.length) {
                     structuralMismatch = `You generated ${content.slides.length} slides, but the STRUCTURE required exactly ${structure.sections.length} slides. You MUST NOT add or remove slides.`;
-                } else if (structure.sections) {
+                } else if (hasSlides && structure.sections) {
                     for (let i = 0; i < structure.sections.length; i++) {
                         const planner = structure.sections[i];
                         const generated = content.slides[i];
@@ -327,7 +330,7 @@ const docsAgentService = {
                 }
 
                 // [NEW] Educational Reviewer (Selective Regeneration Loop)
-                if (intentData.domainRules && content.slides.length > 0) {
+                if (hasSlides && intentData.domainRules && content.slides.length > 0) {
                     let eduPassed = false;
                     let eduAttempts = 0;
                     const MAX_EDU_ATTEMPTS = 3;
@@ -365,7 +368,7 @@ const docsAgentService = {
                 }
                 
                 if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");
-                const processedSlides = designEngine.processDesign(content.slides);
+                const processedSlides = hasSlides ? designEngine.processDesign(content.slides) : [];
                 log("[DocsAgent] Design Processed");
 
                 // Legacy hydration removed: The new visualResolver in cloudExportService handles typed rendering dynamically.
@@ -376,6 +379,7 @@ const docsAgentService = {
                     ...intentData,
                     theme: intentData.academic_level ? 'MSTP' : (intentData.theme || 'Modern'),
                     slides: hydratedSlides,
+                    sheets: content?.sheets,
                     topic: intentData.topic,
                     assetMap: taskData.assetMap || {}
                 }, intentData.output_format);
