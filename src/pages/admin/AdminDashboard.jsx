@@ -23,6 +23,8 @@ export default function AdminDashboard() {
     const [loading, setLoading] = useState(false);
     // Data states
     const [overviewData, setOverviewData] = useState(null);
+    const [evidenceData, setEvidenceData] = useState(null);
+    const [selectedUserId, setSelectedUserId] = useState(null);
     const [orgsData, setOrgsData] = useState([]);
     const [usersData, setUsersData] = useState([]);
     const [cohortsData, setCohortsData] = useState([]);
@@ -50,6 +52,9 @@ export default function AdminDashboard() {
                 if (activeTab === "overview") {
                     const res = await adminService.get('/analytics/evidence');
                     setOverviewData(res.data);
+                } else if (activeTab === "evidence-center") {
+                    const res = await adminService.get('/analytics/evidence');
+                    setEvidenceData(res.data);
                 } else if (activeTab === "organizations") {
                     const res = await adminService.get('/analytics/organizations');
                     setOrgsData(res.data.organizations || []);
@@ -109,43 +114,122 @@ export default function AdminDashboard() {
         loadData();
     }, [activeTab, selectedFeature]);
 
-    const renderOverviewTab = () => (
-        <div className="analytics-view">
-            <h2>Platform Evidence Snapshot</h2>
-            <div className="analytics-grid-three">
-                <MetricDrilldownCard title="Activated Users" metric={overviewData?.productAdoption?.activatedUsers || 0} change="-" />
-                <MetricDrilldownCard title="Workflows Completed" metric={overviewData?.actualWork?.workflowsCompleted || 0} change="-" />
-                <MetricDrilldownCard title="Time Saved" metric={`${Math.round((overviewData?.userValue?.totalTimeSavedMs || 0) / 60000)} mins`} change="-" />
-            </div>
-            
-            <div className="funnel-container" style={{ marginTop: '2rem' }}>
-                <h3>Lifecycle Funnel</h3>
-                <FunnelVisualizer steps={overviewData?.funnel || []} />
-            </div>
-        </div>
-    );
+    const renderOverviewTab = () => {
+        // Need to extract 'Registered Users' and 'DAU', 'WAU', etc. from evidence data
+        const registered = overviewData?.funnel?.find(f => f.label === "Registered Users")?.count || 0;
+        const dau = overviewData?.engagement?.dau || 0;
+        const wau = overviewData?.engagement?.wau || 0;
+        const mau = overviewData?.engagement?.mau || 0;
+        const successRate = overviewData?.actualWork?.workflowsTotal > 0
+            ? Math.round((overviewData.actualWork.workflowsCompleted / overviewData.actualWork.workflowsTotal) * 100)
+            : 0;
 
-    const renderUsersTab = () => (
-        <div className="admin-table-container">
-            <h2>User Base & Registered Accounts ({usersData.length})</h2>
-            <PaginatedTable 
-                columns={[
-                    { header: "User Email", accessor: "email" },
-                    { header: "Role", accessor: "role" },
-                    { header: "Lifecycle Stage", accessor: (row) => row.nurotraLifecycle || "registered" },
-                    { header: "Onboarding Status", accessor: (row) => row.onboarding_completed ? "✅ Completed" : "⏳ Pending" },
-                    { header: "Joined Date", accessor: (row) => row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "-" }
-                ]}
-                data={usersData} 
-                onPageChange={() => {}}
-                loading={loading}
-            />
-        </div>
-    );
+        return (
+            <div className="analytics-view">
+                <h2>Platform Evidence Snapshot</h2>
+                <div className="analytics-grid-three">
+                    <MetricDrilldownCard label="Registered Users" value={registered} definition="Total user accounts created" />
+                    <MetricDrilldownCard label="Activated Users" value={overviewData?.productAdoption?.activatedUsers || 0} definition="Users who completed onboarding" />
+                    <MetricDrilldownCard label="DAU" value={dau} definition="Daily Active Users" />
+                    <MetricDrilldownCard label="WAU / MAU" value={`${wau} / ${mau}`} definition="Weekly and Monthly Active Users" />
+                    <MetricDrilldownCard label="Workflows Completed" value={overviewData?.actualWork?.workflowsCompleted || 0} definition="Total successful workflows" />
+                    <MetricDrilldownCard label="Workflow Success Rate" value={`${successRate}%`} definition="Percentage of workflows completed vs started" calcMethod="completed / total * 100" />
+                    <MetricDrilldownCard label="Time Saved" value={`${Math.round((overviewData?.userValue?.totalTimeSavedMs || 0) / 60000)} mins`} definition="Estimated time saved across all agents" />
+                </div>
+                
+                <div className="funnel-container" style={{ marginTop: '2rem' }}>
+                    <h3>Lifecycle Funnel</h3>
+                    <FunnelVisualizer steps={overviewData?.funnel || []} />
+                </div>
+            </div>
+        );
+    };
+
+    const renderEvidenceCenterTab = () => {
+        return (
+            <div className="analytics-view evidence-center">
+                <h2>Evidence Center</h2>
+                
+                <h3>Product Adoption & Stickiness</h3>
+                <div className="analytics-grid-three">
+                    <MetricDrilldownCard label="Activated Users" value={evidenceData?.productAdoption?.activatedUsers || 0} />
+                    <MetricDrilldownCard label="Returning Users" value={evidenceData?.productAdoption?.returningUsers || 0} />
+                    <MetricDrilldownCard label="Power Users" value={evidenceData?.productAdoption?.powerUsers || 0} />
+                </div>
+
+                <h3 style={{ marginTop: '2rem' }}>Engagement Evidence</h3>
+                <div className="analytics-grid-three">
+                    <MetricDrilldownCard label="Avg Commands / User" value={evidenceData?.engagement?.commandsPerUser || 0} />
+                    <MetricDrilldownCard label="Avg Workflows / User" value={evidenceData?.engagement?.workflowsPerUser || 0} />
+                    <MetricDrilldownCard label="Avg Sessions / User" value={evidenceData?.engagement?.sessionsPerUser || 0} />
+                </div>
+
+                <h3 style={{ marginTop: '2rem' }}>Agentic Value</h3>
+                <div className="analytics-grid-three">
+                    <MetricDrilldownCard label="Avg Agents / Workflow" value={evidenceData?.agenticEvidence?.avgAgentsPerWorkflow || 0} />
+                    <MetricDrilldownCard label="Outputs Generated" value={evidenceData?.agenticEvidence?.outputsGenerated || 0} />
+                    <MetricDrilldownCard label="Outputs Downloaded / Reused" value={`${evidenceData?.agenticEvidence?.outputsDownloaded || 0} / ${evidenceData?.agenticEvidence?.outputsReused || 0}`} />
+                </div>
+            </div>
+        );
+    };
+
+    const renderUsersTab = () => {
+        if (selectedUserId) {
+            return (
+                <div className="admin-table-container">
+                    <button 
+                        className="nuro-btn nuro-btn-outline" 
+                        onClick={() => setSelectedUserId(null)}
+                        style={{ marginBottom: '1rem' }}
+                    >
+                        ← Back to Users
+                    </button>
+                    <UserTimeline 
+                        fetchEvents={async (page, pageSize) => {
+                            const res = await adminService.get(`/analytics/users/${selectedUserId}/timeline?limit=${pageSize}`);
+                            return res.data;
+                        }} 
+                    />
+                </div>
+            );
+        }
+
+        return (
+            <div className="admin-table-container">
+                <h2>User Base & Registered Accounts ({usersData.length})</h2>
+                <PaginatedTable 
+                    columns={[
+                        { 
+                            header: "User Email", 
+                            accessor: "email",
+                            render: (val, row) => (
+                                <a href="#" onClick={(e) => { e.preventDefault(); setSelectedUserId(row._id); }} style={{ color: "var(--accent-primary)", textDecoration: "underline" }}>
+                                    {val}
+                                </a>
+                            )
+                        },
+                        { header: "Role", accessor: "role" },
+                        { header: "Lifecycle Stage", accessor: (row) => row.nurotraLifecycle || "registered" },
+                        { header: "Onboarding Status", accessor: (row) => row.onboarding_completed ? "✅ Completed" : "⏳ Pending" },
+                        { header: "Joined Date", accessor: (row) => row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "-" }
+                    ]}
+                    data={usersData} 
+                    onPageChange={() => {}}
+                    loading={loading}
+                />
+            </div>
+        );
+    };
 
     const renderSessionsTab = () => (
         <div className="admin-table-container">
             <h2>Session Monitoring</h2>
+            <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
+                <MetricDrilldownCard label="Total Sessions" value={sessionsData.length} />
+                <MetricDrilldownCard label="Active Sessions" value={sessionsData.filter(s => s.status === 'active').length} />
+                <MetricDrilldownCard label="Completed Sessions" value={sessionsData.filter(s => s.status === 'completed').length} />
+            </div>
             <PaginatedTable 
                 columns={[
                     { header: "User ID", accessor: "userId" },
@@ -163,6 +247,11 @@ export default function AdminDashboard() {
     const renderWorkflowsTab = () => (
         <div className="admin-table-container">
             <h2>Agent Executions & Workflows</h2>
+            <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
+                <MetricDrilldownCard label="Total Workflows" value={workflowsData[0]?.workflowsTotal || 0} />
+                <MetricDrilldownCard label="Completed Workflows" value={workflowsData[0]?.workflowsCompleted || 0} />
+                <MetricDrilldownCard label="Success Rate" value={`${workflowsData[0]?.workflowsTotal > 0 ? Math.round((workflowsData[0].workflowsCompleted / workflowsData[0].workflowsTotal) * 100) : 0}%`} />
+            </div>
             <PaginatedTable 
                 columns={[
                     { header: "Total Workflows", accessor: "workflowsTotal" },
@@ -315,10 +404,10 @@ export default function AdminDashboard() {
         <div className="analytics-view">
             <h2>User Engagement & Active Users</h2>
             <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
-                <MetricDrilldownCard title="Daily Active Users (DAU)" metric={engagementData?.dau || 0} change="-" />
-                <MetricDrilldownCard title="Weekly Active Users (WAU)" metric={engagementData?.wau || 0} change="-" />
-                <MetricDrilldownCard title="Monthly Active Users (MAU)" metric={engagementData?.mau || 0} change="-" />
-                <MetricDrilldownCard title="DAU / MAU Stickiness" metric={`${engagementData?.stickiness || 0}%`} change="-" />
+                <MetricDrilldownCard label="Daily Active Users (DAU)" value={engagementData?.dau || 0} trend="-" />
+                <MetricDrilldownCard label="Weekly Active Users (WAU)" value={engagementData?.wau || 0} trend="-" />
+                <MetricDrilldownCard label="Monthly Active Users (MAU)" value={engagementData?.mau || 0} trend="-" />
+                <MetricDrilldownCard label="DAU / MAU Stickiness" value={`${engagementData?.stickiness || 0}%`} trend="-" />
             </div>
         </div>
     );
@@ -327,9 +416,9 @@ export default function AdminDashboard() {
         <div className="admin-table-container">
             <h2>Outcomes & Time Saved Rollups</h2>
             <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
-                <MetricDrilldownCard title="Total Time Saved" metric={`${Math.round((timeSavedData?.totalTimeSavedMs || 0) / 60000)} mins`} change="-" />
-                <MetricDrilldownCard title="Avg Time Saved / Workflow" metric={`${Math.round((timeSavedData?.avgTimeSavedMs || 0) / 1000)}s`} change="-" />
-                <MetricDrilldownCard title="Output Reuse Rate" metric={`${outcomesData?.outcomes?.outputReuseRate || 0}%`} change="-" />
+                <MetricDrilldownCard label="Total Time Saved" value={`${Math.round((timeSavedData?.totalTimeSavedMs || 0) / 60000)} mins`} trend="-" />
+                <MetricDrilldownCard label="Avg Time Saved / Workflow" value={`${Math.round((timeSavedData?.avgTimeSavedMs || 0) / 1000)}s`} trend="-" />
+                <MetricDrilldownCard label="Output Reuse Rate" value={`${outcomesData?.outputReuseRate || 0}%`} trend="-" />
             </div>
 
             <h3>Time Saved by Agent Type</h3>
@@ -343,6 +432,21 @@ export default function AdminDashboard() {
                 onPageChange={() => {}} 
                 loading={loading} 
             />
+
+            <h3 style={{ marginTop: '2rem' }}>Outcomes by Workflow Category</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Workflow Category / Agent", accessor: "category" },
+                    { header: "Total Workflows", accessor: "totalWorkflows" },
+                    { header: "Outputs Generated", accessor: "generated" },
+                    { header: "Outputs Viewed", accessor: "viewed" },
+                    { header: "Outputs Reused", accessor: "reused" },
+                    { header: "Reuse Rate", accessor: "reuseRate" }
+                ]}
+                data={outcomesData?.byCategory || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
         </div>
     );
 
@@ -350,11 +454,11 @@ export default function AdminDashboard() {
         <div className="admin-table-container">
             <h2>User Feedback & Segmented Ratings</h2>
             <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
-                <MetricDrilldownCard title="Average Rating" metric={`${feedbackStatsData?.averageRating || 0} / 5.0`} change="-" />
-                <MetricDrilldownCard title="Total Submissions" metric={feedbackStatsData?.totalSubmissions || 0} change="-" />
+                <MetricDrilldownCard label="Average Rating" value={`${feedbackStatsData?.averageRating || 0} / 5.0`} trend="-" />
+                <MetricDrilldownCard label="Total Submissions" value={feedbackStatsData?.totalSubmissions || 0} trend="-" />
             </div>
 
-            <h3 style={{ marginTop: '2rem' }}>Ratings by Agent</h3>
+            <h3>Ratings by Agent</h3>
             <PaginatedTable 
                 columns={[
                     { header: "Agent Type", accessor: "agentType" },
@@ -362,6 +466,30 @@ export default function AdminDashboard() {
                     { header: "Submissions", accessor: "count" }
                 ]}
                 data={feedbackStatsData?.byAgent || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+
+            <h3 style={{ marginTop: '2rem' }}>Ratings by Feature</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "Feature", accessor: "feature" },
+                    { header: "Avg Rating", accessor: "avgRating" },
+                    { header: "Submissions", accessor: "count" }
+                ]}
+                data={feedbackStatsData?.byFeature || []} 
+                onPageChange={() => {}} 
+                loading={loading} 
+            />
+
+            <h3 style={{ marginTop: '2rem' }}>Ratings by User Type</h3>
+            <PaginatedTable 
+                columns={[
+                    { header: "User Type", accessor: "userType" },
+                    { header: "Avg Rating", accessor: "avgRating" },
+                    { header: "Submissions", accessor: "count" }
+                ]}
+                data={feedbackStatsData?.byUserType || []} 
                 onPageChange={() => {}} 
                 loading={loading} 
             />
@@ -387,10 +515,10 @@ export default function AdminDashboard() {
         <div className="admin-table-container">
             <h2>System Errors & Reliability Metrics</h2>
             <div className="analytics-grid-three" style={{ marginBottom: '2rem' }}>
-                <MetricDrilldownCard title="Error Rate" metric={`${errorsData?.errorRate || 0}%`} change="-" />
-                <MetricDrilldownCard title="Retry Rate" metric={`${errorsData?.retryRate || 0}%`} change="-" />
-                <MetricDrilldownCard title="Recovery Rate" metric={`${errorsData?.recoveryRate || 0}%`} change="-" />
-                <MetricDrilldownCard title="Method Switched Count" metric={errorsData?.methodSwitchedCount || 0} change="-" />
+                <MetricDrilldownCard label="Error Rate" value={`${errorsData?.errorRate || 0}%`} trend="-" />
+                <MetricDrilldownCard label="Retry Rate" value={`${errorsData?.retryRate || 0}%`} trend="-" />
+                <MetricDrilldownCard label="Recovery Rate" value={`${errorsData?.recoveryRate || 0}%`} trend="-" />
+                <MetricDrilldownCard label="Method Switched Count" value={errorsData?.methodSwitchedCount || 0} trend="-" />
             </div>
 
             <h3 style={{ marginTop: '2rem' }}>Top Failed Execution Errors</h3>
@@ -410,6 +538,7 @@ export default function AdminDashboard() {
 
     const titleMap = {
         overview: "Platform Overview",
+        "evidence-center": "Evidence Center",
         organizations: "Organizations & Universities",
         users: "User Base & Adoption",
         engagement: "Engagement & Active Users",
@@ -439,6 +568,7 @@ export default function AdminDashboard() {
 
                     <div className="admin-content-area" style={{ padding: '20px 0' }}>
                         {activeTab === "overview" && renderOverviewTab()}
+                        {activeTab === "evidence-center" && renderEvidenceCenterTab()}
                         {activeTab === "organizations" && renderOrganizationsTab()}
                         {activeTab === "users" && renderUsersTab()}
                         {activeTab === "engagement" && renderEngagementTab()}

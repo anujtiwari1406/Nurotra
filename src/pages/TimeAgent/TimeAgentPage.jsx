@@ -161,12 +161,29 @@ const TimeAgentPage = () => {
         };
     }, [isResizing]);
 
+    // ANALYTICS: fire feature_viewed once on mount (default landing = scheduling)
+    useEffect(() => {
+        import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+            logFeatureEvent('time_scheduling', 'feature_viewed');
+        });
+    }, []); // runs once on mount
+
     // Handlers
     const handleCommand = async () => {
         if (!command.trim()) return;
 
         const userMsg = command.trim();
         setCommand('');
+
+        // ANALYTICS: fire feature_started only (feature_viewed fired on mount — separate trigger)
+        let feature = "time_scheduling"; // default
+        const lowerText = userMsg.toLowerCase();
+        if (lowerText.includes("deadline") || lowerText.includes("due")) feature = "time_deadline_setting";
+        else if (lowerText.includes("monitor") || lowerText.includes("status") || lowerText.includes("track")) feature = "time_task_monitoring";
+
+        import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+            logFeatureEvent(feature, 'feature_started');
+        });
 
         // 1. Instantly update UI with user message
         setMessages(prev => [...prev, { id: Date.now(), role: 'user', text: userMsg }]);

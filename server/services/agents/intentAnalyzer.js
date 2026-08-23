@@ -4,7 +4,7 @@
  */
 const aiService = require("../aiService");
 
-const analyzeIntent = async (prompt, history = [], multimediaContext = [], temporalContext = "", userMemory = null, relationshipContext = "") => {
+const analyzeIntent = async (prompt, history = [], multimediaContext = [], temporalContext = "", userMemory = null, relationshipContext = "", currentDoc = null) => {
     // Format history for the LLM
     const historyString = Array.isArray(history)
         ? history.map(m => {
@@ -23,11 +23,19 @@ const analyzeIntent = async (prompt, history = [], multimediaContext = [], tempo
 [RELATIONSHIP CONTEXT]: ${relationshipContext}
 ` : "";
 
+    const currentDocSnippet = currentDoc ? `
+[CURRENT DOCUMENT IN EDITOR]:
+Name: ${currentDoc.name || 'Untitled Document'}
+Type: ${currentDoc.type || 'Unknown'}
+(The user is actively editing this document. You MUST set is_revision to true and infer the topic from the document name if the user's prompt is a modification request).
+` : "";
+
     const systemPrompt = `
         [CONVERSATION HISTORY]:
         ${historyString}
 
         ${memorySnippet}
+        ${currentDocSnippet}
 
         You are the Nurotra Intent Analyzer. Extract structured information from the user prompt into JSON.
         

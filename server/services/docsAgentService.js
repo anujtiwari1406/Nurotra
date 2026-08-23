@@ -166,7 +166,7 @@ const docsAgentService = {
             if (sendLiveLog) sendLiveLog("Analyzing mission intent and document classification...");
             
             // Use intentData passed from NOO (which contains the merged partial_intent/galgotias_metadata) if available
-            const intentData = taskData.intentData || await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext);
+            const intentData = taskData.intentData || await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext, currentDoc);
             
             // [FORMAT & GALGOTIAS GUARD] Deterministically enforce output_format and Galgotias context from prompt keywords
             const combinedPrompt = `${activePrompt} ${prompt || ""}`.toLowerCase();
@@ -411,18 +411,39 @@ const docsAgentService = {
 
             const displayContent = (hydratedSlides || []).map(s => `### ${s.title || 'Section'}\n${(s.bullets || []).join('\n')}`).join('\n\n');
 
-            const document = new Document({
-                name: (finalOutput && finalOutput.fileName) || intentData.topic || 'Generated_Document',
-                type: ['website', 'ppt', 'pptx', 'docx', 'excel', 'xlsx'].includes(intentData.output_format)
-                    ? intentData.output_format
-                    : (['word', 'doc', 'report'].includes(intentData.output_format) ? 'docx' : 'generic'),
-                content: displayContent,
-                rawStructure: { slides: hydratedSlides, intent: intentData, classification, structure },
-                userId: user._id,
-                status: 'draft'
-            });
-            await document.save();
-            log("[DocsAgent] Document Model Saved", { id: document._id });
+            let document;
+            const docName = (finalOutput && finalOutput.fileName) || intentData.topic || 'Generated_Document';
+            const docType = ['website', 'ppt', 'pptx', 'docx', 'excel', 'xlsx'].includes(intentData.output_format)
+                ? intentData.output_format
+                : (['word', 'doc', 'report'].includes(intentData.output_format) ? 'docx' : 'generic');
+            const rawStructure = { slides: hydratedSlides, intent: intentData, classification, structure };
+
+            if (currentDoc && (currentDoc.id || currentDoc._id)) {
+                const docId = currentDoc.id || currentDoc._id;
+                document = await Document.findById(docId);
+                if (document) {
+                    document.name = docName;
+                    document.type = docType;
+                    document.content = displayContent;
+                    document.rawStructure = rawStructure;
+                    document.status = 'draft';
+                    await document.save();
+                    log("[DocsAgent] Document Model Updated", { id: document._id });
+                }
+            }
+
+            if (!document) {
+                document = new Document({
+                    name: docName,
+                    type: docType,
+                    content: displayContent,
+                    rawStructure: rawStructure,
+                    userId: user._id,
+                    status: 'draft'
+                });
+                await document.save();
+                log("[DocsAgent] Document Model Saved", { id: document._id });
+            }
 
             // 5. Persistent Sync: Save the binary buffer to the Workspace for instant download
             if (finalOutput && finalOutput.buffer) {

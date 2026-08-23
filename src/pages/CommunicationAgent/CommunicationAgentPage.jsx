@@ -260,12 +260,43 @@ const CommunicationAgentPage = () => {
     fetchDashboardData();
   }, []);
 
+  // ANALYTICS: fire feature_viewed when the user navigates to a tab
+  // This is the genuine UI trigger — the user is actively opening a feature panel.
+  useEffect(() => {
+    const tabToFeature = {
+      'inbox':     'comm_email_analysis',
+      'gmail':     'comm_email_analysis',
+      'overview':  'comm_email_extraction',
+      'meetings':  'comm_group_communication',
+      'campaigns': 'comm_group_communication',
+      'dashboard': 'comm_email_analysis',  // landing default
+    };
+    const feature = tabToFeature[activeTab];
+    if (feature) {
+      import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+        logFeatureEvent(feature, 'feature_viewed');
+      });
+    }
+  }, [activeTab]); // fires whenever the user switches tabs
+
   const handleSend = async (e) => {
     e?.preventDefault();
     if (!inputText.trim() || loading) return;
     
     const prompt = inputText;
     setInputText("");
+
+    // ANALYTICS: fire feature_started only (feature_viewed fires on tab switch — separate trigger)
+    let feature = "comm_email_analysis"; // default
+    const lowerText = prompt.toLowerCase();
+    if (lowerText.includes("extract")) feature = "comm_email_extraction";
+    else if (lowerText.includes("send") || lowerText.includes("reply") || lowerText.includes("draft")) feature = "comm_email_sending";
+    else if (lowerText.includes("team") || lowerText.includes("group") || lowerText.includes("meeting")) feature = "comm_group_communication";
+
+    import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+        logFeatureEvent(feature, 'feature_started');
+    });
+
     const response = await send(prompt);
     
     // Auto-switch to overview if digest is requested in chat

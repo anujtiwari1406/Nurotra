@@ -90,6 +90,13 @@ const ActionAgentPage = () => {
         };
     }, [isResizingVert]);
 
+    // ANALYTICS: fire feature_viewed on page mount (action agent default = data retrieval)
+    useEffect(() => {
+        import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+            logFeatureEvent('action_data_retrieval', 'feature_viewed');
+        });
+    }, []); // runs once on mount
+
     const fetchTasks = async (customToken) => {
         try {
             const token = customToken || (JSON.parse(localStorage.getItem('nurotra_user') || '{}') || {}).token;
@@ -381,6 +388,18 @@ const ActionAgentPage = () => {
         setCommandInput('');
         setIsLoading(true);
         setIsConnecting(true);
+
+        // ANALYTICS: fire feature_started only (feature_viewed was fired on mount — separate trigger)
+        let feature = "action_data_retrieval";
+        const lowerText = text.toLowerCase();
+        if (lowerText.includes("scrape")) feature = "action_web_scraping";
+        else if (lowerText.includes("form") || lowerText.includes("fill")) feature = "action_form_filling";
+        else if (lowerText.includes("apply") || lowerText.includes("job")) feature = "action_job_application";
+
+        import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+            logFeatureEvent(feature, 'feature_started');
+        });
+
 
         const tempUserMsg = {
             _id: 'temp_' + Date.now(),

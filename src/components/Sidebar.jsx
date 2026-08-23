@@ -40,6 +40,7 @@ export default function Sidebar({ role = "influencer" }) {
       { id: "outcomes-time-saved", label: "Outcomes & Time Saved", icon: "💎", to: "/admin/outcomes-time-saved" },
       { id: "feedback", label: "Feedback", icon: "⭐", to: "/admin/feedback" },
       { id: "errors", label: "Errors & Reliability", icon: "🚨", to: "/admin/errors" },
+      { id: "evidence-center", label: "Evidence Center", icon: "🧾", to: "/admin/evidence-center" },
     ];
   } else {
     // Base items

@@ -92,6 +92,30 @@ class SystemLoggerService {
                 logEntry.systemLog = `${logEntry.systemLog} -> ${systemSummary}`;
             }
 
+            // Estimate time saved if the workflow successfully completed
+            if (finalState === "Completed") {
+                const executionTimeMs = Date.now() - new Date(logEntry.createdAt).getTime();
+                let manualTimeMs = 0;
+
+                // Category heuristic baselines
+                if (logEntry.agentType === "DocsAgent") manualTimeMs = 45 * 60 * 1000;
+                else if (logEntry.agentType === "ActionAgent") manualTimeMs = 60 * 60 * 1000;
+                else if (logEntry.agentType === "TimeAgent") manualTimeMs = 15 * 60 * 1000;
+                else if (logEntry.agentType === "CommAgent") manualTimeMs = 30 * 60 * 1000;
+                else manualTimeMs = 30 * 60 * 1000; // Default generic 30 mins
+
+                const estimate = manualTimeMs - executionTimeMs;
+                
+                // Flag if the heuristic floor is hit (Nurotra took longer than the manual baseline)
+                if (estimate <= 0) {
+                    console.warn(`[Analytics Flag] timeSaved floored to 0 for log ${logId}. Agent: ${logEntry.agentType}. Execution took ${executionTimeMs}ms, baseline is ${manualTimeMs}ms.`);
+                }
+
+                logEntry.timeSavedManualMs = manualTimeMs;
+                logEntry.timeSavedEstimate = Math.max(0, estimate);
+                logEntry.timeSavedMethod = "category_average";
+            }
+
             // Generate a User Narrative if it hasn't been set
             if (!logEntry.userNarrative && process.env.OPENAI_API_KEY) {
                 const stepSummaries = logEntry.steps.map(s => `[${s.status.toUpperCase()}] ${s.label}: ${s.message || ''}`).join("\n");

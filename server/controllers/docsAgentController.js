@@ -61,11 +61,26 @@ const processQuery = async (req, res) => {
             uploadedFiles
         });
 
+        // [FIX] Handle clarification requests returned by the pipeline (not a real error)
+        if (result && result.needs_clarification) {
+            return res.json({
+                success: false,
+                needs_clarification: true,
+                clarification_prompt: result.clarification_prompt
+            });
+        }
+
+        // Guard against missing document (should not happen but prevents crash)
+        if (!result || !result.document) {
+            console.error("Advanced Docs Agent Controller Error: result.document is undefined", result);
+            return res.status(500).json({ message: "Modular pipeline failed", error: "No document was produced by the pipeline." });
+        }
+
         res.json({
             success: true,
             document: { ...result.document._doc, id: result.document._id },
-            intent: result.intent.purpose,
-            analysis: result.intent,
+            intent: result.intent?.purpose || 'generate',
+            analysis: result.intent || {},
             message: `Successfully generated ${result.type} using advanced modular architecture.`
         });
 
@@ -74,6 +89,7 @@ const processQuery = async (req, res) => {
         res.status(500).json({ message: "Modular pipeline failed", error: error.message });
     }
 };
+
 
 /**
  * Get all projects for current user

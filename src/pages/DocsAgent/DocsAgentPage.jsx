@@ -152,6 +152,16 @@ const DocsAgentPage = () => {
         }
     }, [user?.token]);
 
+    // ANALYTICS: fire feature_viewed once on page mount
+    // Default view is doc_create; specific features (analyze, merge, etc.) 
+    // get a viewed event when the user actually types/submits a command toward them.
+    useEffect(() => {
+        if (!user?.token) return;
+        import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+            logFeatureEvent('doc_create', 'feature_viewed');
+        });
+    }, [user?.token]); // runs once when authenticated
+
     // Execution State Machine
     const [executionState, setExecutionState] = useState({
         mode: 'guided', // 'guided' (Plan first) or 'fast' (Direct)
@@ -574,8 +584,8 @@ const DocsAgentPage = () => {
             addLiveUpdate(isModify ? 'Figuring out the changes you want...' : 'Thinking about what to build...');
             let response = intentData.payload;
 
-            // If we don't have a payload, generate one — pass currentDoc for MODIFY context
-            if (!response || (isModify ? response.intent !== 'MODIFY' : response.intent !== 'CREATE')) {
+            // If we don't have a valid payload (from the modular pipeline), generate one
+            if (!response || (!response.document && !response.needs_clarification && !response.generation)) {
                 response = await docsAgentService.generateResponse(
                     intentData.description,
                     isModify ? 'MODIFY' : 'CREATE',
@@ -608,91 +618,125 @@ const DocsAgentPage = () => {
             }
 
             // Step 3: Handle Generation Payload
-            if (response && response.generation && response.generation.type) {
-                const { type, data } = response.generation;
-                addLiveUpdate(isModify ? `Updating your ${type.toUpperCase()} document...` : `Creating your ${type.toUpperCase()} file...`);
-                setExecutionState(prev => ({ ...prev, currentStep: 4 }));
-
-                // Convert to preview content
-                const content = convertToMarkdown(response.generation);
-
-                // Step 4: Logic Implementation
-                addLiveUpdate(isModify ? `Applying changes to: ${currentDoc.name}` : `Designing document: ${data.title || data.fileName || 'Intelligence Board'}`);
-                setExecutionState(prev => ({ ...prev, currentStep: 4 }));
-
-                // Step 5: Final Persistence
-                addLiveUpdate('Saving your work and finishing up...');
-                setExecutionState(prev => ({ ...prev, currentStep: 5 }));
-
-                const metadata = intentData.metadata || {};
+            if (response && (response.document || (response.generation && response.generation.type))) {
                 let savedDoc;
 
-                if (isModify) {
-                    // *** IN-PLACE UPDATE ***
-                    savedDoc = await docsAgentService.updateDocument(currentDoc.id, {
-                        content: content,
-                        rawStructure: data,
-                        metadata: {
-                            ...currentDoc.metadata,
-                            purpose: metadata.purpose || currentDoc.metadata?.purpose || 'Updated Document',
-                            category: metadata.category || currentDoc.metadata?.category || 'General',
-                            confidenceScore: metadata.confidenceScore || 0.9
-                        }
-                    });
-
-                    // Refresh sidebar data to reflect updates
-                    setStandaloneDocs(prev => prev.map(d => String(d.id) === String(savedDoc.id) ? { ...d, ...savedDoc } : d));
-                    setProjects(prev => prev.map(p => ({
-                        ...p,
-                        documents: (p.documents || []).map(d => String(d.id) === String(savedDoc.id) ? { ...d, ...savedDoc } : d)
-                    })));
-                } else if (response.document) {
-                    // *** ALREADY SAVED BY BACKEND (e.g. Dashboards) ***
+                if (response.document) {
+                    addLiveUpdate('Saving your work and finishing up...');
+                    setExecutionState(prev => ({ ...prev, currentStep: 5 }));
                     savedDoc = response.document;
 
-                    // Update UI state
-                    if (savedDoc.projectId) {
-                        setProjects(prev => prev.map(p =>
-                            String(p.id) === String(savedDoc.projectId)
-                                ? {
-                                    ...p,
-                                    documents: [savedDoc, ...(p.documents || [])],
-                                    docCount: (p.docCount || 0) + 1
-                                }
-                                : p
-                        ));
+                    if (isModify) {
+                        // Refresh sidebar data to reflect updates
+                        setStandaloneDocs(prev => prev.map(d => String(d.id) === String(savedDoc.id) ? { ...d, ...savedDoc } : d));
+                        setProjects(prev => prev.map(p => ({
+                            ...p,
+                            documents: (p.documents || []).map(d => String(d.id) === String(savedDoc.id) ? { ...d, ...savedDoc } : d)
+                        })));
                     } else {
-                        setStandaloneDocs(prev => [savedDoc, ...prev]);
+                        // Update UI state
+                        if (savedDoc.projectId) {
+                            setProjects(prev => prev.map(p =>
+                                String(p.id) === String(savedDoc.projectId)
+                                    ? {
+                                        ...p,
+                                        documents: [savedDoc, ...(p.documents || [])].filter((d, idx, self) => self.findIndex(x => x.id === d.id) === idx),
+                                        docCount: (p.docCount || 0) + 1
+                                    }
+                                    : p
+                            ));
+                        } else {
+                            setStandaloneDocs(prev => {
+                                const exists = prev.some(d => String(d.id) === String(savedDoc.id));
+                                return exists ? prev.map(d => String(d.id) === String(savedDoc.id) ? savedDoc : d) : [savedDoc, ...prev];
+                            });
+                        }
                     }
                 } else {
-                    // *** CREATE NEW (Standard Doc types) ***
-                    savedDoc = await docsAgentService.createDocument({
-                        name: data.fileName || data.title || 'New Document',
-                        type: type,
-                        content: content,
-                        rawStructure: data,
-                        projectId: intentData.projectId,
-                        metadata: {
-                            purpose: metadata.purpose || 'Generated Document',
-                            category: metadata.category || 'General',
-                            entities: metadata.entities || [],
-                            confidenceScore: metadata.confidenceScore || 0.9
-                        }
-                    });
+                    const { type, data } = response.generation;
+                    addLiveUpdate(isModify ? `Updating your ${type.toUpperCase()} document...` : `Creating your ${type.toUpperCase()} file...`);
+                    setExecutionState(prev => ({ ...prev, currentStep: 4 }));
 
-                    // Update UI state
-                    if (intentData.projectId) {
-                        setProjects(prev => prev.map(p =>
-                            String(p.id) === String(intentData.projectId)
-                                ? {
-                                    ...p,
-                                    documents: [savedDoc, ...(p.documents || [])],
-                                    docCount: (p.docCount || 0) + 1
-                                }
-                                : p
-                        ));
+                    // Convert to preview content
+                    const content = convertToMarkdown(response.generation);
+
+                    // Step 4: Logic Implementation
+                    addLiveUpdate(isModify ? `Applying changes to: ${currentDoc.name}` : `Designing document: ${data.title || data.fileName || 'Intelligence Board'}`);
+                    setExecutionState(prev => ({ ...prev, currentStep: 4 }));
+
+                    // Step 5: Final Persistence
+                    addLiveUpdate('Saving your work and finishing up...');
+                    setExecutionState(prev => ({ ...prev, currentStep: 5 }));
+
+                    const metadata = intentData.metadata || {};
+
+                    if (isModify) {
+                        // *** IN-PLACE UPDATE ***
+                        savedDoc = await docsAgentService.updateDocument(currentDoc.id, {
+                            content: content,
+                            rawStructure: data,
+                            metadata: {
+                                ...currentDoc.metadata,
+                                purpose: metadata.purpose || currentDoc.metadata?.purpose || 'Updated Document',
+                                category: metadata.category || currentDoc.metadata?.category || 'General',
+                                confidenceScore: metadata.confidenceScore || 0.9
+                            }
+                        });
+
+                        // Refresh sidebar data to reflect updates
+                        setStandaloneDocs(prev => prev.map(d => String(d.id) === String(savedDoc.id) ? { ...d, ...savedDoc } : d));
+                        setProjects(prev => prev.map(p => ({
+                            ...p,
+                            documents: (p.documents || []).map(d => String(d.id) === String(savedDoc.id) ? { ...d, ...savedDoc } : d)
+                        })));
+                    } else if (response.document) {
+                        // *** ALREADY SAVED BY BACKEND (e.g. Dashboards) ***
+                        savedDoc = response.document;
+
+                        // Update UI state
+                        if (savedDoc.projectId) {
+                            setProjects(prev => prev.map(p =>
+                                String(p.id) === String(savedDoc.projectId)
+                                    ? {
+                                        ...p,
+                                        documents: [savedDoc, ...(p.documents || [])],
+                                        docCount: (p.docCount || 0) + 1
+                                    }
+                                    : p
+                            ));
+                        } else {
+                            setStandaloneDocs(prev => [savedDoc, ...prev]);
+                        }
                     } else {
-                        setStandaloneDocs(prev => [savedDoc, ...prev]);
+                        // *** CREATE NEW (Standard Doc types) ***
+                        savedDoc = await docsAgentService.createDocument({
+                            name: data.fileName || data.title || 'New Document',
+                            type: type,
+                            content: content,
+                            rawStructure: data,
+                            projectId: intentData.projectId,
+                            metadata: {
+                                purpose: metadata.purpose || 'Generated Document',
+                                category: metadata.category || 'General',
+                                entities: metadata.entities || [],
+                                confidenceScore: metadata.confidenceScore || 0.9
+                            }
+                        });
+
+                        // Update UI state
+                        if (intentData.projectId) {
+                            setProjects(prev => prev.map(p =>
+                                String(p.id) === String(intentData.projectId)
+                                    ? {
+                                        ...p,
+                                        documents: [savedDoc, ...(p.documents || [])],
+                                        docCount: (p.docCount || 0) + 1
+                                    }
+                                    : p
+                            ));
+                        } else {
+                            setStandaloneDocs(prev => [savedDoc, ...prev]);
+                        }
                     }
                 }
 
@@ -707,6 +751,10 @@ const DocsAgentPage = () => {
                     addLiveUpdate('✅ Done! Your document is ready for you.');
                 }
                 setAgentStatus('Success!');
+            } else if (response && response.needs_clarification) {
+                // Return to idle gracefully
+                addLiveUpdate("Waiting for your clarification...");
+                setAgentStatus('Ready');
             } else {
                 // Return to idle but keep the text response visible in chat
                 addLiveUpdate("⚠️ I found some information, but I couldn't create the file yet.");
@@ -773,6 +821,19 @@ const DocsAgentPage = () => {
         }));
 
         try {
+            // ANALYTICS: fire feature_started at the moment the user submits an intent.
+            // feature_viewed fired separately on mount (not here) to preserve funnel separation.
+            let feature = "doc_create";
+            if (currentDoc?.id) feature = "doc_edit";
+            const desc = (intentData.description || '').toLowerCase();
+            if (desc.includes("analyze")) feature = "doc_analyze";
+            else if (desc.includes("merge")) feature = "doc_merge";
+            else if (desc.includes("summarize")) feature = "doc_summarize";
+            else if (desc.includes("extract")) feature = "doc_data_extraction";
+
+            import('../../utils/analyticsClient').then(({ logFeatureEvent }) => {
+                logFeatureEvent(feature, 'feature_started');
+            });
             // 2. Extract metadata locally or via AI if in fast mode
             // (Guided mode will now get metadata concurrently with the generation payload later)
             if (!intentData.metadata && intentData.description) {

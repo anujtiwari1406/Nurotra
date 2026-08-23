@@ -86,11 +86,13 @@ app.use(cors({
     exposedHeaders: ['Content-Disposition']
 }));
 
-// REQUEST MONITOR (Debug)
-app.use((req, res, next) => {
-    console.log(`[Request] ${new Date().toISOString().split('T')[1].split('.')[0]} | ${req.method} ${req.url} | From: ${req.headers.origin || 'Unknown'}`);
-    next();
-});
+// REQUEST MONITOR — dev only. In production this creates excessive noise.
+if (process.env.NODE_ENV !== 'production') {
+    app.use((req, res, next) => {
+        console.log(`[Request] ${new Date().toISOString().split('T')[1].split('.')[0]} | ${req.method} ${req.url} | From: ${req.headers.origin || 'Unknown'}`);
+        next();
+    });
+}
 
 const passport = require("./config/passport");
 app.use(passport.initialize());
@@ -134,6 +136,7 @@ app.use("/api/workspace", require("./routes/workspaceRoutes"));
 app.use("/api/deliverables", require("./routes/deliverableRoutes"));
 app.use("/api/health", require("./routes/healthRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));
+app.use("/api/analytics", require("./routes/analyticsRoutes"));
 app.use("/api/time-agent", require("./routes/timeAgentRoutes"));
 app.use("/api/orchestrator", require("./routes/orchestratorRoutes"));
 app.use("/api/communication", require("./routes/communicationRoutes"));

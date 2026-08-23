@@ -118,6 +118,9 @@ FeedbackSchema.index({ agentType: 1, submittedAt: -1 });
 // Compound index for "average rating by feature"
 FeedbackSchema.index({ feature: 1, submittedAt: -1 });
 
+// Compound index for low-rating complaints
+FeedbackSchema.index({ rating: 1, submittedAt: -1 });
+
 // Compound index for per-user feedback history
 FeedbackSchema.index({ userId: 1, submittedAt: -1 });
 

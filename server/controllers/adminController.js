@@ -161,7 +161,7 @@ exports.getDashboardStats = async (req, res) => {
 
         res.json({ funnel: formattedStats, atRiskCount, combinedFunnel: funnelSteps, influencerFunnel, brandFunnel });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -191,7 +191,7 @@ exports.getAdminUsers = async (req, res) => {
         const users = await User.find(query).sort({ lastActivityAt: -1 });
         res.json(users);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -202,7 +202,7 @@ exports.updateUser = async (req, res) => {
         const user       = await User.findByIdAndUpdate(userId, updates, { new: true });
         res.json(user);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -215,7 +215,7 @@ exports.addAdminNote = async (req, res) => {
         await user.save();
         res.json(user.adminNotes);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -232,7 +232,7 @@ exports.triggerBulkAction = async (req, res) => {
         }
         res.json({ success: true, count: users.length });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -253,12 +253,14 @@ function intParam(req, key, fallback = 50) {
 }
 
 // ── Helper: pagination params ─────────────────────────────────────────────────
-function paginationParams(req) {
-    const page  = Math.max(1, parseInt(req.query.page,  10) || 1);
-    const limit = Math.min(200, parseInt(req.query.limit, 10) || 50);
-    const skip  = (page - 1) * limit;
+// Helper to parse pagination params and enforce a strict upper limit
+const paginationParams = (req) => {
+    const page = parseInt(req.query.page, 10) || 1;
+    const rawLimit = parseInt(req.query.limit, 10) || 50;
+    const limit = Math.min(rawLimit, 100); // Enforce max page size of 100
+    const skip = (page - 1) * limit;
     return { page, limit, skip };
-}
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Evidence Snapshot (all headline numbers in one call)
@@ -270,32 +272,10 @@ exports.getEvidenceSnapshot = async (req, res) => {
         const snapshot = await au.getEvidenceSnapshot({ from, to });
         res.json({ from, to, ...snapshot });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Users & Activation
-// GET /api/admin/analytics/users
-// ─────────────────────────────────────────────────────────────────────────────
-exports.getNurotraUsers = async (req, res) => {
-    try {
-        const users = await User.find().select("-password").sort({ createdAt: -1 });
-        res.json({ users, total: users.length });
-    } catch (e) {
-        res.status(500).json({ message: e.message });
-    }
-};
-
-exports.getUserTypes = async (req, res) => {
-    try {
-        const { from, to } = dateRange(req);
-        const comparison = await au.getUserTypeComparison({ from, to });
-        res.json({ from, to, comparison });
-    } catch (e) {
-        res.status(500).json({ message: e.message });
-    }
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Organizations / Universities
@@ -307,7 +287,7 @@ exports.getOrganizations = async (req, res) => {
         const orgs = await au.getOrganizationStats({ from, to });
         res.json({ from, to, organizations: orgs });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -321,7 +301,7 @@ exports.getActiveUsers = async (req, res) => {
         const data = await au.getActiveUsersSeries({ from, to });
         res.json({ from, to, ...data });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -335,7 +315,7 @@ exports.getEngagement = async (req, res) => {
         const stats = await au.getEngagementStats({ from, to });
         res.json({ from, to, ...stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -349,7 +329,7 @@ exports.getCohorts = async (req, res) => {
         const cohorts = await au.getCohortRetention({ from, to });
         res.json({ from, to, cohorts });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -363,7 +343,7 @@ exports.getOutcomes = async (req, res) => {
         const outcomes = await au.getOutcomes({ from, to });
         res.json({ from, to, outcomes });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -377,7 +357,7 @@ exports.getUserTypes = async (req, res) => {
         const comparison = await au.getUserTypeComparison({ from, to });
         res.json({ from, to, comparison });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -394,7 +374,7 @@ exports.getMultiAgentCoordination = async (req, res) => {
         ]);
         res.json({ from, to, combinations, sequences });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -412,7 +392,7 @@ exports.getFeatureStats = async (req, res) => {
         ]);
         res.json({ from, to, feature: featureName, usage, funnel });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -450,7 +430,7 @@ exports.getNurotraUsers = async (req, res) => {
 
         res.json({ users, total, page, limit, pages: Math.ceil(total / limit) });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -479,7 +459,7 @@ exports.getUserDetail = async (req, res) => {
             stats: { totalCommands, totalWorkflows, successfulWorkflows, sessions }
         });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -493,7 +473,7 @@ exports.getLifecycleFunnel = async (req, res) => {
         const funnel = await au.getLifecycleFunnel({ from, to });
         res.json({ from, to, funnel });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -512,7 +492,7 @@ exports.getRetentionMatrix = async (req, res) => {
         const result = await au.getRetentionCohort({ cohortFrom, cohortTo, windowDays, type });
         res.json({ cohortFrom, cohortTo, windowDays, type, ...result });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -526,7 +506,7 @@ exports.getDauSeries = async (req, res) => {
         const series = await au.getDauSeries(from, to);
         res.json({ from, to, series });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -557,7 +537,7 @@ exports.getSessions = async (req, res) => {
 
         res.json({ sessions, total, page, limit, pages: Math.ceil(total / limit) });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -577,7 +557,7 @@ exports.getSessionDetail = async (req, res) => {
         if (!session) return res.status(404).json({ message: "Session not found" });
         res.json({ session, events });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -591,7 +571,7 @@ exports.getSessionStats = async (req, res) => {
         const stats = await au.getSessionStats({ from, to });
         res.json({ from, to, ...stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -623,7 +603,7 @@ exports.getCommands = async (req, res) => {
 
         res.json({ commands, total, page, limit, pages: Math.ceil(total / limit) });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -643,7 +623,7 @@ exports.getCommandDetail = async (req, res) => {
         if (!command) return res.status(404).json({ message: "Command not found" });
         res.json({ command, execLogs });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -657,7 +637,7 @@ exports.getCommandStats = async (req, res) => {
         const stats = await au.getCommandStats({ from, to });
         res.json({ from, to, ...stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -690,7 +670,7 @@ exports.getWorkflows = async (req, res) => {
 
         res.json({ workflows, total, page, limit, pages: Math.ceil(total / limit) });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -704,7 +684,7 @@ exports.getWorkflowStats = async (req, res) => {
         const stats = await au.getWorkflowStats({ from, to });
         res.json({ from, to, ...stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -718,7 +698,7 @@ exports.getAgentStats = async (req, res) => {
         const stats = await au.getAgentStats({ from, to });
         res.json({ from, to, agents: stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -732,7 +712,7 @@ exports.getTimeSavedRollup = async (req, res) => {
         const rollup = await au.getTimeSavedRollup({ from, to });
         res.json({ from, to, ...rollup });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -763,7 +743,7 @@ exports.getFeedbackList = async (req, res) => {
 
         res.json({ feedback, total, page, limit, pages: Math.ceil(total / limit) });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -777,7 +757,7 @@ exports.getFeedbackStats = async (req, res) => {
         const stats = await au.getFeedbackStats({ from, to });
         res.json({ from, to, ...stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -791,7 +771,7 @@ exports.getErrorStats = async (req, res) => {
         const stats = await au.getErrorStats({ from, to });
         res.json({ from, to, ...stats });
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -807,20 +787,93 @@ exports.getUserActivityTimeline = async (req, res) => {
         const limit     = intParam(req, "limit", 100);
         const { eventType } = req.query;
 
-        const query = {
-            userId,
-            timestamp: { $gte: from, $lte: to }
-        };
-        if (eventType) query.eventType = eventType;
+        // Query builders
+        const baseQuery = { userId, timestamp: { $gte: from, $lte: to } };
+        const cmdQuery  = { userId, submittedAt: { $gte: from, $lte: to } };
 
-        const logs = await ActivityLog.find(query)
+        // We fetch up to `limit` from each collection to ensure we have enough,
+        // then merge and slice to the global `limit`.
+
+        // 1. ActivityLog
+        let alQuery = { ...baseQuery };
+        if (eventType) alQuery.eventType = eventType;
+        
+        const activityLogsPromise = ActivityLog.find(alQuery)
             .sort({ timestamp: -1 })
             .limit(limit)
             .lean();
 
-        res.json(logs);
+        // 2. Command
+        // We only fetch commands if no eventType is specified or if they map to command_submitted/completed
+        let commandsPromise = Promise.resolve([]);
+        if (!eventType || eventType === 'command_submitted' || eventType === 'command_completed') {
+            commandsPromise = Command.find(cmdQuery)
+                .sort({ submittedAt: -1 })
+                .limit(limit)
+                .lean();
+        }
+
+        // 3. SystemExecutionLog
+        // We only fetch executions if no eventType is specified or if they map to workflow_* / agent_*
+        let execsPromise = Promise.resolve([]);
+        if (!eventType || eventType.startsWith('workflow_') || eventType.startsWith('agent_')) {
+            execsPromise = SystemExecutionLog.find(baseQuery)
+                .sort({ timestamp: -1 })
+                .limit(limit)
+                .lean();
+        }
+
+        const [activityLogs, commands, execs] = await Promise.all([
+            activityLogsPromise, commandsPromise, execsPromise
+        ]);
+
+        // Merge Strategy: Normalize Command and SystemExecutionLog into the ActivityLog shape
+        
+        const merged = [...activityLogs]; // already in correct shape
+
+        commands.forEach(cmd => {
+            merged.push({
+                _id: cmd._id,
+                userId: cmd.userId,
+                sessionId: cmd.sessionId,
+                workflowId: cmd.workflowId,
+                commandId: cmd._id,
+                eventType: "command_" + (cmd.status === "completed" ? "completed" : cmd.status === "failed" ? "failed" : "submitted"),
+                timestamp: cmd.submittedAt,
+                metadata: {
+                    intentCategory: cmd.intentCategory,
+                    originalText: cmd.originalText,
+                    durationMs: cmd.durationMs
+                }
+            });
+        });
+
+        execs.forEach(exec => {
+            merged.push({
+                _id: exec._id,
+                userId: exec.userId,
+                sessionId: exec.sessionId,
+                workflowId: exec.workflowId,
+                commandId: exec.commandId,
+                agentType: exec.agentType,
+                eventType: "agent_execution_" + (exec.state === "Completed" ? "completed" : exec.state === "Failed" ? "failed" : "started"),
+                timestamp: exec.timestamp,
+                metadata: {
+                    isMultiAgent: exec.isMultiAgent,
+                    durationMs: exec.durationMs,
+                    timeSavedEstimate: exec.timeSavedEstimate
+                }
+            });
+        });
+
+        // Sort unified stream newest-first
+        merged.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+        // Slice to requested limit
+        res.json(merged.slice(0, limit));
+
     } catch (e) {
-        res.status(500).json({ message: e.message });
+        res.status(e.status || 500).json({ message: e.message });
     }
 };
 
@@ -829,9 +882,23 @@ exports.getUserActivityTimeline = async (req, res) => {
 exports.getUserTimeline = async (req, res) => {
     try {
         const { userId } = req.params;
-        const logs = await ActivityLog.find({ userId }).sort({ timestamp: -1 });
+        const logs = await ActivityLog.find({ userId }).sort({ timestamp: -1 }).limit(100);
         res.json(logs);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(e.status || 500).json({ message: e.message });
+    }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// User Types Comparison
+// GET /api/admin/analytics/user-types
+// ─────────────────────────────────────────────────────────────────────────────
+exports.getUserTypes = async (req, res) => {
+    try {
+        const { from, to } = dateRange(req);
+        const comparison = await au.getUserTypeComparison({ from, to });
+        res.json({ from, to, comparison });
+    } catch (e) {
+        res.status(500).json({ message: e.message });
     }
 };

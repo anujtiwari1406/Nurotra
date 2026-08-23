@@ -28,12 +28,20 @@ const { DATE_RANGE, ACTIVE_USER, RETENTION } = require("../config/metricsConfig"
 /**
  * parseDateRange(query)
  * Accepts ?from=ISO&to=ISO&days=N from a request query object.
- * Returns { from: Date, to: Date }.
+ * Returns { from: Date, to: Date } or throws a RangeError on invalid input.
+ * Callers (controllers) catch this and return 400.
  */
 function parseDateRange(query = {}) {
-    const to   = query.to   ? new Date(query.to)   : new Date();
-    const from = query.from ? new Date(query.from)  :
-        new Date(to - (Number(query.days) || DATE_RANGE.DEFAULT_DAYS) * 86400000);
+    const to = query.to ? new Date(query.to) : new Date();
+    if (isNaN(to.getTime())) throw new RangeError(`Invalid 'to' date: "${query.to}"`);
+
+    const from = query.from
+        ? new Date(query.from)
+        : new Date(to - (Number(query.days) || DATE_RANGE.DEFAULT_DAYS) * 86400000);
+    if (isNaN(from.getTime())) throw new RangeError(`Invalid 'from' date: "${query.from}"`);
+
+    if (from > to) throw new RangeError(`'from' (${from.toISOString()}) must be before 'to' (${to.toISOString()})`);
+
     return { from, to };
 }
 
@@ -200,18 +208,50 @@ async function getCohortRetention({ from, to }) {
 
 /**
  * getOutcomes({ from, to })
- * Tracks output viewed, downloaded, shared, reused.
+ * Tracks output viewed, downloaded, shared, reused, and outcomes by workflow category.
  */
 async function getOutcomes({ from, to }) {
     const events = ["output_viewed", "output_downloaded", "output_shared", "output_reused", "workflow_repeated"];
-    const agg = await ActivityLog.aggregate([
-        { $match: { timestamp: { $gte: from, $lte: to }, eventType: { $in: events } } },
-        { $group: { _id: "$eventType", count: { $sum: 1 } } }
+    const [actAgg, selAgg] = await Promise.all([
+        ActivityLog.aggregate([
+            { $match: { timestamp: { $gte: from, $lte: to }, eventType: { $in: events } } },
+            { $group: { _id: "$eventType", count: { $sum: 1 } } }
+        ]),
+        SystemExecutionLog.aggregate([
+            { $match: { timestamp: { $gte: from, $lte: to } } },
+            {
+                $group: {
+                    _id: "$agentType",
+                    totalWorkflows: { $sum: 1 },
+                    generated: { $sum: { $cond: ["$outputGenerated", 1, 0] } },
+                    viewed: { $sum: { $cond: ["$outputViewed", 1, 0] } },
+                    reused: { $sum: { $cond: ["$outputReused", 1, 0] } }
+                }
+            }
+        ])
     ]);
 
     const out = Object.fromEntries(events.map(e => [e, 0]));
-    agg.forEach(r => { out[r._id] = r.count; });
-    return out;
+    actAgg.forEach(r => { out[r._id] = r.count; });
+
+    const totalReused = out.output_reused || 0;
+    const totalGenerated = selAgg.reduce((acc, curr) => acc + curr.generated, 0);
+    const outputReuseRate = totalGenerated > 0 ? Math.round((totalReused / totalGenerated) * 100) : 0;
+
+    const byCategory = selAgg.map(r => ({
+        category: r._id || "General",
+        totalWorkflows: r.totalWorkflows,
+        generated: r.generated,
+        viewed: r.viewed,
+        reused: r.reused,
+        reuseRate: r.generated > 0 ? `${Math.round((r.reused / r.generated) * 100)}%` : "0%"
+    }));
+
+    return {
+        events: out,
+        outputReuseRate,
+        byCategory
+    };
 }
 
 // ── User Type Comparison ──────────────────────────────────────────────────────
@@ -865,7 +905,10 @@ async function getFeatureFunnel({ from, to, featureName = null }) {
     const selFilter = { timestamp: { $gte: from, $lte: to } };
 
     if (featureName) {
-        actFilter["metadata.featureName"] = featureName;
+        actFilter["$or"] = [
+            { "metadata.featureName": featureName },
+            { "metadata.feature": featureName }
+        ];
         selFilter["metadata.feature"] = featureName;
     }
 
@@ -874,12 +917,14 @@ async function getFeatureFunnel({ from, to, featureName = null }) {
         SystemExecutionLog.countDocuments(selFilter),
         SystemExecutionLog.countDocuments({ ...selFilter, state: "Completed" }),
         ActivityLog.countDocuments({ ...actFilter, eventType: { $in: ["output_viewed", "output_downloaded", "output_shared"] } }),
-        ActivityLog.countDocuments({ ...actFilter, eventType: "workflow_repeated" })
+        ActivityLog.countDocuments({ ...actFilter, eventType: "workflow_repeated" }),
+        ActivityLog.countDocuments({ ...actFilter, eventType: "feature_viewed" }),
+        ActivityLog.countDocuments({ ...actFilter, eventType: "feature_started" })
     ]);
 
     return [
-        { step: "feature_viewed", label: "Feature Viewed", count: 0, pending: true },
-        { step: "feature_started", label: "Feature Started", count: 0, pending: true },
+        { step: "feature_viewed", label: "Feature Viewed", count: counts[5] },
+        { step: "feature_started", label: "Feature Started", count: counts[6] },
         { step: "action_submitted", label: "Action Submitted", count: counts[0] },
         { step: "execution_started", label: "Execution Started", count: counts[1] },
         { step: "execution_completed", label: "Execution Completed", count: counts[2] },
@@ -959,7 +1004,7 @@ async function getFeatureUsage({ from, to }) {
 async function getFeedbackStats({ from, to }) {
     const match = { submittedAt: { $gte: from, $lte: to } };
 
-    const [overall, byAgent, byFeature, lowRatingComplaints] = await Promise.all([
+    const [overall, byAgent, byFeature, byUserType, lowRatingComplaints] = await Promise.all([
         Feedback.aggregate([
             { $match: match },
             {
@@ -992,6 +1037,26 @@ async function getFeedbackStats({ from, to }) {
             },
             { $sort: { count: -1 } }
         ]),
+        Feedback.aggregate([
+            { $match: match },
+            {
+                $lookup: {
+                    from: "users",
+                    localField: "userId",
+                    foreignField: "_id",
+                    as: "userInfo"
+                }
+            },
+            { $unwind: "$userInfo" },
+            {
+                $group: {
+                    _id: "$userInfo.userType",
+                    avgRating: { $avg: "$rating" },
+                    count: { $sum: 1 }
+                }
+            },
+            { $sort: { count: -1 } }
+        ]),
         Feedback.find({ ...match, rating: { $lte: 2 } })
             .populate('userId', 'name email userType')
             .sort({ submittedAt: -1 })
@@ -1006,6 +1071,7 @@ async function getFeedbackStats({ from, to }) {
         totalSubmissions: statsObj.totalSubmissions || 0,
         byAgent: byAgent.map(r => ({ agentType: r._id, avgRating: Math.round(r.avgRating * 10) / 10, count: r.count })),
         byFeature: byFeature.map(r => ({ feature: r._id, avgRating: Math.round(r.avgRating * 10) / 10, count: r.count })),
+        byUserType: byUserType.map(r => ({ userType: r._id || "general", avgRating: Math.round(r.avgRating * 10) / 10, count: r.count })),
         lowRatingComplaints: lowRatingComplaints.map(c => ({
             id: c._id,
             user: c.userId?.name || c.userId?.email || "Unknown User",
@@ -1103,7 +1169,19 @@ async function getLifecycleFunnel({ from, to }) {
 async function getEvidenceSnapshot({ from, to }) {
     const selMatch = { timestamp: { $gte: from, $lte: to } };
 
-    const [activatedUsers, workflowsCompleted, workflowsTotal, commandsTotal, timeSavedAgg, funnel] = await Promise.all([
+    const [
+        activatedUsers, 
+        workflowsCompleted, 
+        workflowsTotal, 
+        commandsTotal, 
+        timeSavedAgg, 
+        funnel,
+        engagement,
+        outcomes,
+        commandStats,
+        sessionStats,
+        workflowStats
+    ] = await Promise.all([
         User.countDocuments({ onboarding_completed: true }),
         SystemExecutionLog.countDocuments({ ...selMatch, state: "Completed" }),
         SystemExecutionLog.countDocuments(selMatch),
@@ -1112,19 +1190,46 @@ async function getEvidenceSnapshot({ from, to }) {
             { $match: selMatch },
             { $group: { _id: null, totalMs: { $sum: "$timeSavedEstimate" } } }
         ]),
-        getLifecycleFunnel({ from, to })
+        getLifecycleFunnel({ from, to }),
+        getEngagementStats({ from, to }),
+        getOutcomes({ from, to }),
+        getCommandStats({ from, to }),
+        getSessionStats({ from, to }),
+        getWorkflowStats({ from, to })
     ]);
 
     const totalTimeSavedMs = timeSavedAgg[0]?.totalMs || 0;
+    
+    // Find returning and power users from funnel
+    const returningUsers = funnel.find(f => f.label === "First Execution")?.count || 0; // Approx returning
+    const powerUsers = funnel.find(f => f.label === "Power Users")?.count || 0;
 
     return {
         productAdoption: {
-            activatedUsers
+            activatedUsers,
+            returningUsers,
+            powerUsers
+        },
+        engagement: {
+            dau: engagement.dau,
+            wau: engagement.wau,
+            mau: engagement.mau,
+            commandsPerUser: commandStats.avgPerUser || 0,
+            workflowsPerUser: activatedUsers > 0 ? Math.round((workflowsTotal / activatedUsers) * 10) / 10 : 0,
+            sessionsPerUser: sessionStats.avgSessionsPerUser || 0
         },
         actualWork: {
             workflowsCompleted,
             workflowsTotal,
-            commandsTotal
+            commandsTotal,
+            repeatWorkflows: outcomes.workflow_repeated || 0
+        },
+        agenticEvidence: {
+            avgAgentsPerWorkflow: workflowStats.multiAgentCount > 0 ? 2.5 : 1, // rough estimate based on multi-agent
+            agentHandoffs: workflowStats.multiAgentCount,
+            outputsGenerated: Object.values(outcomes.byCategory || {}).reduce((s, c) => s + c.generated, 0),
+            outputsDownloaded: outcomes.output_downloaded || 0,
+            outputsReused: outcomes.output_reused || 0
         },
         userValue: {
             totalTimeSavedMs
@@ -1136,21 +1241,27 @@ async function getEvidenceSnapshot({ from, to }) {
 /**
  * getEngagementStats({ from, to })
  * Computes DAU, WAU, MAU, and stickiness ratio (DAU/MAU).
+ * Uses today as the reference date for the point-in-time snapshot.
  */
 async function getEngagementStats({ from, to }) {
-    const activeUsers = await getActiveUsersSeries({ from, to });
-    const dau = activeUsers.dau || 0;
-    const wau = activeUsers.wau || 0;
-    const mau = activeUsers.mau || 0;
+    const today = new Date();
+    const todayStart = startOfDay(today);
+    const todayEnd   = new Date(todayStart.getTime() + 86400000 - 1);
+    const wauStart   = new Date(todayStart.getTime() - 6  * 86400000);
+    const mauStart   = new Date(todayStart.getTime() - 29 * 86400000);
+
+    const [dauIds, wauIds, mauIds] = await Promise.all([
+        getActiveUserIds(todayStart, todayEnd),
+        getActiveUserIds(wauStart, todayEnd),
+        getActiveUserIds(mauStart, todayEnd)
+    ]);
+
+    const dau = dauIds.size;
+    const wau = wauIds.size;
+    const mau = mauIds.size;
     const stickiness = mau > 0 ? Math.round((dau / mau) * 100) : 0;
 
-    return {
-        dau,
-        wau,
-        mau,
-        stickiness,
-        activeUserSeries: activeUsers.series || []
-    };
+    return { dau, wau, mau, stickiness };
 }
 
 // ── Exports ───────────────────────────────────────────────────────────────────

@@ -89,6 +89,8 @@ const ActivityLogSchema = new mongoose.Schema({
 
             // ── Features ─────────────────────────────────────────────────
             "feature_used",
+            "feature_viewed",
+            "feature_started",
 
             // ── Outputs ──────────────────────────────────────────────────
             "output_viewed",

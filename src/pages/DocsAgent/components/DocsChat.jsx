@@ -421,9 +421,9 @@ const DocsChat = ({
 
             const agentMsg = {
                 id: Date.now() + 1,
-                type: response.intent === 'CREATE' ? 'narration' : 'agent_answer',
-                text: response?.text || response?.message || "Processing your request...",
-                clarification: response.clarification,
+                type: response.needs_clarification ? 'agent_answer' : (response.intent === 'CREATE' ? 'narration' : 'agent_answer'),
+                text: response?.clarification_prompt || response?.text || response?.message || "Processing your request...",
+                clarification: response.clarification || response.needs_clarification,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             };
             setStrategyMessages(prev => [...prev, agentMsg]);
@@ -754,7 +754,7 @@ const DocsChat = ({
                                     </div>
                                 )}
                                 <p>{msg.text}</p>
-                                {msg.clarification && (
+                                {msg.clarification && msg.clarification.options && Array.isArray(msg.clarification.options) && (
                                     <div className="clarification-options">
                                         {msg.clarification.options.map((opt, i) => (
                                             <button
