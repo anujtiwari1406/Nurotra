@@ -1,0 +1,112 @@
+{
+  "sections": [
+    {
+      "title": "Student Marks Overview: Definition",
+      "objective": "Define what student marks are and their role in education.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Student Marks Overview: Importance",
+      "objective": "Discuss the significance of tracking student marks for academic success.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Student Marks Overview: Components",
+      "objective": "Identify the different components that make up student marks (e.g., assignments, exams, participation).",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Types of Assessment: Formative Assessment",
+      "objective": "Explain formative assessments and their role in ongoing learning.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Types of Assessment: Summative Assessment",
+      "objective": "Describe summative assessments and their purpose at the end of a learning period.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Types of Assessment: Diagnostic Assessment",
+      "objective": "Discuss diagnostic assessments and how they help identify student needs.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Calculating Student Marks: Grading Scale",
+      "objective": "Outline the grading scale used for student marks.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Calculating Student Marks: Weightage of Components",
+      "objective": "Explain how different components are weighted in the final mark.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Calculating Student Marks: Example Calculation",
+      "objective": "Provide an example of how to calculate a student's final mark.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Analyzing Student Performance: Data Collection",
+      "objective": "Discuss methods for collecting student marks data.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Analyzing Student Performance: Performance Trends",
+      "objective": "Analyze trends in student performance over time.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Analyzing Student Performance: Intervention Strategies",
+      "objective": "Suggest strategies for improving student performance based on marks analysis.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Reporting Student Marks: Report Format",
+      "objective": "Describe the format of a student marks report.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Reporting Student Marks: Key Metrics",
+      "objective": "Identify key metrics to include in the report.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Reporting Student Marks: Feedback Mechanism",
+      "objective": "Explain how to provide feedback to students based on their marks.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Best Practices for Educators: Consistent Assessment",
+      "objective": "Discuss the importance of consistent assessment practices.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Best Practices for Educators: Engaging Students",
+      "objective": "Suggest ways to engage students in the assessment process.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Best Practices for Educators: Using Technology",
+      "objective": "Explore technology tools that can assist in tracking and reporting student marks.",
+      "layoutType": "BULLETS",
+      "imageQuery": ""
+    }
+  ]
+}

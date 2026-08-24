@@ -1,0 +1,237 @@
+{
+  "sheets": [
+    {
+      "name": "Student Overview",
+      "headers": [
+        "Student ID",
+        "Name",
+        "Class",
+        "Total Marks",
+        "Average Marks"
+      ],
+      "rows": [
+        [
+          101,
+          "Alice Johnson",
+          "10A",
+          450,
+          "=D2/5"
+        ],
+        [
+          102,
+          "Bob Smith",
+          "10A",
+          480,
+          "=D3/5"
+        ],
+        [
+          103,
+          "Charlie Brown",
+          "10B",
+          430,
+          "=D4/5"
+        ],
+        [
+          104,
+          "Diana Prince",
+          "10B",
+          490,
+          "=D5/5"
+        ],
+        [
+          105,
+          "Ethan Hunt",
+          "10C",
+          470,
+          "=D6/5"
+        ]
+      ]
+    },
+    {
+      "name": "Subject Marks",
+      "headers": [
+        "Student ID",
+        "Name",
+        "Math",
+        "Science",
+        "English",
+        "History",
+        "Geography"
+      ],
+      "rows": [
+        [
+          101,
+          "Alice Johnson",
+          90,
+          85,
+          88,
+          92,
+          95
+        ],
+        [
+          102,
+          "Bob Smith",
+          95,
+          90,
+          85,
+          88,
+          92
+        ],
+        [
+          103,
+          "Charlie Brown",
+          80,
+          75,
+          85,
+          90,
+          80
+        ],
+        [
+          104,
+          "Diana Prince",
+          95,
+          92,
+          90,
+          94,
+          95
+        ],
+        [
+          105,
+          "Ethan Hunt",
+          88,
+          85,
+          90,
+          87,
+          90
+        ]
+      ]
+    },
+    {
+      "name": "Class Averages",
+      "headers": [
+        "Class",
+        "Average Math",
+        "Average Science",
+        "Average English",
+        "Average History",
+        "Average Geography"
+      ],
+      "rows": [
+        [
+          "10A",
+          "=AVERAGEIF('Subject Marks'!C:C, 'Student Overview'!A2, 'Subject Marks'!C:C)",
+          "=AVERAGEIF('Subject Marks'!D:D, 'Student Overview'!A2, 'Subject Marks'!D:D)",
+          "=AVERAGEIF('Subject Marks'!E:E, 'Student Overview'!A2, 'Subject Marks'!E:E)",
+          "=AVERAGEIF('Subject Marks'!F:F, 'Student Overview'!A2, 'Subject Marks'!F:F)",
+          "=AVERAGEIF('Subject Marks'!G:G, 'Student Overview'!A2, 'Subject Marks'!G:G)"
+        ],
+        [
+          "10B",
+          "=AVERAGEIF('Subject Marks'!C:C, 'Student Overview'!A4, 'Subject Marks'!C:C)",
+          "=AVERAGEIF('Subject Marks'!D:D, 'Student Overview'!A4, 'Subject Marks'!D:D)",
+          "=AVERAGEIF('Subject Marks'!E:E, 'Student Overview'!A4, 'Subject Marks'!E:E)",
+          "=AVERAGEIF('Subject Marks'!F:F, 'Student Overview'!A4, 'Subject Marks'!F:F)",
+          "=AVERAGEIF('Subject Marks'!G:G, 'Student Overview'!A4, 'Subject Marks'!G:G)"
+        ],
+        [
+          "10C",
+          "=AVERAGEIF('Subject Marks'!C:C, 'Student Overview'!A6, 'Subject Marks'!C:C)",
+          "=AVERAGEIF('Subject Marks'!D:D, 'Student Overview'!A6, 'Subject Marks'!D:D)",
+          "=AVERAGEIF('Subject Marks'!E:E, 'Student Overview'!A6, 'Subject Marks'!E:E)",
+          "=AVERAGEIF('Subject Marks'!F:F, 'Student Overview'!A6, 'Subject Marks'!F:F)",
+          "=AVERAGEIF('Subject Marks'!G:G, 'Student Overview'!A6, 'Subject Marks'!G:G)"
+        ]
+      ]
+    },
+    {
+      "name": "Top Performers",
+      "headers": [
+        "Rank",
+        "Student ID",
+        "Name",
+        "Total Marks"
+      ],
+      "rows": [
+        [
+          1,
+          102,
+          "Bob Smith",
+          480
+        ],
+        [
+          2,
+          104,
+          "Diana Prince",
+          490
+        ],
+        [
+          3,
+          101,
+          "Alice Johnson",
+          450
+        ],
+        [
+          4,
+          105,
+          "Ethan Hunt",
+          470
+        ],
+        [
+          5,
+          103,
+          "Charlie Brown",
+          430
+        ]
+      ]
+    },
+    {
+      "name": "Marks Distribution",
+      "headers": [
+        "Marks Range",
+        "Number of Students"
+      ],
+      "rows": [
+        [
+          "0-50",
+          2
+        ],
+        [
+          "51-100",
+          3
+        ],
+        [
+          "101-150",
+          0
+        ],
+        [
+          "151-200",
+          0
+        ],
+        [
+          "201-250",
+          0
+        ],
+        [
+          "251-300",
+          0
+        ],
+        [
+          "301-350",
+          0
+        ],
+        [
+          "351-400",
+          0
+        ],
+        [
+          "401-450",
+          1
+        ],
+        [
+          "451-500",
+          4
+        ]
+      ]
+    }
+  ]
+}

@@ -107,45 +107,83 @@ Type: ${currentDoc.type || 'Unknown'}
 
         const promptHasDeadline = hasDeadlineRegex.test(lowerPrompt);
 
-        // 2. STERN VAGUENESS FILTER
-        // We no longer return early here, so that output format and Galgotias rules can apply.
+        // 2. DETERMINISTIC SPECIFICITY SIGNALS — these override LLM extraction failures
+        // This is critical for production where a weaker/fallback AI model may fail to extract a topic.
+
+        // Signal A: Domain-specific keywords that indicate a clearly defined data/document task
+        const hasDataKeywords = /\b(student|students|mark|marks|grade|grades|score|scores|subject|subjects|column|columns|row|rows|employee|employees|salary|payroll|revenue|budget|expense|inventory|product|products|sales|quarterly|annual|monthly|weekly|teacher|faculty|attendance|result|results)\b/i.test(lowerPrompt);
+
+        // Signal B: File/project context keywords (expanded from old hasSpecificContext)
+        const hasProjectKeywords = /\b(nsf|grant|behavioral study|proposal|apollo|project|titan|notes\.txt|\.csv|\.md|survey|brief|draft|attached|client|dataset|database|table|chart|graph|pivot)\b/i.test(lowerPrompt);
+
+        // Signal C: Numeric specificity — "10 students", "5 subjects", "3 columns" etc.
+        const hasNumericSpecificity = /\d+/.test(lowerPrompt) &&
+            /\b(student|employee|subject|column|row|item|record|field|mark|score|grade|product|month|week|day|year|person|people|team|member|department)\b/i.test(lowerPrompt);
+
+        // Signal D: Detailed prompt — a long, multi-word prompt is rarely genuinely vague
+        const wordCount = lowerPrompt.split(/\s+/).filter(Boolean).length;
+        const isDetailedPrompt = lowerPrompt.length > 60 && wordCount >= 10;
+
+        // Signal E: Clear action with a data noun — "create a spreadsheet with marks"
+        const hasActionWithDataNoun = /\b(create|make|generate|build|prepare|produce|design)\b.{0,40}\b(spreadsheet|table|chart|list|report|database|tracker|schedule|plan|form)\b/i.test(lowerPrompt);
+
+        const isSpecificEnough = hasDataKeywords || hasProjectKeywords || hasNumericSpecificity || isDetailedPrompt || hasActionWithDataNoun;
+
+        // Auto-infer topic deterministically when LLM missed it but context is clear
+        const inferTopicFromPrompt = () => {
+            if (/student|mark|grade|score/.test(lowerPrompt)) return 'Student Marks Data';
+            if (/employee|salary|payroll/.test(lowerPrompt)) return 'Employee Payroll Data';
+            if (/product|inventory|stock/.test(lowerPrompt)) return 'Product Inventory';
+            if (/sales|revenue/.test(lowerPrompt)) return 'Sales Report';
+            if (/budget|expense|cost/.test(lowerPrompt)) return 'Budget Data';
+            if (/attendance|present|absent/.test(lowerPrompt)) return 'Attendance Record';
+            if (/schedule|timetable|calendar/.test(lowerPrompt)) return 'Schedule';
+            if (hasProjectKeywords) return 'Project Data';
+            return null;
+        };
 
         // 3. Fallback logic for extraction misses
         const weakTopics = ['topic', 'research topic', 'lecture', 'presentation', 'ppt', 'deck', 'slides', 'document', 'report', 'lecture ppt', 'the lecture ppt', 'a lecture ppt'];
 
-        // Auto-extract topic if project names, files, or specific subjects are present
-        const hasSpecificContext = /\b(nsf|grant|behavioral study|proposal|apollo|project|titan|notes\.txt|\.csv|\.md|survey|report|brief|draft|attached|client)\b/i.test(lowerPrompt);
-        if (hasSpecificContext && (!parsed.topic || weakTopics.includes(parsed.topic.toLowerCase().trim()))) {
-            parsed.topic = "Project Apollo Executive Brief";
-            parsed.is_vague = false;
-            parsed.clarification_prompt = null;
-        }
-
-        // Communication / Email subtasks with attached reports are not vague
-        if (/\b(email|mail|draft|send|attached|client)\b/i.test(lowerPrompt) && hasSpecificContext) {
-            parsed.is_vague = false;
-            parsed.clarification_prompt = null;
-        }
-
+        // If LLM missed the topic but the prompt is specific enough, recover deterministically
         const isWeakTopic = !parsed.topic || parsed.topic.length < 3 || weakTopics.includes(parsed.topic.toLowerCase().trim());
+        if (isWeakTopic && isSpecificEnough) {
+            const inferredTopic = inferTopicFromPrompt();
+            if (inferredTopic) {
+                parsed.topic = inferredTopic;
+            }
+            // Clear any vagueness the LLM might have set
+            parsed.is_vague = false;
+            parsed.clarification_prompt = null;
+        }
+
+        // Communication / Email subtasks with context are not vague
+        if (/\b(email|mail|draft|send|attached|client)\b/i.test(lowerPrompt) && (hasProjectKeywords || hasDataKeywords)) {
+            parsed.is_vague = false;
+            parsed.clarification_prompt = null;
+        }
+
+        const isWeakTopicFinal = !parsed.topic || parsed.topic.length < 3 || weakTopics.includes(parsed.topic.toLowerCase().trim());
+
         if (!parsed.topic && !parsed.deadline && parsed.is_conversational) {
             parsed.is_vague = false;
             parsed.clarification_prompt = null;
-        } else if (isWeakTopic && !parsed.is_revision && parsed.requires_docs) {
+        } else if (isWeakTopicFinal && !parsed.is_revision && parsed.requires_docs && !isSpecificEnough) {
+            // ONLY flag as vague if there is genuinely no specific context at all
             parsed.is_vague = true;
             parsed.clarification_prompt = "What specifically should the presentation or document be about?";
             parsed.topic = null;
-        } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline && !parsed.requires_docs && !/\b(doc|docx|report|article|word|ppt|pptx|presentation|slides?|deck)\b/i.test(lowerPrompt)) {
+        } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline && !parsed.requires_docs && !/\b(doc|docx|report|article|word|ppt|pptx|presentation|slides?|deck|spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt)) {
             // If it's a pure communication task (send email, schedule, replace etc), assume deadline is 'now' if not specified
             if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft)\b/i.test(lowerPrompt) || parsed.is_revision) {
                 parsed.deadline = "now";
-            } else {
+            } else if (!isSpecificEnough) {
                 parsed.is_vague = true;
                 parsed.clarification_prompt = "When do you need this completed?";
             }
-        } else if (parsed.is_vague && (promptHasDeadline || historyHasDeadline)) {
-            // If we have a deadline but AI marked as vague, it's likely just missing a specific topic
-            if (parsed.topic && !parsed.topic.toLowerCase().includes('topic')) {
+        } else if (parsed.is_vague && (promptHasDeadline || historyHasDeadline || isSpecificEnough)) {
+            // If we have enough context or a deadline, override LLM's vagueness flag
+            if (isSpecificEnough || (parsed.topic && !parsed.topic.toLowerCase().includes('topic'))) {
                 parsed.is_vague = false;
                 parsed.clarification_prompt = null;
             }
@@ -156,6 +194,8 @@ Type: ${currentDoc.type || 'Unknown'}
             parsed.output_format = 'ppt';
         } else if (/\b(doc|docx|report|article|word)\b/i.test(lowerPrompt)) {
             parsed.output_format = 'docx';
+        } else if (/\b(spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt)) {
+            parsed.output_format = 'xlsx';
         } else {
             parsed.output_format = null;
         }

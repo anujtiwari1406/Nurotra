@@ -53,17 +53,21 @@ function FunnelTooltip({ active, payload }) {
     if (!active || !payload?.length) return null;
     const d = payload[0].payload;
     return (
-        <div className="fv-tooltip">
-            <strong>{d.label}</strong>
+        <div className="fv-tooltip" style={{ display: 'flex', flexDirection: 'column', gap: '4px', background: 'var(--surface-color, #1e293b)', padding: '12px', border: '1px solid var(--border-color, #334155)', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}>
+            <strong style={{ color: 'var(--text-primary, #f8fafc)', fontSize: '13px' }}>{d.label}</strong>
             {d.pending ? (
-                <span className="fv-tooltip__count" style={{ color: "#f59e0b" }}>Pending Instrumentation</span>
+                <span className="fv-tooltip__count" style={{ color: "#f59e0b", fontSize: '12px' }}>Pending Instrumentation</span>
             ) : (
-                <>
-                    <span className="fv-tooltip__count">{d.count?.toLocaleString()}</span>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    <span className="fv-tooltip__count" style={{ color: 'var(--text-secondary, #cbd5e1)', fontSize: '12px' }}>
+                        Count: {d.count?.toLocaleString()}
+                    </span>
                     {d.pct != null && (
-                        <span className="fv-tooltip__pct">{d.pct}% of total</span>
+                        <span className="fv-tooltip__pct" style={{ color: 'var(--accent-color, #818cf8)', fontSize: '12px', fontWeight: '500' }}>
+                            {d.pct}% of total
+                        </span>
                     )}
-                </>
+                </div>
             )}
         </div>
     );

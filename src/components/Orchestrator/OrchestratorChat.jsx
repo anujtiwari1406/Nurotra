@@ -1470,12 +1470,18 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
             </motion.div>
           );
 
-          if (item.type === 'completion') return (
+          if (item.type === 'completion') {
+            const isClarification = item.summary?.includes('Awaiting clarification');
+            const blockColor = isClarification ? '#f59e0b' : '#10b981';
+            const blockTitle = isClarification ? 'Clarification Needed' : (item.isScheduled ? 'Mission Scheduled' : 'Mission Accomplished');
+            const blockDesc = isClarification ? 'Mission parameters are underspecified. Awaiting your input to proceed.' : 'The requested task workflow has been finalized and verified by the Nurotra Workforce.';
+            
+            return (
             <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} style={{ textAlign: 'left', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '20px', padding: '28px 32px', marginBottom: '24px', backdropFilter: 'blur(12px)' }}>
-              <div className="completion-title" style={{ textAlign: 'left', margin: 0, fontSize: '1.35rem', fontWeight: '800', color: '#10b981', letterSpacing: '-0.5px' }}>
-                {item.isScheduled ? 'Mission Scheduled' : 'Mission Accomplished'}
+              <div className="completion-title" style={{ textAlign: 'left', margin: 0, fontSize: '1.35rem', fontWeight: '800', color: blockColor, letterSpacing: '-0.5px' }}>
+                {blockTitle}
               </div>
-              <p style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '6px', marginBottom: '20px' }}>The requested task workflow has been finalized and verified by the Nurotra Workforce.</p>
+              <p style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '6px', marginBottom: '20px' }}>{blockDesc}</p>
               
               {item.result?.message && (
                 <div style={{ 
@@ -1588,7 +1594,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                 </div>
               )}
             </motion.div>
-          );
+            );
+          }
           return null;
         })}
 
