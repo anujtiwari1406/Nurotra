@@ -33,9 +33,19 @@ const docsAgentService = {
      * @param {Object} options - { prompt, docIds, links, uploadedFiles, history, currentDoc }
      */
     executeTask: async (prompt, taskData, user, sendLiveLog = null) => {
-        const { docIds = [], links = [], uploadedFiles = [], history = [], currentDoc = null, context = null, description, intentData } = taskData;
+        const { docIds = [], links = [], uploadedFiles = [], history = [], currentDoc = null, context = null, description, intentData, idempotencyKey = null } = taskData;
         // Use the description if prompt is generic
         const activePrompt = description || prompt;
+
+        // Idempotency check: if a document already exists for this execution step, reuse it
+        if (idempotencyKey) {
+            const Document = require('../models/Document');
+            const existing = await Document.findOne({ idempotencyKey });
+            if (existing) {
+                if (sendLiveLog) sendLiveLog(`[DocsAgent] Reusing existing document (idempotencyKey matched): ${existing._id}`);
+                return { document: existing, type: existing.type };
+            }
+        }
 
         try {
             // [NEW] Ingest Shared Context from Orchestrator
@@ -439,9 +449,20 @@ const docsAgentService = {
                     content: displayContent,
                     rawStructure: rawStructure,
                     userId: user._id,
-                    status: 'draft'
+                    status: 'draft',
+                    idempotencyKey: idempotencyKey || undefined
                 });
-                await document.save();
+                try {
+                    await document.save();
+                } catch (saveErr) {
+                    if (saveErr.code === 11000 && idempotencyKey) {
+                        // Concurrent race: another worker already saved this document
+                        document = await Document.findOne({ idempotencyKey });
+                        if (!document) throw saveErr;
+                    } else {
+                        throw saveErr;
+                    }
+                }
                 log("[DocsAgent] Document Model Saved", { id: document._id });
             }
 

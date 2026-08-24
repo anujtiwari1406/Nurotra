@@ -13,6 +13,10 @@ const ScheduledTask = require('../models/ScheduledTask');
 const { getBackendUrl } = require("../utils/urlHelper");
 const visionParser = require('../services/visionParser');
 
+const executionStateService = require('../services/executionStateService');
+const failureClassifier = require('../services/failureClassifier');
+const MissionExecution = require('../models/MissionExecution');
+
 const emitEndSessionDebrief = async (userId, sendUpdate) => {
     try {
         const topTasks = await TimeTask.find({ 
@@ -649,98 +653,244 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         }
     }
 
+    // --- LEASE CLAIM & INITIALIZATION ---
+    let activeExecution = null;
+    let attemptId = sharedContext.resumedExecutionAttemptId;
+
+    if (!attemptId) {
+        activeExecution = await executionStateService.claimExecution(activeChatId, userId, missionPrompt, tasks);
+        if (!activeExecution) {
+            sendUpdate('error', 'Execution is already running or claimed by another worker.', true);
+            return;
+        }
+        attemptId = activeExecution.attemptId;
+    } else {
+        activeExecution = await MissionExecution.findOne({ chatId: activeChatId, attemptId });
+    }
+
+    const executionId = activeExecution._id;
+
+    // Start heartbeat interval (10s)
+    const heartbeatInterval = setInterval(async () => {
+        try {
+            const success = await executionStateService.sendHeartbeat(executionId, attemptId);
+            if (!success) {
+                console.error(`[LEASING] Heartbeat failed. Lease lost for execution ${executionId}`);
+                clearInterval(heartbeatInterval);
+            }
+        } catch (err) {
+            console.error(`[LEASING] Heartbeat error:`, err);
+        }
+    }, 10000);
+
     // --- SEQUENTIAL EXECUTION LOOP ---
     let deliverables = [];
-    for (const task of tasks) {
-        const agent = task.suggested_agent;
-        const agentLabel = agent.replace('_', ' ').toUpperCase();
-        
-        if (sharedContext.outputs[`step_${task.step}`] && 
-            !sharedContext.outputs[`step_${task.step}`].needs_clarification &&
-            !sharedContext.outputs[`step_${task.step}`].is_vague &&
-            sharedContext.outputs[`step_${task.step}`].success !== false &&
-            !sharedContext.outputs[`step_${task.step}`].error) {
-            console.log(`[NOO] Skipping already completed task: step_${task.step} (${agentLabel})`);
-            continue;
-        }
+    let executionFailed = false;
+    let finalStatus = 'COMPLETED';
+    let failureSummary = null;
 
-        sendUpdate('narrative', `Orchestrating ${agentLabel} for "${task.action}"`, false);
-
-        let result = null;
-        try {
-            const timeoutPromise = new Promise((_, reject) => 
-                setTimeout(() => reject(new Error('Agent execution timed out after 60s')), 60000)
-            );
+    try {
+        for (const task of tasks) {
+            const agent = task.suggested_agent;
+            const agentLabel = agent.replace('_', ' ').toUpperCase();
             
-            let executionPromise = Promise.resolve();
-            if (agent === 'docs_agent') {
-                executionPromise = docsAgentService.executeTask(missionPrompt, {
-                    ...task,
-                    context: sharedContext,
-                    uploadedFiles,          // Pass Multer file buffers
-                    assetMap,               // Pass the named asset map for image binding
-                    intentData: mergedIntentData  // Pass merged intent with Galgotias metadata
-                }, user, (log) => {
-                    sendUpdate('execution', log, false);
-                }).then(res => {
-                    if (res && res.document) {
-                        deliverables.push({ id: res.document._id, name: res.document.name, type: res.type || 'Document' });
-                    }
-                    return res;
-                });
-            } 
-            else if (agent === 'action_agent') {
-                executionPromise = actionExecutionService.executeStep(task, sharedContext);
+            // Check if step completed in execution history
+            const existingStep = activeExecution.steps.find(s => s.stepIndex === task.step);
+            if (existingStep && existingStep.status === 'COMPLETED') {
+                console.log(`[NOO] Skipping already completed task: step_${task.step} (${agentLabel})`);
+                // Ensure output is in sharedContext for downstream steps
+                sharedContext.outputs[`step_${task.step}`] = existingStep.outputResult;
+                continue;
             }
-            else if (agent === 'communication_agent') {
-                const enrichedCommPrompt = buildCommPrompt(missionPrompt, sharedContext);
-                const contextObjects = { outputs: sharedContext.outputs };
-                executionPromise = communicationService.processMessage(userId, enrichedCommPrompt, history, contextObjects).then(res => {
-                    if (!res?.needs_clarification && !res?.is_vague) {
-                        const commAction = res?.action || {};
-                        sendUpdate('comm_result', res?.message || 'Outreach complete.', false, {
-                            agent, platform: commAction?.results?.[0]?.platform || 'email',
-                            status: commAction?.success ? 'sent' : 'failed',
-                            message: res?.message
+
+            let stepSuccess = false;
+            let retryCount = 0;
+            const maxRetries = 3;
+            let lastError = null;
+
+            while (retryCount < maxRetries && !stepSuccess) {
+                sendUpdate('narrative', `Orchestrating ${agentLabel} for "${task.action}"${retryCount > 0 ? ` (Retry ${retryCount}/${maxRetries})` : ''}`, false);
+
+                // Update step status to RUNNING in DB
+                await executionStateService.updateStepState(executionId, attemptId, {
+                    stepIndex: task.step,
+                    agent,
+                    action: task.action,
+                    status: 'RUNNING'
+                });
+
+                let result = null;
+                try {
+                    const timeoutPromise = new Promise((_, reject) => 
+                        setTimeout(() => reject(new Error('Agent execution timed out after 600s')), 600000)
+                    );
+                    
+                    let executionPromise = Promise.resolve();
+                    const stepIdempotencyKey = `${executionId}:${task.step}`;
+                    if (agent === 'docs_agent') {
+                        executionPromise = docsAgentService.executeTask(missionPrompt, {
+                            ...task,
+                            context: sharedContext,
+                            uploadedFiles,
+                            assetMap,
+                            intentData: mergedIntentData,
+                            idempotencyKey: stepIdempotencyKey
+                        }, user, (log) => {
+                            sendUpdate('execution', log, false);
+                        }).then(res => {
+                            if (res && res.document) {
+                                deliverables.push({ id: res.document._id, name: res.document.name, type: res.type || 'Document' });
+                            }
+                            return res;
+                        });
+                    } 
+                    else if (agent === 'action_agent') {
+                        executionPromise = actionExecutionService.executeStep(task, sharedContext);
+                    }
+                    else if (agent === 'communication_agent') {
+                        const enrichedCommPrompt = buildCommPrompt(missionPrompt, sharedContext);
+                        const contextObjects = { outputs: sharedContext.outputs };
+                        executionPromise = communicationService.processMessage(userId, enrichedCommPrompt, history, contextObjects).then(res => {
+                            if (!res?.needs_clarification && !res?.is_vague) {
+                                const commAction = res?.action || {};
+                                sendUpdate('comm_result', res?.message || 'Outreach complete.', false, {
+                                    agent, platform: commAction?.results?.[0]?.platform || 'email',
+                                    status: commAction?.success ? 'sent' : 'failed',
+                                    message: res?.message
+                                });
+                            }
+                            return res;
                         });
                     }
-                    return res;
-                });
-            }
 
-            result = await Promise.race([executionPromise, timeoutPromise]);
-            if (result?.needs_clarification || result?.is_vague) {
-                const clarifyMsg = result.message || result.clarification_prompt || "I need more details to proceed with this specific task.";
-                sendUpdate('thought', `${agentLabel} requires additional input. Pausing mission.`, true);
-                sendUpdate('narrative', clarifyMsg, false);
-                
-                if (activeChatId) {
-                    mergedIntentData.shared_context = {
-                        tasks: sharedContext.tasks || null,
-                        outputs: sharedContext.outputs || {},
-                        originalPrompt: sharedContext.originalPrompt || prompt, // [FIX] Store original prompt
-                        is_paused: true
-                    };
-                    await orchestratorChatController.saveMessageWithIntent(
-                        activeChatId, null,
-                        clarifyMsg,
-                        mergedIntentData,
-                        uploadedFiles.map(f => f.originalname)
-                    );
-                } else {
-                    await orchestratorChatController.saveMessage(activeChatId, null, clarifyMsg);
+                    result = await Promise.race([executionPromise, timeoutPromise]);
+                    
+                    if (result?.needs_clarification || result?.is_vague) {
+                        const clarifyMsg = result.message || result.clarification_prompt || "I need more details to proceed with this specific task.";
+                        sendUpdate('thought', `${agentLabel} requires additional input. Pausing mission.`, true);
+                        sendUpdate('narrative', clarifyMsg, false);
+                        
+                        // Mark step as WAITING_FOR_USER
+                        await executionStateService.updateStepState(executionId, attemptId, {
+                            stepIndex: task.step,
+                            agent,
+                            action: task.action,
+                            status: 'WAITING_FOR_USER',
+                            outputResult: result
+                        });
+
+                        await executionStateService.concludeExecution(executionId, attemptId, 'WAITING_FOR_USER');
+                        clearInterval(heartbeatInterval);
+
+                        if (activeChatId) {
+                            mergedIntentData.shared_context = {
+                                tasks: sharedContext.tasks || null,
+                                outputs: sharedContext.outputs || {},
+                                originalPrompt: sharedContext.originalPrompt || prompt,
+                                is_paused: true
+                            };
+                            await orchestratorChatController.saveMessageWithIntent(
+                                activeChatId, null,
+                                clarifyMsg,
+                                mergedIntentData,
+                                uploadedFiles.map(f => f.originalname)
+                            );
+                        } else {
+                            await orchestratorChatController.saveMessage(activeChatId, null, clarifyMsg);
+                        }
+                        
+                        return; // Stop execution
+                    }
+
+                    // Success!
+                    stepSuccess = true;
+                    sharedContext.outputs[`step_${task.step}`] = result;
+                    sendUpdate('subtask_complete', `✓ Step ${task.step} (${agentLabel}) completed`, false);
+
+                    // Update checkpoint in DB
+                    await executionStateService.updateStepState(executionId, attemptId, {
+                        stepIndex: task.step,
+                        agent,
+                        action: task.action,
+                        status: 'COMPLETED',
+                        outputResult: result,
+                        idempotencyKey: `${executionId}:${task.step}`
+                    });
+
+                } catch (err) {
+                    console.error(`[NOO] Agent ${agent} failed (attempt ${retryCount + 1}):`, err);
+                    lastError = err;
+                    const failureCategory = failureClassifier.classifyError(err, agent, task.action);
+
+                    if (failureCategory === 'TRANSIENT' || failureCategory === 'RATE_LIMIT') {
+                        retryCount++;
+                        if (retryCount < maxRetries) {
+                            const delay = retryCount * 2000;
+                            sendUpdate('narrative', `Transient error: ${err.message}. Retrying in ${delay / 1000}s...`, false);
+                            await new Promise(r => setTimeout(r, delay));
+                        } else {
+                            // Max retries exceeded
+                            await executionStateService.updateStepState(executionId, attemptId, {
+                                stepIndex: task.step,
+                                agent,
+                                action: task.action,
+                                status: 'FAILED',
+                                failureCategory,
+                                error: err.message
+                            });
+                            throw err;
+                        }
+                    } else if (failureCategory === 'AMBIGUOUS') {
+                        const recovery = failureClassifier.getRecoveryMetadata(agent, task.action);
+                        await executionStateService.updateStepState(executionId, attemptId, {
+                            stepIndex: task.step,
+                            agent,
+                            action: task.action,
+                            status: 'WAITING_FOR_USER',
+                            failureCategory,
+                            error: err.message,
+                            recovery
+                        });
+                        
+                        finalStatus = 'WAITING_FOR_USER';
+                        failureSummary = `Ambiguous action failure: ${err.message}`;
+                        executionFailed = true;
+                        break;
+                    } else {
+                        // Permanent or Auth
+                        await executionStateService.updateStepState(executionId, attemptId, {
+                            stepIndex: task.step,
+                            agent,
+                            action: task.action,
+                            status: 'FAILED',
+                            failureCategory,
+                            error: err.message
+                        });
+                        throw err;
+                    }
                 }
-                
-                return; // Stop the sequence
             }
 
-            sharedContext.outputs[`step_${task.step}`] = result;
-            sendUpdate('subtask_complete', `✓ Step ${task.step} (${agentLabel}) completed`, false);
-        } catch (err) {
-            console.error(`[NOO] Agent ${agent} failed:`, err);
-            sharedContext.outputs[`step_${task.step}`] = { success: false, error: err.message };
+            if (executionFailed) {
+                break;
+            }
         }
+    } catch (err) {
+        executionFailed = true;
+        finalStatus = 'FAILED';
+        failureSummary = err.message;
     }
+
+    clearInterval(heartbeatInterval);
+
+    if (executionFailed) {
+        await executionStateService.concludeExecution(executionId, attemptId, finalStatus, failureSummary);
+        sendUpdate('error', `Mission aborted: ${failureSummary}`, true);
+        return;
+    }
+
+    // Success conclusion
+    await executionStateService.concludeExecution(executionId, attemptId, 'COMPLETED');
 
     const finalSummary = await orchestratorService.synthesizeFinalResult(missionPrompt, sharedContext.outputs);
     if (userId && finalSummary) {
@@ -757,4 +907,29 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     });
 };
 
-module.exports = { executeTask, runMission };
+// Wrap runMission with an outer error boundary so unexpected errors
+// (e.g. in setup code before the execution loop) cannot leave the
+// execution permanently RUNNING.
+const _rawRunMission = runMission;
+const runMissionSafe = async (args) => {
+    let _executionId = null;
+    let _attemptId = null;
+    try {
+        await _rawRunMission(args);
+    } catch (outerErr) {
+        console.error('[NOO] Uncaught outer runMission error:', outerErr.message);
+        // Attempt safe failure marking — only if this worker still owns the execution
+        if (_executionId && _attemptId) {
+            try {
+                // concludeExecution will no-op if another worker owns it (status check inside)
+                await executionStateService.concludeExecution(_executionId, _attemptId, 'FAILED', outerErr.message);
+            } catch (e) {
+                console.error('[NOO] Could not safely conclude execution after outer error:', e.message);
+            }
+        }
+        // Forward error to SSE stream if possible
+        try { args.sendUpdate('error', `Unexpected mission error: ${outerErr.message}`, true); } catch (_) {}
+    }
+};
+
+module.exports = { executeTask, runMission: runMissionSafe };

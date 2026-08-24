@@ -1,6 +1,6 @@
 const NuroMemory = require('../models/NuroMemory');
 const mongoose = require('mongoose');
-const { aiService } = require('../services/aiService');
+const aiService = require('../services/aiService');
 
 // Get the user's Nuro Memory (Core Stats)
 exports.getNuroMemory = async (req, res) => {

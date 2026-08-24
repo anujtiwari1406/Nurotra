@@ -33,7 +33,13 @@ const OrchestraScheduleSchema = new mongoose.Schema({
         default: {}
     },
     
-    showCountdown: { type: Boolean, default: true }
+    showCountdown: { type: Boolean, default: true },
+    idempotencyKey: {
+        type: String,
+        unique: true,
+        sparse: true,
+        index: true
+    }
 }, { timestamps: true });
 
 // Index for the worker to find due tasks

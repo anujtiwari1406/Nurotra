@@ -16,7 +16,7 @@ const getOpenAI = () => {
 
 // Simple In-Memory Cache for Cost Saving
 const responseCache = new Map();
-const CACHE_TTL = 1000 * 60 * 60; // 1 Hour
+const CACHE_TTL = 1000 * 60 * 5; // 5 Minutes (was 1 hour — long TTL caused stale hallucinated responses to persist)
 
 let currentKeyIndex = 0;
 const getApiKeys = () => {
@@ -157,9 +157,6 @@ const generateWithFallback = async (prompt, systemPrompt = "", images = [], mult
                         const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
 
                         const parts = [];
-                        if (systemPrompt) {
-                            parts.push({ text: `System Instruction: ${systemPrompt}` });
-                        }
 
                         if (images && images.length > 0) {
                             images.forEach(img => {
@@ -196,13 +193,20 @@ const generateWithFallback = async (prompt, systemPrompt = "", images = [], mult
 
                         parts.push({ text: prompt });
 
-                        const response = await axios.post(url, {
+                        // Build request body — use the proper systemInstruction field (NOT user content injection)
+                        // Injecting system prompts as user text strips the model of its persona and causes hallucination
+                        const requestBody = {
                             contents: [{ parts }],
                             generationConfig: {
                                 responseMimeType: forceJson ? "application/json" : "text/plain",
                                 maxOutputTokens: 8192
                             }
-                        }, {
+                        };
+                        if (systemPrompt) {
+                            requestBody.systemInstruction = { parts: [{ text: systemPrompt }] };
+                        }
+
+                        const response = await axios.post(url, requestBody, {
                             timeout: 90000
                         });
 

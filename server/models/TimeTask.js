@@ -60,7 +60,13 @@ const timeTaskSchema = new mongoose.Schema({
             type: Date,
             default: Date.now
         }
-    }]
+    }],
+    idempotencyKey: {
+        type: String,
+        unique: true,
+        sparse: true,
+        index: true
+    }
 }, {
     timestamps: true
 });

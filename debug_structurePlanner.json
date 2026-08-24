@@ -1,110 +1,98 @@
 {
   "sections": [
     {
-      "title": "Student Marks Overview: Definition",
-      "objective": "Define what student marks are and their role in education.",
+      "title": "Understanding Sales and Marketing: Definition of Sales",
+      "objective": "Define sales and its role in generating revenue for organizations.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Student Marks Overview: Importance",
-      "objective": "Discuss the significance of tracking student marks for academic success.",
+      "title": "Understanding Sales and Marketing: Definition of Marketing",
+      "objective": "Define marketing and its role in creating awareness and demand.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Student Marks Overview: Components",
-      "objective": "Identify the different components that make up student marks (e.g., assignments, exams, participation).",
+      "title": "Understanding Sales and Marketing: Key Differences",
+      "objective": "Compare sales and marketing in terms of objectives, strategies, and metrics.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Understanding Sales and Marketing: Importance in Organizations",
+      "objective": "Discuss the significance of both functions in achieving organizational goals.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Types of Assessment: Formative Assessment",
-      "objective": "Explain formative assessments and their role in ongoing learning.",
+      "title": "Sales Strategies: Types of Sales Strategies",
+      "objective": "Explore different sales strategies such as B2B, B2C, and consultative selling.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Sales Strategies: Sales Process",
+      "objective": "Outline the steps involved in the sales process from lead generation to closing.",
+      "layoutType": "PROCESS_FLOW",
+      "imageQuery": ""
+    },
+    {
+      "title": "Sales Strategies: Measuring Sales Success",
+      "objective": "Identify key performance indicators (KPIs) used to measure sales effectiveness.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Types of Assessment: Summative Assessment",
-      "objective": "Describe summative assessments and their purpose at the end of a learning period.",
+      "title": "Marketing Strategies: Types of Marketing Strategies",
+      "objective": "Discuss various marketing strategies including digital marketing, content marketing, and traditional marketing.",
+      "layoutType": "THREE_COLUMNS",
+      "imageQuery": ""
+    },
+    {
+      "title": "Marketing Strategies: Marketing Mix (4Ps)",
+      "objective": "Explain the 4Ps of marketing: Product, Price, Place, and Promotion.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Types of Assessment: Diagnostic Assessment",
-      "objective": "Discuss diagnostic assessments and how they help identify student needs.",
+      "title": "Marketing Strategies: Measuring Marketing Effectiveness",
+      "objective": "Highlight metrics used to evaluate marketing campaigns, such as ROI and conversion rates.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Calculating Student Marks: Grading Scale",
-      "objective": "Outline the grading scale used for student marks.",
+      "title": "Integration of Sales and Marketing: Benefits of Integration",
+      "objective": "Discuss how integrating sales and marketing can lead to improved customer experience and increased revenue.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Calculating Student Marks: Weightage of Components",
-      "objective": "Explain how different components are weighted in the final mark.",
+      "title": "Integration of Sales and Marketing: Challenges in Integration",
+      "objective": "Identify common challenges organizations face when trying to align sales and marketing efforts.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Calculating Student Marks: Example Calculation",
-      "objective": "Provide an example of how to calculate a student's final mark.",
+      "title": "Integration of Sales and Marketing: Best Practices for Collaboration",
+      "objective": "Provide strategies for fostering collaboration between sales and marketing teams.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Analyzing Student Performance: Data Collection",
-      "objective": "Discuss methods for collecting student marks data.",
+      "title": "Case Studies: Successful Integration Examples",
+      "objective": "Present case studies of organizations that successfully integrated sales and marketing.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Analyzing Student Performance: Performance Trends",
-      "objective": "Analyze trends in student performance over time.",
+      "title": "Case Studies: Lessons Learned",
+      "objective": "Discuss key takeaways from the case studies that can be applied to other organizations.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     },
     {
-      "title": "Analyzing Student Performance: Intervention Strategies",
-      "objective": "Suggest strategies for improving student performance based on marks analysis.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Reporting Student Marks: Report Format",
-      "objective": "Describe the format of a student marks report.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Reporting Student Marks: Key Metrics",
-      "objective": "Identify key metrics to include in the report.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Reporting Student Marks: Feedback Mechanism",
-      "objective": "Explain how to provide feedback to students based on their marks.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Best Practices for Educators: Consistent Assessment",
-      "objective": "Discuss the importance of consistent assessment practices.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Best Practices for Educators: Engaging Students",
-      "objective": "Suggest ways to engage students in the assessment process.",
-      "layoutType": "BULLETS",
-      "imageQuery": ""
-    },
-    {
-      "title": "Best Practices for Educators: Using Technology",
-      "objective": "Explore technology tools that can assist in tracking and reporting student marks.",
+      "title": "Case Studies: Impact on Organizational Performance",
+      "objective": "Analyze how effective sales and marketing integration can enhance overall business performance.",
       "layoutType": "BULLETS",
       "imageQuery": ""
     }

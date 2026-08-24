@@ -139,6 +139,7 @@ app.use("/api/admin", require("./routes/adminRoutes"));
 app.use("/api/analytics", require("./routes/analyticsRoutes"));
 app.use("/api/time-agent", require("./routes/timeAgentRoutes"));
 app.use("/api/orchestrator", require("./routes/orchestratorRoutes"));
+app.use("/api/execution", require("./routes/executionRoutes"));
 app.use("/api/communication", require("./routes/communicationRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/integrations", require("./routes/integrationRoutes"));
@@ -188,6 +189,12 @@ server.listen(PORT, "0.0.0.0", () => {
                 console.log(`\n[RECOVERY] Reset ${res.modifiedCount} stuck Action Agent tasks on startup.`);
             }
         }).catch(err => console.error("[RECOVERY] Failed to reset tasks:", err.message));
+
+        // MissionExecution recovery for stale leases
+        const executionStateService = require("./services/executionStateService");
+        executionStateService.recoverStaleExecutions().catch(err => 
+            console.error("[RECOVERY] Failed to recover stale executions:", err.message)
+        );
     });
 
     // Start Background Workers only if not in testing mode

@@ -74,6 +74,12 @@ const DocumentSchema = new mongoose.Schema({
         type: String,
         enum: ['draft', 'final', 'executing'],
         default: 'draft'
+    },
+    idempotencyKey: {
+        type: String,
+        unique: true,
+        sparse: true,
+        index: true
     }
 }, { timestamps: true });
 

@@ -17,7 +17,13 @@ const ScheduledTaskSchema = new mongoose.Schema({
     taskPayload: { type: mongoose.Schema.Types.Mixed },
     
     createdAt: { type: Date, default: Date.now },
-    executedAt: { type: Date }
+    executedAt: { type: Date },
+    idempotencyKey: {
+        type: String,
+        unique: true,
+        sparse: true,
+        index: true
+    }
 });
 
 module.exports = mongoose.model("ScheduledTask", ScheduledTaskSchema);

@@ -205,21 +205,39 @@ const planTask = async (prompt, user, history = []) => {
 /**
  * Schedule a mission for future execution
  */
-const scheduleMission = async (user, payload, scheduledAt, title) => {
+const scheduleMission = async (user, payload, scheduledAt, title, idempotencyKey = null) => {
     try {
-        const schedule = await OrchestraSchedule.create({
-            userId: user._id,
-            chatId: payload.chatId,
-            title: title || payload.prompt.substring(0, 50),
-            scheduledAt: new Date(scheduledAt),
-            missionPayload: {
-                prompt: payload.prompt,
-                history: payload.history,
-                context: payload.context,
-                nextAgent: payload.nextAgent
-            },
-            status: 'scheduled'
-        });
+        const OrchestraSchedule = require('../models/OrchestraSchedule');
+        if (idempotencyKey) {
+            const existing = await OrchestraSchedule.findOne({ idempotencyKey });
+            if (existing) {
+                return { success: true, schedule: existing };
+            }
+        }
+        let schedule;
+        try {
+            schedule = await OrchestraSchedule.create({
+                userId: user._id,
+                chatId: payload.chatId,
+                title: title || payload.prompt.substring(0, 50),
+                scheduledAt: new Date(scheduledAt),
+                missionPayload: {
+                    prompt: payload.prompt,
+                    history: payload.history,
+                    context: payload.context,
+                    nextAgent: payload.nextAgent
+                },
+                status: 'scheduled',
+                idempotencyKey
+            });
+        } catch (saveErr) {
+            if (saveErr.code === 11000 && idempotencyKey) {
+                schedule = await OrchestraSchedule.findOne({ idempotencyKey });
+                if (!schedule) throw saveErr;
+            } else {
+                throw saveErr;
+            }
+        }
         return { success: true, schedule };
     } catch (error) {
         console.error('[TimeAgentService] Scheduling failed:', error);
@@ -230,7 +248,7 @@ const scheduleMission = async (user, payload, scheduledAt, title) => {
 /**
  * 1. Omnipresent Task Capture & 2. Instant Orientation
  */
-const processUserPrompt = async (userId, prompt, history = []) => {
+const processUserPrompt = async (userId, prompt, history = [], idempotencyKey = null) => {
     const openai = getOpenAI();
     const temporalContext = getTemporalContext();
 
@@ -322,16 +340,37 @@ User Message: "${prompt}"
         finalDeadline = parseRelativeTime("tomorrow");
     }
 
-    const timeTask = await TimeTask.create({
-        userId,
-        title: data.taskTitle,
-        description: prompt,
-        deadline: finalDeadline,
-        estimatedDurationMinutes: data.estimatedDurationMinutes || 30,
-        isDelegatable: data.isDelegatable,
-        status: 'pending',
-        history: [{ event: "created", note: "Task captured via Orchestrator Chat" }]
-    });
+    let timeTask;
+    if (idempotencyKey) {
+        const existing = await TimeTask.findOne({ idempotencyKey });
+        if (existing) {
+            timeTask = existing;
+        }
+    }
+
+    if (!timeTask) {
+        try {
+            timeTask = await TimeTask.create({
+                userId,
+                title: data.taskTitle,
+                description: prompt,
+                deadline: finalDeadline,
+                estimatedDurationMinutes: data.estimatedDurationMinutes || 30,
+                isDelegatable: data.isDelegatable,
+                status: 'pending',
+                history: [{ event: "created", note: "Task captured via Orchestrator Chat" }],
+                idempotencyKey
+            });
+        } catch (createErr) {
+            if (createErr.code === 11000 && idempotencyKey) {
+                // Concurrent insert race: another worker created it first
+                timeTask = await TimeTask.findOne({ idempotencyKey });
+                if (!timeTask) throw createErr;
+            } else {
+                throw createErr;
+            }
+        }
+    }
 
     const activeTasks = await TimeTask.find({ 
         userId, 

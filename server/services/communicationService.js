@@ -217,13 +217,15 @@ async function resolveRecipient(userId, alias) {
  * Drafts an AI message and sends it.
  */
 async function dispatchOutput(userId, deliveryData) {
-    const { contact, fileLink, context, platform = "email" } = deliveryData;
+    const { contact, recipients, fileLink, context, platform = "email" } = deliveryData;
     
-    if (!contact || !contact.email) {
+    if (!contact || (!contact.email && (!recipients || recipients.length === 0))) {
         throw new Error("Invalid recipient for delivery.");
     }
 
-    console.log(`[CommService] Dispatching output to ${contact.name} via ${platform}`);
+    const targetEmails = (recipients && recipients.length > 0) ? recipients : [contact.email];
+
+    console.log(`[CommService] Dispatching output to ${contact.name} (${targetEmails.length} recipients) via ${platform}`);
 
     // --- ATTACHMENT RESOLUTION ---
     const attachments = [];
@@ -318,7 +320,7 @@ async function dispatchOutput(userId, deliveryData) {
 
     // Final Dispatch
     return await executeSendMessage(userId, {
-        recipients: [contact.email],
+        recipients: targetEmails,
         subject: `Result: ${context}`,
         body,
         platform,
@@ -1500,16 +1502,50 @@ async function processMessage(userId, prompt, history = [], context = null) {
         }
         case "dispatch_output": {
             // ODE Phase 1: Discover recipient
-            // Prioritize explicitly matched emails (data.recipients) over LLM-hallucinated text ("recipient")
-            const alias = (data.recipients && data.recipients.length > 0) ? data.recipients[0] : data.recipient_alias;
-            const contact = await resolveRecipient(userId, alias);
+            let alias = data.recipient_alias;
+            let explicitEmails = [];
             
-            if (!contact) {
-                return {
-                    intent: "dispatch_output",
-                    message: `I couldn't find a contact for "${alias}". Could you provide their email address?`,
-                    needs_clarification: true
+            // Determine if the LLM provided explicit emails or just a name/alias
+            if (data.recipients && data.recipients.length > 0) {
+                if (data.recipients[0] && data.recipients[0].includes('@')) {
+                    explicitEmails = data.recipients; // It's an explicit email list
+                } else {
+                    alias = alias || data.recipients[0]; // LLM mistakenly put the name in the recipients array
+                }
+            }
+
+            if (explicitEmails.length > 0) {
+                // 1. Explicit Emails Provided
+                data.contact = {
+                    name: explicitEmails.length > 1 ? "Team" : explicitEmails[0].split('@')[0],
+                    email: explicitEmails[0]
                 };
+                data.recipients = explicitEmails;
+            } else {
+                // 2. Try to resolve as a group first
+                const groupEmails = await resolveGroupContacts(userId, alias);
+                
+                if (groupEmails && groupEmails.length > 0) {
+                    data.contact = {
+                        name: alias,
+                        relationshipRole: 'Group',
+                        email: groupEmails[0]
+                    };
+                    data.recipients = groupEmails;
+                } else {
+                    // 3. Try as a single contact
+                    const contact = await resolveRecipient(userId, alias);
+                    
+                    if (!contact) {
+                        return {
+                            intent: "dispatch_output",
+                            message: `I couldn't find a contact for "${alias}". Could you provide their email address?`,
+                            needs_clarification: true
+                        };
+                    }
+                    data.contact = contact;
+                    data.recipients = [contact.email];
+                }
             }
 
             // ── GAP 1 FIX: Multi-source document link resolution ─────────────────
@@ -1562,7 +1598,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
             // ─────────────────────────────────────────────────────────────────────
 
             actionResult = await dispatchOutput(userId, {
-                contact,
+                contact: data.contact,
+                recipients: data.recipients,
                 fileLink: docLink,
                 context: data.context || "Finalized Output Delivery",
                 platform: data.platform || "email"
