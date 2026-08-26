@@ -9,6 +9,7 @@ const Document = require('../models/Document');
 const ExcelJS = require('exceljs');
 const { spawn } = require('child_process');
 const path = require('path');
+const aiService = require('./aiService');
 
 // ─────────────────────────────────────────────────────────────
 // PYTHON ANALYSIS ENGINE INTERFACE
@@ -161,6 +162,28 @@ const buildDocumentSet = async (selectedDocIds = [], uploadedFiles = []) => {
                 }
             } else if (name.endsWith('.csv')) {
                 text = file.buffer.toString('utf8');
+            } else if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(name)) {
+                // ── Image OCR via Vision API ──────────────────────────────────
+                // Reuses aiService Vision path (same as commandExtractionService)
+                try {
+                    const base64Data = file.buffer.toString('base64');
+                    const effectiveMime = mime || 'image/png';
+                    const visionResult = await aiService.generateWithFallback(
+                        `Extract all readable text, data, tables, headings, and structured content from this image. ` +
+                        `If it contains a chart or graph, describe the data values. ` +
+                        `If it contains a table, output it as plain text rows. ` +
+                        `Output the extracted content only, no preamble.`,
+                        `You are a document intelligence OCR engine. Extract all visible information from the provided image as plain text.`,
+                        [{ mimeType: effectiveMime, data: base64Data }],
+                        [],
+                        { forceJson: false }
+                    );
+                    text = visionResult || '';
+                    console.log(`[DocumentAnalysis] Image OCR success for "${file.originalname}": ${text.length} chars extracted`);
+                } catch (imgErr) {
+                    console.warn(`[DocumentAnalysis] Image OCR failed for "${file.originalname}": ${imgErr.message}`);
+                    text = '';
+                }
             } else {
                 text = await parseText(file.buffer);
             }

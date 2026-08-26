@@ -1,6 +1,6 @@
 const axios = require('axios');
 
-async function extractTextFromImages(multimediaContext) {
+async function extractTextFromImages(multimediaContext, userPrompt = "") {
     if (!multimediaContext || multimediaContext.length === 0) {
         return "";
     }
@@ -16,7 +16,7 @@ async function extractTextFromImages(multimediaContext) {
             {
                 role: "user",
                 content: [
-                    { type: "text", text: "Please extract all readable text, structured data, course codes, instructor names, and context from these images. If it is a lecture plan, syllabus, or QR code, be thorough." }
+                    { type: "text", text: `Please carefully analyze these images and extract all relevant information, readable text, structured data, and context. The user has provided the following prompt which indicates what they are looking for: "${userPrompt}". Focus on extracting data that specifically answers or relates to the user's prompt.` }
                 ]
             }
         ];
@@ -41,7 +41,7 @@ async function extractTextFromImages(multimediaContext) {
         const res = await axios.post("https://api.openai.com/v1/chat/completions", {
             model: "gpt-4o",
             messages: messages,
-            max_tokens: 500
+            max_tokens: 1500
         }, {
             headers: {
                 "Content-Type": "application/json",

@@ -344,7 +344,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             mimeType: f.mimetype
         }));
         sendUpdate('narrative', 'Analyzing uploaded images with Vision AI...', true);
-        visionExtractedText = await visionParser.extractTextFromImages(multimediaContext);
+        visionExtractedText = await visionParser.extractTextFromImages(multimediaContext, prompt);
         
         for (const f of uploadedFiles) {
             assetMap[f.originalname] = f.buffer;
@@ -587,8 +587,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         // [FIX] Only bypass breakDownTask if the prompt is purely document generation with no search or communication intent.
         const hasSearchKeyword = /\b(search|find online|look up|research|browse)\b/i.test(prompt);
         if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format) && !hasCommKeyword && !hasSearchKeyword) {
+            // [FIX] When vision-extracted text is available, enrich the task description
+            // so the DocsAgent gets the real topic from the image, not a hallucinated one.
+            const enrichedTopic = visionExtractedText 
+                ? `${mergedIntentData.topic || prompt}. USE THE FOLLOWING EXTRACTED IMAGE DATA AS THE PRIMARY SOURCE: ${visionExtractedText.substring(0, 2000)}`
+                : (mergedIntentData.topic || prompt);
             tasks = [
-                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${mergedIntentData.topic || prompt}.`, suggested_agent: "docs_agent", is_delayed: false }
+                { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${enrichedTopic}.`, suggested_agent: "docs_agent", is_delayed: false }
             ];
         } else {
             tasks = await orchestratorService.breakDownTask(prompt, mergedIntentData);
@@ -731,7 +736,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                         executionPromise = docsAgentService.executeTask(missionPrompt, {
                             ...task,
                             context: sharedContext,
-                            uploadedFiles,
+                            files: uploadedFiles,
                             assetMap,
                             intentData: mergedIntentData,
                             idempotencyKey: stepIdempotencyKey

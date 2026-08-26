@@ -21,6 +21,7 @@ const { log } = require("../utils/instrumentation");
 const skillLoader = require("./skillLoaderService");
 const qaLoopService = require("./qaLoopService");
 const scriptExecutorService = require("./scriptExecutorService");
+const visionParser = require("./visionParser");
 
 /**
  * Docs Agent Service
@@ -33,9 +34,17 @@ const docsAgentService = {
      * @param {Object} options - { prompt, docIds, links, uploadedFiles, history, currentDoc }
      */
     executeTask: async (prompt, taskData, user, sendLiveLog = null) => {
-        const { docIds = [], links = [], uploadedFiles = [], history = [], currentDoc = null, context = null, description, intentData, idempotencyKey = null } = taskData;
-        // Use the description if prompt is generic
-        const activePrompt = description || prompt;
+        const { docIds = [], links = [], files: orchestratorFiles, uploadedFiles: directFiles, history = [], currentDoc = null, context = null, description, intentData, idempotencyKey = null } = taskData;
+        // Support both call paths: orchestrator passes `files`, direct controller passes `uploadedFiles`
+        const uploadedFiles = orchestratorFiles || directFiles || [];
+        // [FIX] When image files are attached, ALWAYS prefer the original user prompt.
+        // The 'description' field comes from the Orchestrator's task breakdown and often
+        // contains a hallucinated topic (e.g., "Create PPTX on Attendance Record") derived
+        // from the vague text prompt rather than the image content. Using the original
+        // prompt ensures the Vision AI extraction and content generation ground on the
+        // user's actual request + image data.
+        const hasImageFiles = (uploadedFiles || []).some(f => f.mimetype && f.mimetype.startsWith('image/'));
+        const activePrompt = hasImageFiles ? prompt : (description || prompt);
 
         // Idempotency check: if a document already exists for this execution step, reuse it
         if (idempotencyKey) {
@@ -139,6 +148,8 @@ const docsAgentService = {
                 console.warn("[DocsAgentService] Auto workspace grounding failed:", groundErr.message);
             }
 
+            // ── Fix 3: Separate uploaded files into PDFs (Gemini native) and images (OpenAI Vision) ──
+            // PDFs use the 'multimedia' path; images use the 'images[]' Vision path.
             const multimediaContext = uploadedFiles
                 .filter(f => /\.pdf$/i.test(f.originalname) || (f.mimetype && f.mimetype.includes('pdf')))
                 .map(f => ({
@@ -147,11 +158,42 @@ const docsAgentService = {
                     fileName: f.originalname
                 }));
 
-            const multimediaBrief = multimediaContext.map(mm => ({
-                fileName: mm.fileName,
-                mimeType: mm.mimeType,
-                hint: `Multimodal context from PDF file: ${mm.fileName} is attached.`
-            }));
+            // Image files — base64 packaged for the Vision API (images[] param in aiService)
+            const uploadedImageContext = uploadedFiles
+                .filter(f => f.mimetype && f.mimetype.startsWith('image/'))
+                .map(f => ({
+                    mimeType: f.mimetype,
+                    data: f.buffer.toString('base64'),
+                    fileName: f.originalname
+                }));
+
+            // Fix 4: Extract text from images via Vision API and prepend to sourceContent,
+            // mirroring how orchestratorController enriches its prompt (enrichedPrompt = prompt + visionExtractedText).
+            if (uploadedImageContext.length > 0) {
+                try {
+                    if (sendLiveLog) sendLiveLog(`Extracting structured data from ${uploadedImageContext.length} image(s) via Vision AI...`);
+                    const imageExtractedText = await visionParser.extractTextFromImages(uploadedImageContext, activePrompt);
+                    if (imageExtractedText && imageExtractedText.trim()) {
+                        sourceContent += `\n\n### IMAGE EXTRACTION (VISION AI — USE THIS DATA PRECISELY):\n${imageExtractedText}`;
+                        log('[DocsAgent] Image extraction prepended to sourceContent', { chars: imageExtractedText.length });
+                    }
+                } catch (visionErr) {
+                    console.warn('[DocsAgentService] Vision extraction for images failed:', visionErr.message);
+                }
+            }
+
+            const multimediaBrief = [
+                ...multimediaContext.map(mm => ({
+                    fileName: mm.fileName,
+                    mimeType: mm.mimeType,
+                    hint: `Multimodal context from PDF file: ${mm.fileName} is attached.`
+                })),
+                ...uploadedImageContext.map(img => ({
+                    fileName: img.fileName,
+                    mimeType: img.mimeType,
+                    hint: `Image file "${img.fileName}" has been processed via Vision AI. Extracted content is in sourceContent.`
+                }))
+            ];
 
             const temporalContext = getTemporalContext();
 
@@ -320,7 +362,9 @@ const docsAgentService = {
                             structuralMismatch = `Slide ${i+1} title mismatch. Expected "${planner.title}", got "${generated.title}". You MUST preserve titles exactly.`;
                             break;
                         }
-                        if (generated.layoutType !== planner.layoutType) {
+                        
+                        const isPPT = intentData.output_format === 'ppt' || intentData.output_format === 'pptx';
+                        if (isPPT && generated.layoutType !== planner.layoutType) {
                             structuralMismatch = `Slide ${i+1} layout mismatch. Expected "${planner.layoutType}", got "${generated.layoutType}". You MUST preserve layouts exactly.`;
                             break;
                         }
@@ -419,7 +463,11 @@ const docsAgentService = {
                 }
             }
 
-            const displayContent = (hydratedSlides || []).map(s => `### ${s.title || 'Section'}\n${(s.bullets || []).join('\n')}`).join('\n\n');
+            const displayContent = (hydratedSlides || []).map(s => {
+                const rawText = s.paragraphs || s.bullets || s.text || [];
+                const textSources = Array.isArray(rawText) ? rawText : [rawText];
+                return `### ${s.title || 'Section'}\n${textSources.join('\n')}`;
+            }).join('\n\n');
 
             let document;
             const docName = (finalOutput && finalOutput.fileName) || intentData.topic || 'Generated_Document';
