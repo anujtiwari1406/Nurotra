@@ -17,7 +17,8 @@ const TEAM_WHITELIST = [
     "a9811276227@gmail.com",
     "sksinghktr@gmail.com",
     "shobha4july@gmail.com",
-    "vincy290311@gmail.com"
+    "vincy290311@gmail.com",
+    "ananyadwivedi961@gmail.com"
 ];
 
 const FREEMAIL_BLACKLIST = [
