@@ -21,6 +21,7 @@ export default function AdminDashboard() {
 
     // Global loading and error state
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState(null);
     // Data states
     const [overviewData, setOverviewData] = useState(null);
     const [evidenceData, setEvidenceData] = useState(null);

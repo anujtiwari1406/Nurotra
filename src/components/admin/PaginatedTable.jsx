@@ -97,7 +97,10 @@ export default function PaginatedTable({
     const renderCell = (col, row) => {
         if (row.__skeleton) return <span className="pt-skeleton-cell" />;
         if (typeof col.accessor === "function") return col.accessor(row);
-        if (col.render) return col.render(col.key ? row[col.key] : row, row);
+        if (col.render) {
+            const propName = col.key || (typeof col.accessor === "string" ? col.accessor : null);
+            return col.render(propName ? row[propName] : row, row);
+        }
         if (typeof col.accessor === "string") return row[col.accessor] ?? "—";
         if (col.key) return row[col.key] ?? "—";
         return "—";

@@ -148,15 +148,12 @@ const docsAgentService = {
                 console.warn("[DocsAgentService] Auto workspace grounding failed:", groundErr.message);
             }
 
-            // ── Fix 3: Separate uploaded files into PDFs (Gemini native) and images (OpenAI Vision) ──
+            // 🚀 Fix 3: Separate uploaded files into PDFs (Gemini native) and images (OpenAI Vision) 🚀
             // PDFs use the 'multimedia' path; images use the 'images[]' Vision path.
-            const multimediaContext = uploadedFiles
-                .filter(f => /\.pdf$/i.test(f.originalname) || (f.mimetype && f.mimetype.includes('pdf')))
-                .map(f => ({
-                    mimeType: 'application/pdf',
-                    data: f.buffer.toString('base64'),
-                    fileName: f.originalname
-                }));
+            // NOTE: Gemini multimodal path frequently times out. 
+            // PDF text is now natively extracted into sourceContent instead.
+            const multimediaContext = [];
+
 
             // Image files — base64 packaged for the Vision API (images[] param in aiService)
             const uploadedImageContext = uploadedFiles
@@ -371,13 +368,36 @@ const docsAgentService = {
                     }
                 }
 
-                if (structuralMismatch) {
-                    console.warn("[DocsAgent] Structural Integrity Failed:", structuralMismatch);
+                // [NEW] Hard Data Grounding Verification
+                let dataGroundingMismatch = null;
+                if (content && sourceContent && sourceContent.includes("IMAGE EXTRACTION")) {
+                    const generatedText = JSON.stringify(content);
+                    // Extract numbers > 9 to avoid slide numbers, bullet numbering, etc.
+                    const genNumbers = [...new Set((generatedText.match(/\b\d+(\.\d+)?\b/g) || []).map(Number).filter(n => n > 9))];
+                    const sourceNumbers = (sourceContent.match(/\b\d+(\.\d+)?\b/g) || []).map(Number);
+                    
+                    const hallucinatedNumbers = [];
+                    for (const num of genNumbers) {
+                        // Check if within 15% tolerance of any source number
+                        const matches = sourceNumbers.some(sn => Math.abs(sn - num) / (sn || 1) <= 0.15);
+                        if (!matches && !hallucinatedNumbers.includes(num)) {
+                            hallucinatedNumbers.push(num);
+                        }
+                    }
+
+                    if (hallucinatedNumbers.length > 0) {
+                        dataGroundingMismatch = `You hallucinated the following numbers which are NOT in the source data: ${hallucinatedNumbers.join(', ')}. You MUST NOT invent, estimate, or round numbers beyond what is explicitly stated in the source context.`;
+                    }
+                }
+
+                if (structuralMismatch || dataGroundingMismatch) {
+                    const combinedError = [structuralMismatch, dataGroundingMismatch].filter(Boolean).join(" | ");
+                    console.warn("[DocsAgent] Validation Failed:", combinedError);
                     if (qaAttempts >= MAX_QA_ATTEMPTS - 1) {
-                        console.warn("Max QA attempts reached on Structural Mismatch, proceeding with best effort.");
+                        console.warn("Max QA attempts reached on Validation Failure, proceeding with best effort.");
                     } else {
-                        qaFeedback = `[CRITICAL STRUCTURAL ERROR]: ${structuralMismatch}\nYou are a content filler, not a planner. You MUST perfectly preserve the titles and layoutTypes provided in the [STRUCTURE] array without changing them.`;
-                        if (sendLiveLog) sendLiveLog(`Structural mismatch detected. Regenerating to enforce exact slide titles and layouts...`);
+                        qaFeedback = `[CRITICAL VALIDATION ERROR]: ${combinedError}\nYou MUST fix these issues. Re-read the EXACT numbers and sections from the source.`;
+                        if (sendLiveLog) sendLiveLog(`Validation failed. Regenerating to enforce exact data grounding and layouts...`);
                         qaAttempts++;
                         continue;
                     }

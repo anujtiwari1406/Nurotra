@@ -68,7 +68,7 @@
 
 /* Analytics & Funnel */
 .analytics-view {
-    padding: 1rem;
+    padding: 2rem;
 }
 
 .analytics-card {
@@ -216,6 +216,7 @@
     padding: 2.5rem;
     max-width: 1600px;
     margin: 0 auto;
+    width: 100%;
 }
 
 .onboarding-dots {
@@ -294,7 +295,7 @@
 
 .analytics-grid-three {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 2rem;
 }
 

@@ -16,7 +16,11 @@ async function extractTextFromImages(multimediaContext, userPrompt = "") {
             {
                 role: "user",
                 content: [
-                    { type: "text", text: `Please carefully analyze these images and extract all relevant information, readable text, structured data, and context. The user has provided the following prompt which indicates what they are looking for: "${userPrompt}". Focus on extracting data that specifically answers or relates to the user's prompt.` }
+                    { type: "text", text: `Please carefully analyze these images and extract all relevant information, readable text, structured data, and context to answer this user prompt: "${userPrompt}". 
+CRITICAL RULES FOR EXTRACTION:
+1. STRICT ACCURACY: Do not invent, estimate, or round numbers. If a chart has bars between gridlines, state the exact visually estimated number (e.g., "approx 95") but DO NOT round it to a clean 100 unless it explicitly aligns with 100.
+2. AMBIGUITY & MISSING LABELS: If a chart lacks a title, axis labels, or units, YOU MUST EXPLICITLY STATE THIS. Do not invent a unit like "millions of dollars" or a title. Report exactly what is visible (e.g., "Bar Alpha=72 (unitless, no y-axis label)").
+3. DEGRADED/BLURRY IMAGES: If the image quality is low, blurry, or degraded, you MUST explicitly note that the image quality limits precision, and hedge your extracted numbers accordingly. Do not output high-confidence numbers if you cannot read them clearly.` }
                 ]
             }
         ];

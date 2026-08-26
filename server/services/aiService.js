@@ -109,12 +109,13 @@ const generateWithFallback = async (prompt, systemPrompt = "", images = [], mult
 
         // 1. Attempt OpenAI Primary (Vision/Standard)
         const openai = getOpenAI();
-        if (openai && (!multimedia || multimedia.length === 0)) {
+        const hasActualBinaryMultimedia = multimedia && multimedia.length > 0 && multimedia.some(m => m.data);
+        if (openai && (!multimedia || multimedia.length === 0 || !hasActualBinaryMultimedia)) {
             try {
                 console.log(`[AI Service] Attempting delivery via OpenAI (Primary)... ${images.length > 0 ? '[Vision Mode]' : ''}`);
                 const text = await generateWithOpenAI(prompt, systemPrompt, images, options);
                 if (text) {
-                    if (images.length === 0 && (!multimedia || multimedia.length === 0)) {
+                    if (images.length === 0 && (!multimedia || multimedia.length === 0 || !hasActualBinaryMultimedia)) {
                         responseCache.set(cacheKey, { data: text, timestamp: Date.now() });
                     }
                     return text;
