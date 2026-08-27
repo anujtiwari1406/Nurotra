@@ -19,7 +19,8 @@ const TEAM_WHITELIST = [
     "shobha4july@gmail.com",
     "vincy290311@gmail.com",
     "ananyadwivedi961@gmail.com",
-    "guddiaka1981@gmail.com"
+    "guddiaka1981@gmail.com",
+    "shefalikhare.13@gmail.com"
 ];
 
 const FREEMAIL_BLACKLIST = [
@@ -45,9 +46,9 @@ const FREEMAIL_BLACKLIST = [
  */
 const isDomainAllowed = (email) => {
     if (!email) return false;
-    
+
     const normalizedEmail = email.toLowerCase().trim();
-    
+
     // 1. Check Team Whitelist first (Bypass)
     if (TEAM_WHITELIST.includes(normalizedEmail)) {
         return true;
