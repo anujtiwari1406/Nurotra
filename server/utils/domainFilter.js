@@ -20,6 +20,7 @@ const TEAM_WHITELIST = [
     "vincy290311@gmail.com",
     "ananyadwivedi961@gmail.com",
     "guddiaka1981@gmail.com",
+
     "shefalikhare13@gmail.com"
 ];
 
