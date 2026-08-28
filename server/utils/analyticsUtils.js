@@ -21,6 +21,7 @@ const Session            = require("../models/Session");
 const SystemExecutionLog = require("../models/SystemExecutionLog");
 const User               = require("../models/User");
 const Feedback           = require("../models/Feedback");
+const MissionExecution   = require("../models/MissionExecution");
 const { DATE_RANGE, ACTIVE_USER, RETENTION } = require("../config/metricsConfig");
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
@@ -553,37 +554,72 @@ async function getCommandStats({ from, to }) {
  * Returns aggregate stats from SystemExecutionLog.
  */
 async function getWorkflowStats({ from, to }) {
-    const match = {
+    const matchSEL = {
         timestamp: { $gte: from, $lte: to },
         agentType: { $ne: "System" }
     };
+    
+    const matchME = {
+        createdAt: { $gte: from, $lte: to }
+    };
 
-    const agg = await SystemExecutionLog.aggregate([
-        { $match: match },
-        {
-            $group: {
-                _id:                null,
-                total:              { $sum: 1 },
-                completed:          { $sum: { $cond: [{ $eq: ["$state", "Completed"] }, 1, 0] } },
-                failed:             { $sum: { $cond: [{ $eq: ["$state", "Failed"]    }, 1, 0] } },
-                avgDurationMs:      { $avg: "$durationMs" },
-                totalTimeSavedMs:   { $sum: { $ifNull: ["$timeSavedEstimate", 0] } },
-                timeSavedCount:     { $sum: { $cond: [{ $ne: ["$timeSavedEstimate", null] }, 1, 0] } },
-                multiAgentCount:    { $sum: { $cond: ["$isMultiAgent", 1, 0] } }
+    const [selAgg, meAgg] = await Promise.all([
+        SystemExecutionLog.aggregate([
+            { $match: matchSEL },
+            {
+                $group: {
+                    _id:                null,
+                    total:              { $sum: 1 },
+                    completed:          { $sum: { $cond: [{ $eq: ["$state", "Completed"] }, 1, 0] } },
+                    failed:             { $sum: { $cond: [{ $eq: ["$state", "Failed"]    }, 1, 0] } },
+                    avgDurationMs:      { $avg: "$durationMs" },
+                    totalTimeSavedMs:   { $sum: { $ifNull: ["$timeSavedEstimate", 0] } },
+                    timeSavedCount:     { $sum: { $cond: [{ $ne: ["$timeSavedEstimate", null] }, 1, 0] } },
+                    multiAgentCount:    { $sum: { $cond: ["$isMultiAgent", 1, 0] } }
+                }
             }
-        }
+        ]),
+        MissionExecution.aggregate([
+            { $match: matchME },
+            {
+                $group: {
+                    _id:                null,
+                    total:              { $sum: 1 },
+                    completed:          { $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, 1, 0] } },
+                    failed:             { $sum: { $cond: [{ $eq: ["$status", "FAILED"]    }, 1, 0] } },
+                    avgDurationMs:      { $avg: { $subtract: ["$completedAt", "$startedAt"] } },
+                    totalTimeSavedMs:   { $sum: 0 },
+                    timeSavedCount:     { $sum: 0 },
+                    multiAgentCount:    { $sum: 1 } // MissionExecution implicitly multi-agent orchestration
+                }
+            }
+        ])
     ]);
 
-    const r = agg[0] || {};
+    const rSel = selAgg[0] || {};
+    const rMe = meAgg[0] || {};
+    
+    const total = (rSel.total || 0) + (rMe.total || 0);
+    const completed = (rSel.completed || 0) + (rMe.completed || 0);
+    const failed = (rSel.failed || 0) + (rMe.failed || 0);
+    
+    // Weighted average for duration
+    let avgDurationMs = null;
+    if (rSel.avgDurationMs || rMe.avgDurationMs) {
+        const selTot = rSel.total || 0;
+        const meTot = rMe.total || 0;
+        avgDurationMs = ((rSel.avgDurationMs || 0) * selTot + (rMe.avgDurationMs || 0) * meTot) / (selTot + meTot || 1);
+    }
+
     return {
-        total:            r.total           || 0,
-        completed:        r.completed       || 0,
-        failed:           r.failed          || 0,
-        successRate:      successRate(r.completed, r.total),
-        avgDurationMs:    r.avgDurationMs   ? Math.round(r.avgDurationMs) : null,
-        totalTimeSavedMs: r.totalTimeSavedMs || 0,
-        timeSavedPending: !(r.timeSavedCount > 0), // flag: no time-saved data yet
-        multiAgentCount:  r.multiAgentCount  || 0
+        total:            total,
+        completed:        completed,
+        failed:           failed,
+        successRate:      successRate(completed, total),
+        avgDurationMs:    avgDurationMs ? Math.round(avgDurationMs) : null,
+        totalTimeSavedMs: (rSel.totalTimeSavedMs || 0) + (rMe.totalTimeSavedMs || 0),
+        timeSavedPending: !((rSel.timeSavedCount || 0) > 0 || (rMe.timeSavedCount || 0) > 0),
+        multiAgentCount:  (rSel.multiAgentCount || 0) + (rMe.multiAgentCount || 0)
     };
 }
 
@@ -1169,10 +1205,12 @@ async function getLifecycleFunnel({ from, to }) {
 async function getEvidenceSnapshot({ from, to }) {
     const selMatch = { timestamp: { $gte: from, $lte: to } };
 
+    const meMatch = { createdAt: { $gte: from, $lte: to } };
+
     const [
         activatedUsers, 
-        workflowsCompleted, 
-        workflowsTotal, 
+        selWorkflowsCompleted, 
+        selWorkflowsTotal, 
         commandsTotal, 
         timeSavedAgg, 
         funnel,
@@ -1180,7 +1218,9 @@ async function getEvidenceSnapshot({ from, to }) {
         outcomes,
         commandStats,
         sessionStats,
-        workflowStats
+        workflowStats,
+        meWorkflowsCompleted,
+        meWorkflowsTotal
     ] = await Promise.all([
         User.countDocuments({ onboarding_completed: true }),
         SystemExecutionLog.countDocuments({ ...selMatch, state: "Completed" }),
@@ -1195,8 +1235,13 @@ async function getEvidenceSnapshot({ from, to }) {
         getOutcomes({ from, to }),
         getCommandStats({ from, to }),
         getSessionStats({ from, to }),
-        getWorkflowStats({ from, to })
+        getWorkflowStats({ from, to }),
+        MissionExecution.countDocuments({ ...meMatch, status: "COMPLETED" }),
+        MissionExecution.countDocuments(meMatch)
     ]);
+
+    const workflowsCompleted = selWorkflowsCompleted + meWorkflowsCompleted;
+    const workflowsTotal = selWorkflowsTotal + meWorkflowsTotal;
 
     const totalTimeSavedMs = timeSavedAgg[0]?.totalMs || 0;
     

@@ -5,6 +5,7 @@ import { useLocation } from "react-router-dom";
 import { adminService } from "../../services/apiService"; // Make sure to extend this if needed
 import "../../styles/dashboard.css";
 import "../../styles/admin.css";
+import "../../styles/admin-shared.css";
 
 // Shared Components (Phase 1)
 import MetricDrilldownCard from "../../components/admin/MetricDrilldownCard";

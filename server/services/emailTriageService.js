@@ -254,6 +254,14 @@ async function classifyAndStore(userId, rawEmails) {
         const openai = getOpenAI();
         const Contact = require("../models/Contact");
 
+        const User = require("../models/User");
+        const userDoc = await User.findById(userId);
+        let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+        
+        const signOffText = (userName && userName.trim() !== "" && userName.toLowerCase() !== "user" && userName.toLowerCase() !== "the user")
+        ? `\n5. Sign off the email with the user's name: ${userName}`
+        : `\n5. Sign off with a generic closing like "Best regards," and nothing else. Do NOT use any bracketed placeholders for names.`;
+
         for (const emailDoc of highUrgencyEmails) {
             try {
                 // Privacy Check: Is automation allowed for this sender?
@@ -270,7 +278,7 @@ CRITICAL RULES:
 1. Do NOT use the word "busy". 
 2. Politely and respectfully ask for a bit of time to review the matter.
 3. Guess the relationship (Junior/Student, Peer/Colleague, Senior/VIP) based on the sender's name, email domain, and email content. Adapt the tone accordingly (direct for students, collegial for peers, formal/respectful for seniors).
-4. Output ONLY the reply text, no quotes or explanations.
+4. Output ONLY the reply text, no quotes or explanations.${signOffText}
 
 Email Details:
 From: ${emailDoc.sender} <${emailDoc.senderEmail}>

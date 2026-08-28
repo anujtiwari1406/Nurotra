@@ -382,13 +382,23 @@ const generateDraft = async (req, res) => {
         const OpenAI = require("openai");
         const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
+        const User = require("../models/User");
+        const userDoc = await User.findById(req.user?._id || req.user?.id || req.body?.userId);
+
+        let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+        if (!userName && req.user && req.user.name) userName = req.user.name;
+
+        const signOffRule = (userName && userName.trim() !== "" && userName.toLowerCase() !== "user" && userName.toLowerCase() !== "the user")
+            ? `\n5. End the reply with the user's name: ${userName}`
+            : `\n5. Sign off with a generic closing like "Best regards," and nothing else. Do NOT use any bracketed placeholders for names.`;
+
         const prompt = `You are a professional assistant for an academic/professor. 
 Write a draft reply to the following email.
 CRITICAL RULES:
 1. Guess the relationship (Junior/Student, Peer/Colleague, Senior/VIP) based on the sender's name, email domain, and email content.
 2. Adapt the tone accordingly (direct/helpful for students, collegial for peers, formal/respectful for seniors).
 3. Draft a complete, professional reply based on the context. If the user provided any specific instructions, follow them. If not, draft a reasonable default response.
-4. Output ONLY the reply text, no quotes or explanations.
+4. Output ONLY the reply text, no quotes or explanations.${signOffRule}
 
 Email Details:
 From: ${emailDoc.sender} <${emailDoc.senderEmail}>

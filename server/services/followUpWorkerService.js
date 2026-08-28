@@ -70,6 +70,13 @@ class FollowUpWorkerService {
             }
 
             const openai = getOpenAI();
+            const User = require('../models/User');
+            const userDoc = await User.findById(originalMsg.userId);
+            let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+            
+            const signOffRule = (userName && userName.trim() !== "" && userName.toLowerCase() !== "user" && userName.toLowerCase() !== "the user")
+                ? ` Ensure the email is signed off with the user's name: ${userName}`
+                : ` Sign off with a generic closing like "Best regards,". Do NOT use any bracketed placeholders for names.`;
             
             // 1. Generate the draft
             const prompt = `You are a professional assistant. The user sent an email 24 hours ago and hasn't received a reply. 
@@ -78,7 +85,9 @@ Original subject: ${originalMsg.subject}
 Original message: ${originalMsg.body}
 Recipient: ${originalMsg.recipientName || originalMsg.recipientEmail}
 
-Return ONLY the body of the follow-up email, no quotes or intro.`;
+CRITICAL RULES:
+- Return ONLY the body of the follow-up email, no quotes or intro.
+- ${signOffRule}`;
 
             const response = await openai.chat.completions.create({
                 model: "gpt-4o-mini",

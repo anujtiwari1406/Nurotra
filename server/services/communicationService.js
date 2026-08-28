@@ -284,17 +284,35 @@ async function dispatchOutput(userId, deliveryData) {
     }
 
     // [NEW] Generate a temporary download token to avoid "Authentication Required" errors when clicking the link in email
-    const jwt = require("jsonwebtoken");
-    const downloadToken = jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: '7d' });
-    const authenticatedLink = fileLink.includes('?') ? `${fileLink}&token=${downloadToken}` : `${fileLink}?token=${downloadToken}`;
+    const User = require("../models/User");
+    const userDoc = await User.findById(userId);
+    let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+    
+    // Check if user explicitly provided name in the context/prompt
+    const nameMatch = context.match(/my name is ([a-zA-Z\s]+)/i) || context.match(/sign off as ([a-zA-Z\s]+)/i);
+    if (nameMatch) {
+        userName = nameMatch[1].trim();
+        if (userDoc) {
+            userDoc.fullName = userName;
+            await userDoc.save();
+        }
+    }
+
+    if (!userName || userName.trim() === "" || userName.toLowerCase() === "user" || userName.toLowerCase() === "the user") {
+        return {
+            success: false,
+            message: "Before I send this, could you please tell me your name explicitly so I can sign off properly? (e.g., 'My name is John')"
+        };
+    }
 
     // AI Drafting for the "Last Mile"
     const draftPrompt = `Draft a professional, concise email to ${contact.name} (${contact.relationshipRole || 'Recipient'}).
-    The user has just completed this task: "${context}".
+    The user (${userName}) has just completed this task: "${context}".
     
     Please include this direct link to the finalized output: ${authenticatedLink}
     
-    Write ONLY the body of the email. Keep it professional, helpful, and direct.`;
+    Write ONLY the body of the email. Keep it professional, helpful, and direct.
+    End the email with the user's name: ${userName}`;
 
     const response = await openai.chat.completions.create({
         model: "gpt-4o-mini",
@@ -561,17 +579,38 @@ async function draftContextual(userId, data, history = []) {
     const { recipients = [], context = "", body = "" } = data;
 
     try {
+        const User = require("../models/User");
+        const userDoc = await User.findById(userId);
+        let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+
         const safeHistory = Array.isArray(history) ? history : [];
         const historyText = safeHistory.length 
             ? safeHistory.slice(-5).map(m => `${m.role}: ${m.content}`).join('\\n') 
             : "";
 
-        const draftPrompt = `You are drafting a professional email THAT THE USER WILL SEND TO THE RECIPIENT (${recipients.join(", ") || 'the recipient'}).
+        const nameMatch = (body + " " + historyText).match(/my name is ([a-zA-Z\s]+)/i) || (body + " " + historyText).match(/sign off as ([a-zA-Z\s]+)/i);
+        if (nameMatch) {
+            userName = nameMatch[1].trim();
+            if (userDoc) {
+                userDoc.fullName = userName;
+                await userDoc.save();
+            }
+        }
+
+        if (!userName || userName.trim() === "" || userName.toLowerCase() === "user" || userName.toLowerCase() === "the user") {
+            return {
+                success: false,
+                message: "Before I draft this email, could you please tell me your name explicitly so I can sign off properly? (e.g., 'My name is John')"
+            };
+        }
+
+        const draftPrompt = `You are drafting a professional email THAT THE USER (${userName}) WILL SEND TO THE RECIPIENT (${recipients.join(", ") || 'the recipient'}).
 
 CRITICAL RULES:
 - Address the recipient appropriately (e.g. "Dear Student/Colleague" or "Hi [Name]"). NEVER address the email to "Nurotra"!
 - DO NOT include phrases like "I would appreciate your approval before sending" in the body text. You are writing the email FOR the recipient.
 - Clearly summarize the topic, presentation, or document being shared.
+- End the email with the user's name: ${userName}
 
 Current Context/Topic: ${context}
 ${body ? `User specific instructions: ${body}` : ""}
@@ -842,6 +881,13 @@ async function executeBulkSend(userId, data) {
         };
     }
 
+    const User = require("../models/User");
+    const userDoc = await User.findById(userId);
+    let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+    const signOffRule = (userName && userName.trim() !== "" && userName.toLowerCase() !== "user" && userName.toLowerCase() !== "the user")
+        ? ` Ensure the email is signed off with the user's name: ${userName}`
+        : ` Sign off with a generic closing like "Best regards,". Do NOT use any bracketed placeholders for names.`;
+
     // Generate personalized versions using LLM
     const personalizedMessages = [];
     for (const recipient of recipients) {
@@ -850,7 +896,7 @@ async function executeBulkSend(userId, data) {
                 model: "gpt-4o-mini",
                 messages: [{
                     role: "user",
-                    content: `Personalize this message for ${recipient}. Keep it professional but add a personal touch. Original: "${body}". Context: ${context}. Return ONLY the personalized message text.`
+                    content: `Personalize this message for ${recipient}. Keep it professional but add a personal touch. Original: "${body}". Context: ${context}. Return ONLY the personalized message text.${signOffRule}`
                 }],
                 temperature: 0.7
             });

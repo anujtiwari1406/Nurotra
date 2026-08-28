@@ -39,6 +39,10 @@ const FREEMAIL_BLACKLIST = [
     "yandex.com"
 ];
 
+const USER_BLACKLIST = [
+    "ashishsingh@galgotiasuniversity.edu.in"
+];
+
 /**
  * Checks if an email is allowed to sign up.
  * 
@@ -49,6 +53,11 @@ const isDomainAllowed = (email) => {
     if (!email) return false;
 
     const normalizedEmail = email.toLowerCase().trim();
+
+    // 0. Explicit Individual Blacklist (Bans)
+    if (USER_BLACKLIST.includes(normalizedEmail)) {
+        return false;
+    }
 
     // 1. Check Team Whitelist first (Bypass)
     if (TEAM_WHITELIST.includes(normalizedEmail)) {
@@ -72,5 +81,6 @@ const isDomainAllowed = (email) => {
 module.exports = {
     isDomainAllowed,
     TEAM_WHITELIST,
-    FREEMAIL_BLACKLIST
+    FREEMAIL_BLACKLIST,
+    USER_BLACKLIST
 };
