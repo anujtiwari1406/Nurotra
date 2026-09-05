@@ -420,7 +420,7 @@ exports.getNurotraUsers = async (req, res) => {
 
         const [users, total] = await Promise.all([
             User.find(query)
-                .select("name email createdAt nurotraLifecycle userType organization lastActivityAt")
+                .select("name email createdAt nurotraLifecycle userType organization lastActivityAt onboarding_completed role")
                 .sort(sort)
                 .skip(skip)
                 .limit(limit)
