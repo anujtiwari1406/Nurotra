@@ -1,8 +1,7 @@
 const passport = require("passport");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 const User = require("../models/User");
-const Waitlist = require("../models/Waitlist");
-const { isDomainAllowed } = require("../utils/domainFilter");
+
 
 // Only load Google Strategy if keys are present to prevent crashes
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
@@ -18,15 +17,12 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
                 try {
                     const email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
 
-                    // Exclusivity Check (Domain Filter)
-                    if (email && !isDomainAllowed(email)) {
-                        // Upsert to Waitlist
-                        await Waitlist.findOneAndUpdate(
-                            { email },
-                            { name: profile.displayName || "Google User", email, authType: "google", status: "pending", createdAt: Date.now() },
-                            { upsert: true, new: true }
-                        );
-                        return done(null, false, { message: 'WAITLISTED' });
+                    // Individual ban check only — email domain restriction removed
+                    if (email) {
+                        const { isDomainAllowed } = require("../utils/domainFilter");
+                        if (!isDomainAllowed(email)) {
+                            return done(null, false, { message: 'ACCESS_DENIED' });
+                        }
                     }
 
                     // 1. Check if user already exists with googleId

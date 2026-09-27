@@ -9,6 +9,26 @@ const { isDomainAllowed } = require("../utils/domainFilter");
 const jwt = require("jsonwebtoken");
 const sendEmail = require("../utils/sendEmail");
 
+// ─── Profession classification ────────────────────────────────────────────────
+// Keywords that indicate a non-professional (student/learner) profile.
+const RESTRICTED_KEYWORDS = [
+    "student", "undergraduate", "undergrad", "btech", "b.tech", "bsc", "b.sc",
+    "graduation", "graduate student", "grad student", "high school", "school",
+    "intern", "fresher", "learner", "trainee", "college", "university student",
+    "mtech", "m.tech", "msc", "m.sc", "mba student", "phd student",
+    "engineering student", "medical student"
+];
+
+/**
+ * Classifies a profession string.
+ * Returns true if the profession is restricted (student-like).
+ */
+const isProfessionRestricted = (profession) => {
+    if (!profession) return false;
+    const lower = profession.toLowerCase().trim();
+    return RESTRICTED_KEYWORDS.some(kw => lower.includes(kw));
+};
+
 // Generate JWT
 const generateToken = (id) => {
     return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "30d" });
@@ -39,18 +59,9 @@ const registerUser = async (req, res) => {
             await Influencer.deleteOne({ userId: userExists._id });
         }
 
-        // Exclusivity Check (Domain Filter)
+        // Individual ban check (replaces old domain filter)
         if (!isDomainAllowed(email)) {
-            // Upsert into Waitlist to avoid duplicates
-            await Waitlist.findOneAndUpdate(
-                { email },
-                { name, email, role, authType: "manual", status: "pending", createdAt: Date.now() },
-                { upsert: true, new: true }
-            );
-            return res.status(403).json({
-                isWaitlisted: true,
-                message: "Nurotra is currently in an exclusive beta for professionals. You have been added to the waitlist."
-            });
+            return res.status(403).json({ message: "Access denied for this account." });
         }
 
         // 3. Generate OTP
@@ -372,4 +383,43 @@ const submitOnboarding = async (req, res) => {
     }
 };
 
-module.exports = { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding };
+// @desc    Pre-flight profession check (runs BEFORE account creation)
+// @route   POST /api/auth/preflight
+// @access  Public
+const preflightCheck = async (req, res) => {
+    try {
+        const { name, profession } = req.body;
+
+        if (!name || !profession) {
+            return res.status(400).json({ message: "Name and profession are required." });
+        }
+
+        const restricted = isProfessionRestricted(profession);
+
+        if (restricted) {
+            // Record the submission to Waitlist for analytics + 24hr cooldown
+            await Waitlist.create({
+                name: name.trim(),
+                email: `preflight_${Date.now()}@nurotra.internal`, // placeholder — no email yet
+                authType: "preflight",
+                gateType: "role",
+                profession: profession.trim(),
+                status: "pending",
+                submittedAt: new Date()
+            });
+
+            return res.status(200).json({
+                allowed: false,
+                reason: "role_restricted",
+                message: "Thank you for your interest. We will notify you as soon as Nurotra's access expands to your domain."
+            });
+        }
+
+        return res.status(200).json({ allowed: true });
+    } catch (error) {
+        console.error("Preflight check error:", error);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+module.exports = { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding, preflightCheck };

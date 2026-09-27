@@ -279,7 +279,7 @@ CRITICAL RULES:
 1. Do NOT use the word "busy". 
 2. Politely and respectfully ask for a bit of time to review the matter.
 3. Guess the relationship (Junior/Student, Peer/Colleague, Senior/VIP) based on the sender's name, email domain, and email content. Adapt the tone accordingly (direct for students, collegial for peers, formal/respectful for seniors).
-4. Output ONLY the reply text, no quotes or explanations.${signOffText}`;
+4. Output ONLY the reply text, no quotes or explanations.${signOffText}
 
 Email Details:
 From: ${emailDoc.sender} <${emailDoc.senderEmail}>

@@ -635,7 +635,7 @@ CRITICAL RULES:
 - Address the recipient appropriately (e.g. "Dear Student/Colleague" or "Hi [Name]"). NEVER address the email to "Nurotra"!
 - DO NOT include phrases like "I would appreciate your approval before sending" in the body text. You are writing the email FOR the recipient.
 - Clearly summarize the topic, presentation, or document being shared.
-- End the email with the user's name: ${userName}`;
+- End the email with the user's name: ${userName}
 
 Current Context/Topic: ${context}
 ${body ? `User specific instructions: ${body}` : ""}

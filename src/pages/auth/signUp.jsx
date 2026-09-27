@@ -13,10 +13,9 @@ export default function SignUp() {
     name: "",
     email: "",
     password: "",
-    role: "user" // consolidated role
+    role: "user"
   });
   const [error, setError] = useState("");
-  const [isWaitlisted, setIsWaitlisted] = useState(false);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -27,14 +26,9 @@ export default function SignUp() {
     setError("");
     try {
       const res = await signup(formData);
-      // Redirect to OTP page
       navigate(`/verify-otp?email=${formData.email}`);
     } catch (err) {
-      if (err.isWaitlisted) {
-        setIsWaitlisted(true);
-      } else {
-        setError(err.message);
-      }
+      setError(err.message);
     }
   };
 
@@ -71,26 +65,8 @@ export default function SignUp() {
 
       {/* Form */}
       <div className="auth-card">
-        {isWaitlisted ? (
-          <div className="waitlist-ui" style={{ textAlign: "center", padding: "30px 10px", color: "var(--text-color)" }}>
-            <h3 style={{ fontSize: "24px", fontWeight: "600", marginBottom: "15px" }}>Access Restricted</h3>
-            <p style={{ fontSize: "15px", lineHeight: "1.6", marginBottom: "15px", opacity: 0.8 }}>
-              Nurotra is currently in an exclusive beta phase strictly for professionals and researchers.
-            </p>
-            <p style={{ fontSize: "15px", lineHeight: "1.6", marginBottom: "25px", opacity: 0.8 }}>
-              Your email has been securely added to our waitlist. We will notify you as soon as access expands.
-            </p>
-            <button 
-              onClick={() => navigate("/login")} 
-              className="btn-primary auth-btn" 
-              style={{ background: "var(--bg-secondary)", color: "var(--text-color)", border: "1px solid var(--border-color)" }}
-            >
-              Return to Login
-            </button>
-          </div>
-        ) : (
-          <>
-            {error && <p className="auth-error-msg">{error}</p>}
+        <>
+          {error && <p className="auth-error-msg">{error}</p>}
 
             <form onSubmit={handleSignup} className="auth-form-full">
               <input
@@ -138,8 +114,7 @@ export default function SignUp() {
               Already have an account?{" "}
               <span onClick={() => navigate("/login")}>Login</span>
             </p>
-          </>
-        )}
+        </>
       </div>
     </div>
   );
