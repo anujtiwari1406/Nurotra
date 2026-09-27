@@ -284,6 +284,10 @@ async function dispatchOutput(userId, deliveryData) {
     }
 
     // [NEW] Generate a temporary download token to avoid "Authentication Required" errors when clicking the link in email
+    const jwt = require("jsonwebtoken");
+    const downloadToken = jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    const authenticatedLink = fileLink.includes('?') ? `${fileLink}&token=${downloadToken}` : `${fileLink}?token=${downloadToken}`;
+
     const User = require("../models/User");
     const userDoc = await User.findById(userId);
     let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
@@ -331,6 +335,13 @@ async function dispatchOutput(userId, deliveryData) {
         body = body.replace(linkRegex, authenticatedLink);
     }
 
+    // Safety net: replace any remaining [Your Name] placeholders with actual name
+    if (senderName) {
+        body = body.replace(/\[Your Name\]/gi, senderName);
+        body = body.replace(/\[Name\]/gi, senderName);
+        body = body.replace(/\[Sender'?s? Name\]/gi, senderName);
+    }
+
     // Ensure the link is actually in the body if it was omitted entirely
     if (authenticatedLink && !body.includes(authenticatedLink)) {
         body += `\n\nDownload Link: ${authenticatedLink}`;
@@ -350,6 +361,20 @@ async function dispatchOutput(userId, deliveryData) {
 async function executeSendMessage(userId, data) {
     let { recipients = [], subject, body, platform = "email", attachments = [] } = data;
 
+    // Global safety net: replace [Your Name] placeholders with user's actual name
+    if (body && userId) {
+        try {
+            const senderUser = await User.findById(userId).select('fullName name').lean();
+            const senderName = senderUser?.fullName || senderUser?.name || '';
+            if (senderName) {
+                body = body.replace(/\[Your Name\]/gi, senderName);
+                body = body.replace(/\[Sender'?s? Name\]/gi, senderName);
+            }
+        } catch (nameErr) {
+            // Non-blocking: don't fail email send if name lookup fails
+            console.warn('[CommService] Could not resolve sender name for placeholder replacement:', nameErr.message);
+        }
+    }
     if (!recipients.length || !body) {
         return {
             success: false,
@@ -610,7 +635,7 @@ CRITICAL RULES:
 - Address the recipient appropriately (e.g. "Dear Student/Colleague" or "Hi [Name]"). NEVER address the email to "Nurotra"!
 - DO NOT include phrases like "I would appreciate your approval before sending" in the body text. You are writing the email FOR the recipient.
 - Clearly summarize the topic, presentation, or document being shared.
-- End the email with the user's name: ${userName}
+- End the email with the user's name: ${userName}`;
 
 Current Context/Topic: ${context}
 ${body ? `User specific instructions: ${body}` : ""}
@@ -629,10 +654,18 @@ Write ONLY the finalized email body. Keep it clear, professional, and well-struc
 
         const draft = response.choices[0].message.content;
 
+        // Safety net: replace any remaining [Your Name] placeholders with actual name
+        let finalDraft = draft;
+        if (senderName) {
+            finalDraft = finalDraft.replace(/\[Your Name\]/gi, senderName);
+            finalDraft = finalDraft.replace(/\[Name\]/gi, senderName);
+            finalDraft = finalDraft.replace(/\[Sender'?s? Name\]/gi, senderName);
+        }
+
         return {
             success: true,
-            draft,
-            message: `📝 Here's your draft:\n\n${draft}\n\nWould you like me to send this, or should I adjust anything?`
+            draft: finalDraft,
+            message: `📝 Here's your draft:\n\n${finalDraft}\n\nWould you like me to send this, or should I adjust anything?`
         };
     } catch (err) {
         return {

@@ -255,9 +255,10 @@ const docsAgentService = {
             if (intentData.output_format === 'ppt' || intentData.output_format === 'pptx' || intentData.academic_level || intentData.client_context === 'Galgotias') {
                 if (sendLiveLog) sendLiveLog("Initializing Pedagogy Engine for domain-specific instructional design...");
                 domainRules = await pedagogyEngine.getDomainTemplate(intentData.topic || activePrompt, intentData);
-                // BYPASS PEDAGOGY ENGINE: It forces an unnatural 9-slide structure. 
-                // We let the LLM naturally derive the structure instead.
-                // intentData.domainRules = domainRules;
+                // Re-enabled: The pedagogy engine provides domain-specific content frameworks
+                // (e.g., BUSINESS: "Problem → Business Logic → Real Company Example → Risks").
+                // This guides the Content Generator's depth without constraining slide count.
+                intentData.domainRules = domainRules;
                 log("[DocsAgent] Pedagogy Rules Applied", { domain: domainRules.domain });
             }
 
@@ -404,7 +405,10 @@ const docsAgentService = {
                 }
 
                 // [NEW] Educational Reviewer (Selective Regeneration Loop)
-                if (hasSlides && intentData.domainRules && content.slides.length > 0) {
+                // Gate: Run for ALL PPT/academic presentations, not just when domainRules is present
+                const isPPTFormat = intentData.output_format === 'ppt' || intentData.output_format === 'pptx';
+                const isAcademicContext = !!intentData.academic_level || intentData.client_context === 'Galgotias';
+                if (hasSlides && (intentData.domainRules || isPPTFormat || isAcademicContext) && content.slides.length > 0) {
                     let eduPassed = false;
                     let eduAttempts = 0;
                     const MAX_EDU_ATTEMPTS = 3;
@@ -439,6 +443,15 @@ const docsAgentService = {
                             break;
                         }
                     }
+                }
+
+                // Safety Net: Ensure TITLE_COVER occurs ONLY on Slide 1
+                if (hasSlides) {
+                    content.slides.forEach((s, idx) => {
+                        if (idx > 0 && s.layoutType === 'TITLE_COVER') {
+                            s.layoutType = 'BULLETS';
+                        }
+                    });
                 }
                 
                 if (sendLiveLog) sendLiveLog("Applying visual design and professional layout engine...");

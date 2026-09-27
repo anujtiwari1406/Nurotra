@@ -35,6 +35,15 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
         CRITICAL: You MUST explicitly map these framework elements across MULTIPLE slides. Do NOT just plan one slide per topic.
         CRITICAL EXCEPTION: If the user explicitly provides their own detailed structure, headings, or outline in the [USER PROMPT] or [SOURCE CONTENT], YOU MUST IGNORE THIS PEDAGOGY FRAMEWORK and strictly follow the user's provided structure. Create slides that exactly match the user's headings and subheadings without adding artificial 'Input/Output' elements.` : `5. [PROFESSIONAL/CLIENT MODE]: If the user intent implies corporate, client-facing, or professional context, rigorously structure the document to align with stakeholder needs.`}
         ${intentData?.client_context === 'Galgotias' ? `6. [GALGOTIAS STRICT FORMAT]: Topic 1 MUST be the COVER and AGENDA. The agenda slide MUST be titled 'key concepts of session no.X' where X is the session number, and contain the presentation's HIGH-LEVEL MAIN TOPICS (MAX 8 topics, e.g., Definition, Need, Types, Comparison). Do NOT list sub-types in the Agenda. The last two items in the AGENDA bullets MUST be 'Activities (Group Activities)' and 'Review and Reflections'. Topic 2 MUST be 'LEARNING_OUTCOMES' containing EXACTLY two items. IMPORTANT: You MUST generate AT LEAST 2 to 3 explanatory slides for EVERY SINGLE main topic listed in the agenda. However, for a main topic like 'Types', you MUST generate as many slides as there are sub-types (e.g., 5-7 slides just for the various types). The last two slides of the presentation MUST be 'EMPTY_ACTIVITY' and 'EMPTY_REVIEW' with no content.` : ''}
+        7. EXHAUSTIVE TOPIC DECOMPOSITION (CRITICAL): If a topic contains a well-known finite list
+           (e.g., "14 Principles of Management", "7 OSI Layers", "5 Porter's Forces", "Maslow's 5 Levels",
+           "4 Ps of Marketing", "5 Functions of Management"), you MUST create SEPARATE SLIDES for
+           EVERY SINGLE item in that list. Do NOT group 3-4 items into one slide.
+           Each item/principle/layer gets its own dedicated slide with its own detailed objective.
+           For example, "14 Principles of Management" MUST generate 14 individual principle slides
+           PLUS introduction, overview, comparison, and summary slides (totaling ~18-20 slides for that topic alone).
+           Similarly, "Functions of Management" MUST have separate slides for Planning, Organizing,
+           Staffing, Directing, Controlling, and Coordinating — NOT a single slide with a table listing all of them.
         
         [USER PROMPT]:
         ${prompt}
@@ -44,7 +53,7 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
         TITLE_COVER    → Opening slide.
         SECTION_DIVIDER→ Chapter break.
         THREE_COLUMNS  → Compare 3 items.
-        IMAGE_SPLIT    → DO NOT USE THIS. The user explicitly wants to ignore images on slides and focus on deep text content. Use BULLETS or THREE_COLUMNS instead.
+        IMAGE_SPLIT    → Split 50/50 between text and illustrative image. Use this on conceptual or less text-dense slides to keep students engaged!
         BIG_FACT       → Single shocking stat.
         PROCESS_FLOW   → Sequential steps.
         CONCEPT_MAP    → Connected concepts or high-level strategic breakdowns.
@@ -70,7 +79,7 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
               "slides": [
                 { "framework_element": "Definition", "layoutType": "BULLETS", "objective": "Explain what Data Collection means..." },
                 { "framework_element": "Process", "layoutType": "PROCESS_FLOW", "objective": "Detail the 5 steps..." },
-                { "framework_element": "Example", "layoutType": "BULLETS", "objective": "Walk through a real world example..." }
+                { "framework_element": "Example", "layoutType": "IMAGE_SPLIT", "objective": "Walk through a real world example..." }
               ]
             }
           ]
@@ -78,10 +87,12 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
         CRITICAL: For every element in "required_elements", you MUST generate at least one corresponding slide in the "slides" array. Do not skip elements.
     `;
 
+  const requestedSlideCount = intentData?.slides ? parseInt(intentData.slides, 10) : 0;
   const extendedPrompt = `
         Original Prompt: ${prompt}
-        Intent Data: ${JSON.stringify({ ...intentData, slides: 'IGNORE_THIS_FIELD_AND_GENERATE_AS_MANY_SLIDES_AS_NEEDED_FOR_EXHAUSTIVE_COVERAGE' })}
+        Intent Data: ${JSON.stringify(intentData)}
         Classification: ${JSON.stringify(classificationData)}
+        ${requestedSlideCount > 0 ? `CRITICAL USER INSTRUCTION: The user explicitly requested EXACTLY ${requestedSlideCount} slides. You MUST plan EXACTLY ${requestedSlideCount} slides in total.` : ''}
     `;
 
   try {
@@ -184,13 +195,16 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
           parsedStruct.sections = [...front, ...middle, ...back];
       }
 
-      let targetSlideCount = intentData?.slides ? parseInt(intentData.slides, 10) : 0;
+      const userRequestedCount = intentData?.slides ? parseInt(intentData.slides, 10) : 0;
+      let targetSlideCount = userRequestedCount;
+      
       if (targetSlideCount === 0 && (intentData?.academic_level || intentData?.client_context === 'Galgotias')) {
-          targetSlideCount = 15; // FORCE minimum 15 slides for academic presentations
+          targetSlideCount = 12; // Default to 12 slides for academic/Galgotias if user did not specify slide count
       }
 
+      // 1. If LLM generated fewer slides than target, expand to ensure minimum slide count floor
       if (targetSlideCount > 0 && parsedStruct.sections && parsedStruct.sections.length < targetSlideCount) {
-        console.log(`[Agent 3] Expanding truncated sections. Target: ${targetSlideCount}, Actual: ${parsedStruct.sections.length}`);
+        console.log(`[Agent 3] Expanding sections to meet requested slide count floor. Target: ${targetSlideCount}, Actual: ${parsedStruct.sections.length}`);
         let deficit = targetSlideCount - parsedStruct.sections.length;
         let lastContentIndex = parsedStruct.sections.length - 1;
         
@@ -220,6 +234,11 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
             }
         }
       }
+
+      // 2. CONTENT COMPLETENESS PRIORITY:
+      // If the topic naturally requires more slides (e.g. 14 slides for 14 Fayol principles) to be 100% complete,
+      // WE PRESERVE ALL PLANNED SLIDES so that no sub-topics are cut off in the middle!
+      console.log(`[Agent 3] Final Structure Planned: ${parsedStruct.sections?.length} slides (Content Completeness Preserved).`);
       
       return parsedStruct;
     } catch (parseErr) {

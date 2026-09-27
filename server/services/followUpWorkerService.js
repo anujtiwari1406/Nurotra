@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const CommMessage = require('../models/CommMessage');
+const User = require('../models/User');
 const orchestratorChatController = require('../controllers/orchestratorChatController');
 const { getIO } = require('../socket/socketHandler');
 
@@ -75,8 +76,8 @@ class FollowUpWorkerService {
             let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
             
             const signOffRule = (userName && userName.trim() !== "" && userName.toLowerCase() !== "user" && userName.toLowerCase() !== "the user")
-                ? ` Ensure the email is signed off with the user's name: ${userName}`
-                : ` Sign off with a generic closing like "Best regards,". Do NOT use any bracketed placeholders for names.`;
+                ? `Sign off with the sender's name: "${userName}". Do NOT use placeholders like [Your Name] or [Name].`
+                : `Sign off with a generic closing like "Best regards,". Do NOT use any bracketed placeholders for names.`;
             
             // 1. Generate the draft
             const prompt = `You are a professional assistant. The user sent an email 24 hours ago and hasn't received a reply. 
@@ -95,7 +96,14 @@ CRITICAL RULES:
                 temperature: 0.3
             });
 
-            const draftText = response.choices[0].message.content.trim();
+            let draftText = response.choices[0].message.content.trim();
+
+            // Safety net: replace any remaining [Your Name] placeholders with actual name
+            if (senderName) {
+                draftText = draftText.replace(/\[Your Name\]/gi, senderName);
+                draftText = draftText.replace(/\[Name\]/gi, senderName);
+                draftText = draftText.replace(/\[Sender'?s? Name\]/gi, senderName);
+            }
 
             // 2. Disable the follow-up timer on the original message
             await CommMessage.findByIdAndUpdate(originalMsg._id, {

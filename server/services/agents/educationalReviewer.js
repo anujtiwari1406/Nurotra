@@ -7,7 +7,6 @@ const aiService = require("../aiService");
 const evaluateSlides = async (slides, topic, domainRules = null) => {
     try {
         // [HARD GATE] Structural Validation
-        let consecutivePhotos = 0;
         for (const s of slides) {
             // Skip non-content slides
             if (['TITLE_COVER', 'AGENDA', 'LEARNING_OUTCOMES', 'EMPTY_ACTIVITY', 'EMPTY_REVIEW'].includes(s.layoutType)) {
@@ -15,7 +14,7 @@ const evaluateSlides = async (slides, topic, domainRules = null) => {
             }
 
             if (!s.visual) {
-                return { passed: false, average_score: 0, issues: [`Slide ${s.slide_number} (${s.title}) is missing the required 'visual' schema.`] };
+                s.visual = { needed: true, category: 'photo', photo_query: s.title || topic };
             }
             
             // Visual checks
@@ -24,17 +23,8 @@ const evaluateSlides = async (slides, topic, domainRules = null) => {
                     return { passed: false, average_score: 0, issues: [`Slide ${s.slide_number} (${s.title}): visual.needed is true for diagram, but diagram_data is empty.`] };
                 }
                 if (s.visual.category === 'photo' && !s.visual.photo_query) {
-                    return { passed: false, average_score: 0, issues: [`Slide ${s.slide_number} (${s.title}): visual.needed is true for photo, but photo_query is empty.`] };
+                    s.visual.photo_query = s.title || topic;
                 }
-            }
-
-            if (s.visual.category === 'photo') {
-                consecutivePhotos++;
-                if (consecutivePhotos >= 3) {
-                    return { passed: false, average_score: 0, issues: [`Visual fatigue: 3 or more consecutive slides are relying on generic photos. Adjust visual.needed to false or use diagrams.`] };
-                }
-            } else {
-                consecutivePhotos = 0; // reset
             }
         }
 
@@ -60,6 +50,11 @@ const evaluateSlides = async (slides, topic, domainRules = null) => {
         2. Does the visual choice follow logically from the slide's core explanation?
         3. Is the core concept dumbed down instead of being explained intuitively?
         4. Does the slide use generic textbook placeholders (e.g., 'Definition of X') instead of providing actual value?
+        5. [CONTENT COMPLETENESS]: Does this content slide contain sufficient depth? A content slide with fewer than 4 substantive explanation points or less than 100 words of structured_notes is a FAILURE. Slides should contain enough material for a student to study from without external notes.
+        6. [EXHAUSTIVE COVERAGE]: If the slide's topic references a well-known finite list (e.g. 5 SOLID Principles, 14 Principles of Management, 7 Layers of OSI Model), does the content cover ALL items in full? If a topic like "5 SOLID Principles" only covers S, O, L and omits I and D, that is a CRITICAL FAILURE.
+        7. [TABLE QUALITY]: If the slide contains a table or comparison (via visual.diagram_data or direct table), does every row have substantive multi-sentence descriptions (15+ words each)? One-word labels or fragment descriptions like "Monitoring progress" are a FAILURE.
+        8. [ZERO PLACEHOLDERS]: Does any slide contain lazy placeholders like '[Additional details...]', '[Refer to textbook]', '[To be discussed]', '[Example omitted]'? If so, that slide is a HARD FAILURE.
+        9. [NO BLANK SLIDES]: Is any slide missing text content or left blank? Slides with empty explanations or empty bullet arrays are a HARD FAILURE.
 ${domainQuestions}
 
         If ANY slide fails any of these checks, you MUST fail the review and list the specific issues for that slide.

@@ -1092,8 +1092,13 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     }
 
     setPrompt("");
-    // Immediately show the user's message in the stream
-    setStream(prev => [...prev, { type: 'user', content: payloadPrompt }]);
+    // Immediately show the user's message in the stream (with attachment previews)
+    const attachmentPreviews = attachments.map(f => ({
+      name: f.name,
+      type: f.type,
+      url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null
+    }));
+    setStream(prev => [...prev, { type: 'user', content: payloadPrompt, attachments: attachmentPreviews }]);
     setIsLoading(true);
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1113,7 +1118,9 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         body: JSON.stringify({
           prompt: payloadPrompt,
           history: stream.slice(-10),
-          chatId: currentChatId
+          chatId: currentChatId,
+          hasAttachments: attachments.length > 0,
+          attachmentTypes: attachments.map(f => f.type)
         })
       });
 
@@ -1249,8 +1256,9 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
   const handleSend = () => {
     const p = prompt.trim();
-    if (!p || isLoading || isExecuting) return;
-    executePrompt(p);
+    // Allow sending with just attachments (no text required)
+    if ((!p && attachments.length < 1) || isLoading || isExecuting) return;
+    executePrompt(p || '[Attached files]');
   };
 
   const handleSendWithPrompt = (p) => {
@@ -1305,7 +1313,23 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
         {stream.map((item, index) => {
           if (item.type === 'user') return (
-            <div key={index} className="stream-msg user" style={{ marginBottom: '10px' }}>{item.content}</div>
+            <div key={index} className="stream-msg user" style={{ marginBottom: '10px' }}>
+              {/* Render attached images as thumbnails in the user bubble */}
+              {item.attachments && item.attachments.length > 0 && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: item.content ? '8px' : '0' }}>
+                  {item.attachments.map((att, aIdx) => (
+                    att.url ? (
+                      <img key={aIdx} src={att.url} alt={att.name} style={{ maxWidth: '120px', maxHeight: '120px', borderRadius: '8px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.1)' }} />
+                    ) : (
+                      <div key={aIdx} style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.08)', borderRadius: '8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <FileText size={14} /> {att.name}
+                      </div>
+                    )
+                  ))}
+                </div>
+              )}
+              {item.content && item.content !== '[Attached files]' && item.content}
+            </div>
           );
           
           if (item.type === 'orchestrator') return (
@@ -1691,9 +1715,9 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                 <button 
                   className="send-btn" 
                   onClick={handleSend}
-                  disabled={!prompt.trim() || isLoading || isExecuting}
+                  disabled={(!prompt.trim() && attachments.length < 1) || isLoading || isExecuting}
                   style={{ 
-                    background: (prompt.trim() && !isLoading && !isExecuting) ? '#a855f7' : 'rgba(255,255,255,0.1)', 
+                    background: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? '#a855f7' : 'rgba(255,255,255,0.1)', 
                     color: '#fff', border: 'none', width: '40px', height: '40px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.3s ease', cursor: 'pointer', boxShadow: (prompt.trim() && !isLoading && !isExecuting) ? '0 0 15px rgba(168, 85, 247, 0.4)' : 'none' 
                   }}
                 >

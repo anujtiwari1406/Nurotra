@@ -64,7 +64,7 @@ Type: ${currentDoc.type || 'Unknown'}
         - tone: professional, formal, minimal, creative.
         - content_density: visual_heavy, balanced, text_heavy.
         - complexity: beginner, intermediate, expert.
-        - slides: estimated number (default 7).
+        - slides: number requested by user (e.g. 10), or null if not explicitly mentioned.
         - output_format: ppt, website, report, doc.
         - deadline: Specific time/date. Output EXACTLY what the user said if it's a relative time (e.g., "in 2 min", "in 10 sec"). ONLY output "now" if the user explicitly says "now" or "immediately".
         - urgency: low, medium, high, critical. 
@@ -84,7 +84,7 @@ Type: ${currentDoc.type || 'Unknown'}
         Output STRICT JSON:
         {
           "topic": "...", "audience": "...", "purpose": "...", "tone": "...",
-          "content_density": "...", "complexity": "...", "slides": 7, "output_format": null,
+          "content_density": "...", "complexity": "...", "slides": null, "output_format": null,
           "deadline": null, "urgency": "...", "requires_docs": false, "is_revision": false, 
           "agents": ["time"], "data_sources": [], "is_vague": false, "is_conversational": false, "is_informational": false, "clarification_prompt": null, "client_context": null,
           "academic_level": null, "subject_domain": null, "galgotias_metadata": null
@@ -98,6 +98,28 @@ Type: ${currentDoc.type || 'Unknown'}
         const parsed = JSON.parse(text);
 
         const lowerPrompt = prompt.toLowerCase().trim();
+
+        // 3b. Deterministic Slide Count Extraction (e.g. "10 slides", "7 slide", "deck of 12", "15 slide ppt")
+        const slideMatch = lowerPrompt.match(/\b(\d{1,2})\s*(-|\s)?\s*(slides?|pages?|deck|ppt|pptx)\b/i) ||
+                           lowerPrompt.match(/\b(slides?|pages?|deck|ppt|pptx)\s+(of\s+)?(\d{1,2})\b/i);
+        if (slideMatch) {
+            const num = parseInt(slideMatch[1] || slideMatch[3], 10);
+            if (!isNaN(num) && num >= 3 && num <= 50) {
+                parsed.slides = num;
+            }
+        }
+
+        // 4. Fallback for output format (weaker LLMs copy the 'doc' template)
+        if (/\b(ppt|pptx|presentation|slides?|deck)\b/i.test(lowerPrompt)) {
+            parsed.output_format = 'ppt';
+        } else if (/\b(doc|docx|report|article|word)\b/i.test(lowerPrompt)) {
+            parsed.output_format = 'docx';
+        } else if (/\b(spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt)) {
+            parsed.output_format = 'xlsx';
+        } else {
+            parsed.output_format = null;
+        }
+
         // 1. Check if history or prompt contains a deadline
         const hasDeadlineRegex = /\b(now|asap|immediately|at|by|in)\b/i;
         const historyHasDeadline = Array.isArray(history) && history.some(m => {
@@ -219,6 +241,18 @@ Type: ${currentDoc.type || 'Unknown'}
         }
 
         if (isGalgotias) {
+            const promptLower = (prompt || "").toLowerCase().trim();
+            const isQRDeniedInPrompt = 
+                /\b(exclude|without|no|skip|don'?t|drop|remove|omit)\b.*\b(qr|wooclap)\b/i.test(promptLower) ||
+                /\b(qr|wooclap)\b.*\b(exclude|skip|omit|remove|drop|none)\b/i.test(promptLower) ||
+                /\b(proceed|continue|do|generate)\s+without\b/i.test(promptLower) ||
+                /\b(exclude the qr|no qr|skip qr|without qr|exclude qr)\b/i.test(promptLower);
+
+            if (!parsed.galgotias_metadata) parsed.galgotias_metadata = {};
+            if (isQRDeniedInPrompt) {
+                parsed.galgotias_metadata.exclude_qr = true;
+            }
+
             const gm = parsed.galgotias_metadata || {};
             const missing = [];
             

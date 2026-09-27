@@ -399,6 +399,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             ...analyzerResult,
             topic: analyzerResult.topic || prev.topic,
             output_format: analyzerResult.output_format || prev.output_format,
+            slides: analyzerResult.slides || prev.slides || null,
             audience: analyzerResult.audience || prev.audience,
             purpose: prev.purpose || analyzerResult.purpose,
             // Merge galgotias_metadata specifically, preventing nulls from overriding existing values
@@ -406,6 +407,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 course_code: analyzerResult.galgotias_metadata?.course_code || prev.galgotias_metadata?.course_code,
                 instructor: analyzerResult.galgotias_metadata?.instructor || prev.galgotias_metadata?.instructor,
                 date: analyzerResult.galgotias_metadata?.date || prev.galgotias_metadata?.date,
+                exclude_qr: analyzerResult.galgotias_metadata?.exclude_qr || prev.galgotias_metadata?.exclude_qr || false,
                 wooclap_links: (analyzerResult.galgotias_metadata?.wooclap_links && analyzerResult.galgotias_metadata.wooclap_links.length > 0)
                                 ? analyzerResult.galgotias_metadata.wooclap_links
                                 : (prev.galgotias_metadata?.wooclap_links || [])
@@ -423,20 +425,36 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
         // Also re-run the vagueness check: if galgotias_metadata is now complete, clear vagueness
         if (mergedIntentData.client_context === 'Galgotias') {
+            const promptLower = (prompt || "").toLowerCase().trim();
+            const isQRDeniedInPrompt = 
+                /\b(exclude|without|no|skip|don'?t|drop|remove|omit)\b.*\b(qr|wooclap)\b/i.test(promptLower) ||
+                /\b(qr|wooclap)\b.*\b(exclude|skip|omit|remove|drop|none)\b/i.test(promptLower) ||
+                /\b(proceed|continue|do|generate)\s+without\b/i.test(promptLower) ||
+                /\b(exclude the qr|no qr|skip qr|without qr|exclude qr)\b/i.test(promptLower);
+
             const gm = mergedIntentData.galgotias_metadata || {};
+            if (isQRDeniedInPrompt) {
+                gm.exclude_qr = true;
+                mergedIntentData.galgotias_metadata.exclude_qr = true;
+            }
+
             const hasWooclap = gm.wooclap_links && gm.wooclap_links.length > 0;
             const hasUploads = Object.keys(assetMap).length > 0;
+            const isQRExcluded = gm.exclude_qr || isQRDeniedInPrompt || false;
+            const hasWooclapOrExcluded = hasWooclap || hasUploads || isQRExcluded;
             
             console.log('[DEBUG-GALGOTIAS]', {
                 course_code: gm.course_code,
                 instructor: gm.instructor,
                 hasWooclap,
                 hasUploads,
+                isQRExcluded,
+                hasWooclapOrExcluded,
                 assetMapKeys: Object.keys(assetMap),
                 is_vague_before: mergedIntentData.is_vague
             });
             
-            if (gm.course_code && gm.instructor && (hasWooclap || hasUploads)) {
+            if (gm.course_code && gm.course_code !== "null" && gm.instructor && gm.instructor !== "null" && hasWooclapOrExcluded) {
                 if (!mergedIntentData.topic) {
                     mergedIntentData.is_vague = true;
                     mergedIntentData.clarification_prompt = "Thanks! Lastly, what specifically should the presentation be about?";
@@ -448,7 +466,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 const missing = [];
                 if (!gm.course_code || gm.course_code === "null") missing.push("Course Code");
                 if (!gm.instructor || gm.instructor === "null") missing.push("Instructor Name");
-                if (!hasWooclap && !hasUploads) missing.push("Wooclap event code (or simply attach your QR screenshots using the + button)");
+                if (!hasWooclapOrExcluded) missing.push("Wooclap event code (or simply attach your QR screenshots using the + button)");
                 
                 if (missing.length > 0) {
                     mergedIntentData.is_vague = true;

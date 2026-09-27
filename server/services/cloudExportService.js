@@ -897,7 +897,11 @@ const generatePPTBuffer = async (data) => {
     }
 
     if (data.slides) {
+        const usedImageUrls = new Set();
+        let slideIndex = 0;
+
         for (const s of data.slides) {
+            slideIndex++;
             const slide = pres.addSlide({ masterName: "MASTER_SLIDE" });
             let layout = s.layoutType || 'BULLETS';
             const font = corpBrand ? globalFont : (s.fontFace || theme.font || "Montserrat");
@@ -928,8 +932,10 @@ const generatePPTBuffer = async (data) => {
 
             const addText = (textValue, opts = {}) => {
                 const isGalgotias = data.client_context === 'Galgotias';
+                // [FIX] Galgotias footer is at y:5.3 — content must stay above it.
+                // Default heights: Galgotias 3.4 (1.4+3.4=4.8, safe above 5.3), Standard 5.0
                 const options = {
-                    x: opts.x || SAFE_MARGIN, y: opts.y || (isGalgotias ? 1.4 : 1.5), w: opts.w || '90%', h: opts.h || (isGalgotias ? 5.6 : 5.0),
+                    x: opts.x || SAFE_MARGIN, y: opts.y || (isGalgotias ? 1.4 : 1.5), w: opts.w || '90%', h: opts.h || (isGalgotias ? 3.4 : 5.0),
                     fontSize: opts.fontSize || 16, color: contrastTextColor,
                     fontFace: theme.bodyFont, lineSpacing: opts.lineSpacing || 20, valign: 'top', autoFit: true, breakLine: true,
                     ...opts.animation ? { animate: opts.animation } : {}
@@ -941,12 +947,43 @@ const generatePPTBuffer = async (data) => {
                 }
             };
 
+            // Analyze text volume of slide to prevent text overflow on heavy slides
+            const rawContentStr = String(s.structured_notes || s.core_explanation || (s.bullets ? s.bullets.join('\n') : ''));
+            const wordCount = rawContentStr.split(/\s+/).filter(Boolean).length;
+            const charCount = rawContentStr.length;
+            const rawLinesCount = rawContentStr.split(/\n|\\n/).map(l => l.trim()).filter(Boolean).length;
+            
+            // Heavy content condition: > 60 words OR > 350 chars OR > 5 long bullet paragraphs
+            const isHeavyContentSlide = wordCount > 60 || charCount > 350 || (rawLinesCount >= 5 && wordCount > 45);
+
             // 2. CONTEXTUAL VISUAL ENGINE
-            const resolvedVisual = await resolveVisual(s.visual);
+            const structuralLayouts = ['TITLE_COVER', 'AGENDA', 'LEARNING_OUTCOMES', 'EMPTY_ACTIVITY', 'EMPTY_REVIEW', 'SECTION_DIVIDER', 'BIG_FACT', 'QUOTE'];
+            const skipVisualRendering = structuralLayouts.includes(layout);
+
+            let resolvedVisual = await resolveVisual(s.visual, usedImageUrls, slideIndex);
+
+            // [AUTOMATIC VISUAL FALLBACK]
+            // Auto-generate fallback side image ONLY for light/moderate slides
+            // (skip for heavy content slides so text gets full width W=8.5 and doesn't spill past footer)
+            if (!resolvedVisual && !skipVisualRendering && !isHeavyContentSlide) {
+                const searchTopic = s.photo_query || s.imageQuery || s.title || (data.intentData?.topic || "educational concept");
+                resolvedVisual = await resolveVisual({
+                    needed: true,
+                    category: 'photo',
+                    photo_query: searchTopic
+                }, usedImageUrls, slideIndex);
+            }
+
+            // Suppress side photo on heavy content slides to allow full width (W=8.5) text layout
+            if (isHeavyContentSlide && resolvedVisual && resolvedVisual.type === 'photo') {
+                resolvedVisual = null;
+            }
+
             let slideBase64Image = null;
             let imageSourceInfo = null;
 
             // Determine if slide has substantial text
+            const isGalgotiasCtx = data.client_context === 'Galgotias';
             const hasBulletsData = s.bullets && s.bullets.length > 0;
             const hasCoreText = s.structured_notes || s.core_explanation;
             const hasTextContent = hasBulletsData || hasCoreText;
@@ -958,10 +995,10 @@ const generatePPTBuffer = async (data) => {
             
             const visualX = isFullWidthVisual ? 1.0 : 5.2; // Move slightly right to prevent overlap
             const visualW = isFullWidthVisual ? 8.0 : 4.3; // Reduce width to prevent overlap
-            const visualY = isFullWidthVisual ? 1.6 : 1.2;
-            const visualH = isFullWidthVisual ? 5.0 : 4.5;
+            const visualY = 1.6;
+            const visualH = isGalgotiasCtx ? 3.3 : 4.5;
             
-            if (resolvedVisual) {
+            if (resolvedVisual && !skipVisualRendering) {
                 if (resolvedVisual.type === 'photo') {
                     try {
                         slideBase64Image = await fetchImageAsBase64(resolvedVisual.url);
@@ -986,11 +1023,14 @@ const generatePPTBuffer = async (data) => {
                             // NATIVE TABLE ENGINE
                             const tData = resolvedVisual.data;
                             if (tData && tData.headers && tData.rows) {
+                                // Cap at max 7 rows to prevent table from spilling into footer
+                                const displayRows = tData.rows.slice(0, 7);
+                                const tableFontSize = displayRows.length <= 4 ? 11 : 9.5;
                                 const tableRows = [
-                                    tData.headers.map(h => ({ text: h, options: { bold: true, color: 'FFFFFF', fill: accent } })),
-                                    ...tData.rows.map(row => row.map(cell => ({ text: String(cell) })))
+                                    tData.headers.map(h => ({ text: String(h), options: { bold: true, color: 'FFFFFF', fill: accent, fontSize: tableFontSize } })),
+                                    ...displayRows.map(row => (Array.isArray(row) ? row : Object.values(row)).map(cell => ({ text: String(cell), options: { fontSize: tableFontSize, color: '333333' } })))
                                 ];
-                                slide.addTable(tableRows, { x: visualX, y: visualY, w: visualW, fontSize: 14, color: '333333' });
+                                slide.addTable(tableRows, { x: visualX, y: visualY, w: visualW, h: visualH, fontSize: tableFontSize, color: '333333' });
                             }
                         } else {
                             // process_flow, timeline, quadrant -> generated PNG base64
@@ -1070,20 +1110,33 @@ const generatePPTBuffer = async (data) => {
                     if (s.bullets && s.bullets.length > 0) {
                         agendaItems = s.bullets;
                     } else if (s.structured_notes) {
-                        agendaItems = s.structured_notes.split('\n').map(l => l.replace(/^[-\d.]+\s*/, '').trim()).filter(l => l && !l.toLowerCase().includes('overview') && l.length > 3);
+                        // [FIX] Only use SHORT lines as agenda items (topic names).
+                        // Filter out long paragraphs/explanations that would create text soup.
+                        agendaItems = s.structured_notes.split(/\\n|\n/)
+                            .map(l => l.replace(/^[-•*\d.]+\s*/, '').trim())
+                            .filter(l => l && l.length > 3 && l.length < 60 
+                                && !l.toLowerCase().includes('overview')
+                                && !l.endsWith('.')
+                                && !l.includes('is a ')
+                                && !l.includes('refers to'));
                     }
                     if (agendaItems.length > 0) {
                         const colors = ['F26E2B', '359336', '0FA9DA', '9B3186'];
+                        // [FIX] Calculate spacing to fit within safe zone (above footer at y:5.3)
+                        const maxItems = Math.min(agendaItems.length, 8);
+                        const availableHeight = 3.2; // from y:1.8 to y:5.0 (above footer)
+                        const itemSpacing = Math.min(0.45, availableHeight / maxItems);
                         let startY = 1.8;
-                        agendaItems.slice(0, 8).forEach((b, idx) => {
-                            const yPos = startY + (idx * 0.45);
+                        agendaItems.slice(0, maxItems).forEach((b, idx) => {
+                            const yPos = startY + (idx * itemSpacing);
                             slide.addText(String(idx + 1 + " " + b), {
-                                x: 1.0, y: yPos, w: 8.0, h: 0.4,
-                                fontSize: 16, color: '000000',
-                                fontFace: font, align: 'left', valign: 'middle'
+                                x: 1.0, y: yPos, w: 8.0, h: 0.35,
+                                fontSize: 15, color: '000000',
+                                fontFace: font, align: 'left', valign: 'middle',
+                                shrinkText: true
                             });
                             slide.addShape(pres.ShapeType.line, {
-                                x: 1.0, y: yPos + 0.35, w: 7.0, h: 0,
+                                x: 1.0, y: yPos + 0.3, w: 7.0, h: 0,
                                 line: { color: colors[idx % colors.length], width: 1.5 }
                             });
                         });
@@ -1337,7 +1390,8 @@ const generatePPTBuffer = async (data) => {
                         slide.addImage({ data: slideBase64Image, x: imgX, y: 0, w: splitPos + '%', h: '100%' });
                     }
                     slide.addText(String(s.title || ""), { x: textX, y: '20%', w: textW, fontSize: 32, bold: true, color: accent, fontFace: theme.headingFont });
-                    addText(s.bullets || s.text || "", { x: textX, y: '35%', w: textW });
+                    const splitText = s.structured_notes || s.core_explanation || (s.bullets && s.bullets.length > 0 ? s.bullets : s.text) || "";
+                    addText(splitText, { x: textX, y: '35%', w: textW });
                     break;
                 }
 
@@ -1358,7 +1412,7 @@ const generatePPTBuffer = async (data) => {
                     if (s.subtitle) addText(s.subtitle, { y: '20%', fontSize: 20 });
                     
                     const flowSteps = s.visual_instruction || s.bullets || [];
-                    if (flowSteps.length > 0) {
+                    if (Array.isArray(flowSteps) && flowSteps.length > 0) {
                         const stepWidth = 80 / flowSteps.length;
                         flowSteps.forEach((step, idx) => {
                             const xPos = 10 + (idx * stepWidth);
@@ -1380,6 +1434,10 @@ const generatePPTBuffer = async (data) => {
                                 });
                             }
                         });
+                    } else {
+                        // Fallback: render text content if flow steps array is empty so slide is NEVER blank
+                        const fallbackContent = s.structured_notes || s.core_explanation || s.bullets || "";
+                        if (fallbackContent) addText(fallbackContent, { y: 1.6 });
                     }
                     break;
                 }
@@ -1391,7 +1449,6 @@ const generatePPTBuffer = async (data) => {
                     addTitle(s.title);
                     const hasCodeBlock = s.code_snippet && typeof s.code_snippet === 'string' && s.code_snippet.trim();
                     const hasSlideTable = s.table && s.table.headers && s.table.rows;
-                    const blockHeight = (hasCodeBlock || hasSlideTable) ? 2.3 : 5.0;
                     
                     let currentY = 1.6; // start below title
                     
@@ -1399,28 +1456,150 @@ const generatePPTBuffer = async (data) => {
                     const hasVisualOnRight = (slideBase64Image || isNativeVisual) && hasTextContent && !explicitImageLayouts.includes(layout);
                     const textW = hasVisualOnRight ? 4.3 : 8.5; // if visual, half width. Else full width
                     
+                    // [FIX] Calculate safe content height based on context
+                    // Galgotias footer at y:5.3, so max bottom = 5.0. Height = 5.0 - currentY
+                    const isGalgotiasCtx = data.client_context === 'Galgotias';
+                    const safeContentH = isGalgotiasCtx ? (5.0 - currentY) : 4.8;
+                    
                     if (s.structured_notes || s.core_explanation) {
                         const contentToRender = String(s.structured_notes || s.core_explanation);
-                        slide.addText(contentToRender, {
-                            x: SAFE_MARGIN, y: currentY, w: textW, h: 5.2, // Tighter height to avoid footer
-                            fontSize: 14, color: contrastTextColor, fontFace: theme.bodyFont,
-                            lineSpacing: 18, valign: 'top', wrap: true, autoFit: true, breakLine: true
+                        
+                        // Parse raw content lines
+                        let rawLines = contentToRender.split(/\n|\\n/).map(l => l.trim()).filter(Boolean);
+                        
+                        // 1. Estimate visual lines based on text length and container width
+                        let totalEstVisualLines = 0;
+                        const charsPerLine = textW < 5.0 ? 40 : 80;
+                        rawLines.forEach(line => {
+                            totalEstVisualLines += Math.max(1, Math.ceil(line.length / charsPerLine));
                         });
+
+                        // 2. Dynamic Typography & Line Spacing Scaling based on volume
+                        let headingFontSize = 14;
+                        let bodyFontSize = 12.5;
+                        let lineSpacingPt = 15;
+                        let maxAllowedLines = 14;
+
+                        if (isGalgotiasCtx) {
+                            if (totalEstVisualLines <= 5) {
+                                headingFontSize = 13;
+                                bodyFontSize = 11.5;
+                                lineSpacingPt = 14;
+                                maxAllowedLines = 8;
+                            } else if (totalEstVisualLines <= 8) {
+                                headingFontSize = 12;
+                                bodyFontSize = 10.5;
+                                lineSpacingPt = 12.5;
+                                maxAllowedLines = 9;
+                            } else if (totalEstVisualLines <= 12) {
+                                headingFontSize = 11;
+                                bodyFontSize = 10;
+                                lineSpacingPt = 11.5;
+                                maxAllowedLines = 10;
+                            } else {
+                                headingFontSize = 10;
+                                bodyFontSize = 9.5;
+                                lineSpacingPt = 11;
+                                maxAllowedLines = 11;
+                            }
+                        } else {
+                            if (totalEstVisualLines <= 8) {
+                                headingFontSize = 14;
+                                bodyFontSize = 13;
+                                lineSpacingPt = 16;
+                            } else if (totalEstVisualLines <= 12) {
+                                headingFontSize = 12.5;
+                                bodyFontSize = 11.5;
+                                lineSpacingPt = 14;
+                            } else {
+                                headingFontSize = 11;
+                                bodyFontSize = 10;
+                                lineSpacingPt = 12;
+                            }
+                        }
+
+                        // 3. Hard Safety Limit / Physical Visual Line Truncation Guard to prevent footer collision
+                        let wasTruncated = false;
+                        let accumulatedEstLines = 0;
+                        const safeRawLines = [];
+                        
+                        for (const line of rawLines) {
+                            const lineEst = Math.max(1, Math.ceil(line.length / charsPerLine));
+                            if (accumulatedEstLines + lineEst > maxAllowedLines) {
+                                wasTruncated = true;
+                                break;
+                            }
+                            safeRawLines.push(line);
+                            accumulatedEstLines += lineEst;
+                        }
+                        rawLines = safeRawLines;
+
+                        const textObjects = [];
+                        let isFirstElement = true;
+
+                        for (const line of rawLines) {
+                            const trimmed = line.trim();
+                            if (!trimmed) continue;
+                            
+                            // Lines ending with ':' are sub-headings → bold, clean single line break
+                            if (trimmed.endsWith(':') && trimmed.length < 80 && !trimmed.startsWith('-')) {
+                                const headingText = (isFirstElement ? '' : '\n') + trimmed + '\n';
+                                textObjects.push({ 
+                                    text: headingText, 
+                                    options: { bold: true, fontSize: headingFontSize, color: safeAccentForLightBg, fontFace: theme.headingFont, breakLine: true } 
+                                });
+                            }
+                            // Lines starting with '- ' or '• ' or '* ' are bullet points
+                            else if (trimmed.startsWith('- ') || trimmed.startsWith('• ') || trimmed.startsWith('* ')) {
+                                const bulletText = trimmed.replace(/^[-•*]\s*/, '');
+                                const colonSplit = bulletText.match(/^([^:]{3,40}):\s*(.+)$/);
+                                if (colonSplit) {
+                                    textObjects.push({ text: '  • ' + colonSplit[1] + ': ', options: { bold: true, fontSize: bodyFontSize, color: contrastTextColor, fontFace: theme.bodyFont, breakLine: false } });
+                                    textObjects.push({ text: colonSplit[2] + '\n', options: { fontSize: bodyFontSize, color: contrastTextColor, fontFace: theme.bodyFont, breakLine: true } });
+                                } else {
+                                    textObjects.push({ text: '  • ' + bulletText + '\n', options: { fontSize: bodyFontSize, color: contrastTextColor, fontFace: theme.bodyFont, breakLine: true } });
+                                }
+                            }
+                            // Numbered items
+                            else if (/^\d+[.)]\s/.test(trimmed)) {
+                                textObjects.push({ text: '  ' + trimmed + '\n', options: { fontSize: bodyFontSize, color: contrastTextColor, fontFace: theme.bodyFont, breakLine: true } });
+                            }
+                            // Regular text
+                            else {
+                                textObjects.push({ text: trimmed + '\n', options: { fontSize: bodyFontSize, color: contrastTextColor, fontFace: theme.bodyFont, breakLine: true } });
+                            }
+                            isFirstElement = false;
+                        }
+
+                        if (textObjects.length > 0) {
+                            slide.addText(textObjects, {
+                                x: SAFE_MARGIN, y: currentY, w: textW, h: safeContentH,
+                                lineSpacing: lineSpacingPt, valign: 'top', wrap: true, autoFit: true, breakLine: true
+                            });
+                        } else {
+                            slide.addText(contentToRender, {
+                                x: SAFE_MARGIN, y: currentY, w: textW, h: safeContentH,
+                                fontSize: bodyFontSize, color: contrastTextColor, fontFace: theme.bodyFont,
+                                lineSpacing: lineSpacingPt, valign: 'top', wrap: true, autoFit: true, breakLine: true
+                            });
+                        }
                     } else {
                         // Absolute fallback for plain bullets
                         let b = s.bullets || s.text || s.content || s.description || s.details || [];
-                        addText(b, { h: 5.2, w: textW, fontSize: 14, lineSpacing: 18 });
+                        addText(b, { h: safeContentH, w: textW, fontSize: 13, lineSpacing: 15 });
                     }
                     
                     // Render visual data if present
                     if (s.visual && s.visual.type === 'process_flow' && Array.isArray(s.visual.data)) {
                         const flowSteps = s.visual.data;
                         const stepWidth = 8.0 / Math.max(1, flowSteps.length);
+                        const flowY = isGalgotiasCtx ? 3.9 : 4.5;
+                        const flowH = isGalgotiasCtx ? 1.0 : 1.2;
                         flowSteps.slice(0, 5).forEach((step, idx) => {
                             const x = SAFE_MARGIN + (idx * stepWidth);
                             const stepText = typeof step === 'string' ? step : step.label || step.title || JSON.stringify(step);
-                            slide.addShape(pres.ShapeType.rect, { x, y: 4.5, w: stepWidth - 0.2, h: 1.2, fill: accent, line: { color: 'FFFFFF' } });
-                            slide.addText(String(stepText), { x, y: 4.5, w: stepWidth - 0.2, h: 1.2, fontSize: 14, color: 'FFFFFF', align: 'center', valign: 'middle' });
+                            slide.addShape(pres.ShapeType.rect, { x, y: flowY, w: stepWidth - 0.2, h: flowH, fill: accent, line: { color: 'FFFFFF' } });
+                            slide.addText(String(stepText), { x, y: flowY, w: stepWidth - 0.2, h: flowH, fontSize: 12, color: 'FFFFFF', align: 'center', valign: 'middle' });
                         });
                     }
                     break;
@@ -1441,9 +1620,9 @@ const generatePPTBuffer = async (data) => {
                 const hasBullets = s.bullets && Array.isArray(s.bullets) && s.bullets.length > 0;
                 const codeY = hasBullets ? 4.0 : 1.8;
                 
-                // Ensure code box doesn't overflow slide bottom (7.5 is slide height)
-                const maxH = 7.1 - codeY;
-                const codeH = hasBullets ? Math.min(3.0, maxH) : Math.min(5.2, maxH);
+                // Ensure code box doesn't overflow slide bottom (5.0 max Y for Galgotias)
+                const maxH = (isGalgotiasCtx ? 4.9 : 7.1) - codeY;
+                const codeH = hasBullets ? Math.min(2.8, maxH) : Math.min(4.8, maxH);
 
                 // Dark background box (VS Code Dark+ theme)
                 slide.addShape(pres.ShapeType.roundRect, {
@@ -1479,8 +1658,8 @@ const generatePPTBuffer = async (data) => {
                 const hasBullets = s.bullets && Array.isArray(s.bullets) && s.bullets.length > 0;
                 const hasCode = s.code_snippet && typeof s.code_snippet === 'string' && s.code_snippet.trim();
                 let tableY = 1.8;
-                if (hasBullets) tableY = 4.0;
-                if (hasCode) tableY = Math.max(tableY, 4.0);
+                if (hasBullets) tableY = isGalgotiasCtx ? 3.4 : 4.0;
+                if (hasCode) tableY = Math.max(tableY, isGalgotiasCtx ? 3.4 : 4.0);
 
                 const tableRows = [];
 

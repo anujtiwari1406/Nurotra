@@ -213,22 +213,23 @@ ${intentData?.client_context === 'Galgotias' ? '- [GALGOTIAS MODE]: Activity and
 
 
 [VISUAL DECISION RULE]
-For every slide, after writing its content, decide whether it needs a visual.
-Default to "needed": false. Only set "needed": true if ONE of these structural conditions is genuinely met:
-- The slide introduces a process with 3+ sequential steps → category: "diagram", subtype: "process_flow"
-- The slide contains numeric data being compared (percentages, counts, metrics) → category: "diagram", subtype: "bar_chart"
-- The slide compares 2+ named items across shared attributes → category: "diagram", subtype: "comparison_table" or "quadrant"
-- The slide is a chronological sequence of events/eras → category: "diagram", subtype: "timeline"
-- The slide is an opening hook, title, or activity slide where a real-world photo adds emotional framing → category: "photo"
-
-Do NOT mark a visual as needed just because a slide "feels empty" — adjust text length instead. Most slides should have no visual at all.
+Select visuals strategically based on slide content density:
+1. For HEAVY CONTENT slides (slides containing 4+ detailed bullet paragraphs or >60 words total):
+   Set "needed": false. Heavy content slides use full slide width (W=8.5) to keep text spacious and prevent any overflow into footer elements.
+2. For CONCISE CONTENT slides (<60 words) or structured data slides:
+   Set "needed": true and choose the matching visual type:
+   - 3+ sequential steps → category: "diagram", subtype: "process_flow"
+   - Numeric comparisons → category: "diagram", subtype: "bar_chart"
+   - Attribute comparisons → category: "diagram", subtype: "comparison_table" or "quadrant"
+   - Chronological sequence → category: "diagram", subtype: "timeline"
+   - Concise definitions / concepts / applications → category: "photo", photo_query: "2-3 clean core search keywords representing the subject (e.g. 'discipline workplace office', 'deep learning neural network')"
 
 Output this exact JSON structure per slide as part of its content object:
 "visual": {
   "needed": boolean,
   "category": "diagram" | "photo" | null,
   "subtype": "process_flow" | "bar_chart" | "comparison_table" | "quadrant" | "timeline" | "illustrative_photo" | null,
-  "reasoning": "one sentence explaining why this visual type fits this content",
+  "reasoning": "one sentence explaining why this visual choice fits this slide",
   "diagram_data": {
     // ONLY populate if category == "diagram"
     // For process_flow / timeline: { "nodes": ["step1 label", "step2 label", ...] }
@@ -236,10 +237,48 @@ Output this exact JSON structure per slide as part of its content object:
     // For comparison_table: { "headers": [...], "rows": [[...], [...]] }
     // For quadrant: { "x_label": "...", "y_label": "...", "items": [{"label":"...", "x":0-1, "y":0-1}] }
   },
-  "photo_query": "short descriptive search phrase, 3-6 words" // ONLY populate if category == "photo", else null
+  "photo_query": "2-3 clean core search keywords (e.g. 'discipline workplace office')" // ONLY populate if category == "photo", else null
 }
 
 CRITICAL: diagram_data must be built from content ALREADY WRITTEN on this slide (e.g. if the slide's core_explanation lists steps, those exact steps go into diagram_data.nodes). Never invent new data for the visual that isn't already reflected in the slide's text.
+
+════════════════════════════════════════
+PHASE 3.5 — CONTENT COMPLETENESS ENFORCEMENT (HIGHEST PRIORITY)
+════════════════════════════════════════
+
+1. EXHAUSTIVE ENUMERATION (CRITICAL):
+   When a topic contains a FINITE, WELL-KNOWN LIST of items (e.g., "5 SOLID Principles in OOP (Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, Dependency Inversion)", "14 Principles of Management by Henri Fayol", "7 Layers of OSI Model", "5 Porter's Forces", "4 Ps of Marketing", "5 Functions of Management", "Maslow's 5 Levels", "14 Points of Deming"), you MUST list and explain EVERY SINGLE ITEM in full.
+   Do NOT pick 3 items (e.g. S, O, L) and skip the remaining 2 (I, D). Partial coverage is a HARD FAILURE.
+   If a slide's objective says "explain the principles" you must cover ALL of them across the available slides or in clean structured bullets.
+
+2. STRICT PROHIBITION ON PLACEHOLDER STRINGS (ZERO TOLERANCE):
+   NEVER output lazy placeholder phrases like "[Additional details covered in lecture discussion...]", "[Refer to textbook]", "[To be discussed]", or "[Example omitted]".
+   Every slide MUST contain real, concrete, professional explanations and real-world code/domain examples. If an example is requested or needed, provide an actual real-world example scenario (e.g., "In e-commerce, an OrderService handles order placement while PaymentProcessor handles payments independently").
+
+3. CONTENT DENSITY & BOUNDARY BUDGET PER SLIDE (STRICT LAYOUT BOUNDARY):
+   - Target content volume: 3 to 5 substantive bullet points (80 to 120 words TOTAL per slide).
+   - Each bullet point MUST be a high-quality, explanatory sentence (12-18 words per bullet), formatted as '- Bold Label: Clear explanation'.
+   - SUB-HEADER LIMIT: A single slide MUST NEVER contain more than 2 sub-heading blocks (e.g., 'Definition:' with 1-2 bullets, and 'Key Impact:' with 2 bullets).
+   - STRICT PROHIBITION: DO NOT output 4+ subheadings (e.g. Definition, Importance, Example, Advantages, Key Points, Flow) on a single slide. Cramming everything onto one slide causes severe text overflow beyond slide boundaries. Keep each slide laser-focused on the specific sub-topic or objective specified for that slide.
+
+3. TABLE COMPLETENESS (CRITICAL):
+   When generating a comparison_table or any table via visual.diagram_data:
+   - You MUST include ALL known items in the domain, not just 3-4 representative ones.
+   - For "Functions of Management" → include Planning, Organizing, Staffing, Directing, Controlling, Coordinating.
+   - Each row MUST have substantive descriptions (minimum 15-20 words per description cell), not fragments.
+   - Bad: "Controlling" → "Monitoring progress and making adjustments."
+   - Good: "Controlling" → "The systematic process of monitoring organizational performance against planned
+     objectives, measuring deviations from standards, analyzing root causes, and implementing corrective
+     actions to ensure goals are achieved within timeline and budget constraints."
+
+4. VISUAL DATA GENERATION TARGET:
+   - At least 30-40% of content slides should have meaningful visuals (visual.needed = true).
+   - Process topics → process_flow with 4-8 nodes covering all steps
+   - Comparison topics → comparison_table with ALL items (not a subset)
+   - Data/metrics topics → bar_chart with realistic labeled data
+   - Historical/sequential topics → timeline with key milestones
+   - Do NOT skip visuals just because text already covers the content — visuals reinforce understanding.
+
 
 DYNAMIC LAYOUTS:
 - If layoutType is IMAGE_SPLIT, you MUST include "imageSide" (randomly alternate between "left" and "right") and "splitRatio" (randomly alternate between 40, 50, and 60). This prevents the slides from looking rigid and boring!
@@ -374,7 +413,8 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
     };
     
     const activeSystemPrompt = getSystemPrompt(intentData, sourceContent);
-    const chunkSystemPrompt = `${activeSystemPrompt}\n\nSTRICT: Draft ONLY for the sections provided in the "sections_to_generate" array. You MUST return EXACTLY ${chunk.length} slide objects in the "slides" array. Do NOT skip, merge, or omit any section. Use "context_before" to build a smooth narrative transition into your first slide. Use "context_after" to set up a logical segue at the end of your last slide. Focus on depth and continuous pacing for Part ${index + 1}.`;
+    const noCoverRule = index > 0 ? "\n\nSTRICT NO-REPEATING-COVER RULE: This is Part " + (index + 1) + " (middle of presentation). DO NOT generate a TITLE_COVER, AGENDA, or COVER slide under any circumstances. You MUST generate ONLY content slides matching the layoutType assigned in 'sections_to_generate'." : "";
+    const chunkSystemPrompt = `${activeSystemPrompt}${noCoverRule}\n\nSTRICT: Draft ONLY for the sections provided in the "sections_to_generate" array. You MUST return EXACTLY ${chunk.length} slide objects in the "slides" array. Do NOT skip, merge, or omit any section. Use "context_before" to build a smooth narrative transition into your first slide. Use "context_after" to set up a logical segue at the end of your last slide. Focus on depth and continuous pacing for Part ${index + 1}.`;
     try {
       let text = await aiService.generateWithFallback(`Goal: ${prompt}\nStructure: ${JSON.stringify(chunkStructure)}`, chunkSystemPrompt, [], multimediaContext);
       
@@ -399,9 +439,13 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
     return anyArray || [];
   });
 
-  // [FIX] Enforce strict sequential absolute slide numbering to prevent collision during regeneration
+  // [FIX] Enforce strict sequential absolute slide numbering and prevent duplicated TITLE_COVER slides
   allSlides.forEach((slide, index) => {
     slide.slide_number = index + 1;
+    // Slide 1 is the ONLY slide allowed to have TITLE_COVER layout
+    if (index > 0 && slide.layoutType === 'TITLE_COVER') {
+        slide.layoutType = 'BULLETS';
+    }
   });
 
   console.log('[DEBUG-SLIDES]', JSON.stringify(allSlides, null, 2));

@@ -1,6 +1,7 @@
 const OpenAI = require("openai");
 const Contact = require("../models/Contact");
 const InboxEmail = require("../models/InboxEmail");
+const User = require("../models/User");
 
 // Lazy OpenAI client — initialized on first use to avoid module-load-time errors
 let _openai = null;
@@ -259,7 +260,7 @@ async function classifyAndStore(userId, rawEmails) {
         let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
         
         const signOffText = (userName && userName.trim() !== "" && userName.toLowerCase() !== "user" && userName.toLowerCase() !== "the user")
-        ? `\n5. Sign off the email with the user's name: ${userName}`
+        ? `\n5. Sign off with the sender's name: "${userName}". Do NOT use placeholders like [Your Name] or [Name].`
         : `\n5. Sign off with a generic closing like "Best regards," and nothing else. Do NOT use any bracketed placeholders for names.`;
 
         for (const emailDoc of highUrgencyEmails) {
@@ -278,7 +279,7 @@ CRITICAL RULES:
 1. Do NOT use the word "busy". 
 2. Politely and respectfully ask for a bit of time to review the matter.
 3. Guess the relationship (Junior/Student, Peer/Colleague, Senior/VIP) based on the sender's name, email domain, and email content. Adapt the tone accordingly (direct for students, collegial for peers, formal/respectful for seniors).
-4. Output ONLY the reply text, no quotes or explanations.${signOffText}
+4. Output ONLY the reply text, no quotes or explanations.${signOffText}`;
 
 Email Details:
 From: ${emailDoc.sender} <${emailDoc.senderEmail}>
@@ -291,7 +292,15 @@ Content snippet: ${emailDoc.snippet}`;
                     temperature: 0.3
                 });
 
-                const replyBody = response.choices[0].message.content.trim();
+                let replyBody = response.choices[0].message.content.trim();
+
+                // Safety net: replace any remaining [Your Name] placeholders with actual name
+                if (senderName) {
+                    replyBody = replyBody.replace(/\[Your Name\]/gi, senderName);
+                    replyBody = replyBody.replace(/\[your name\]/gi, senderName);
+                    replyBody = replyBody.replace(/\[Name\]/gi, senderName);
+                    replyBody = replyBody.replace(/\[Sender'?s? Name\]/gi, senderName);
+                }
 
                 // Send the holding reply
                 const sendRes = await emailAdapter.sendMessage(userId, {
