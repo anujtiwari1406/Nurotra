@@ -16,7 +16,7 @@ const openai = new OpenAI({
 // Guard Layer
 router.post('/intent', protect, async (req, res) => {
     try {
-        const { prompt, history = [] } = req.body;
+        const { prompt, history = [], hasAttachments = false, attachmentTypes = [] } = req.body;
         if (!prompt) {
             return res.status(400).json({ error: 'Prompt is required' });
         }
@@ -56,6 +56,9 @@ CRITICAL ROUTING RULES:
 - If the user mentions "schedule", "remind", "deadline", "by tomorrow", "by 5pm" → TASK_REQUEST.
 - ONLY classify as OUT_OF_SCOPE if the request is truly outside all capabilities above (e.g., "book me a flight", "call a taxi").
 - When uncertain, ALWAYS prefer TASK_REQUEST over OUT_OF_SCOPE.
+- If the user has attached files (images, documents, PDFs), ALWAYS classify as TASK_REQUEST. Attachments mean the user wants the system to process them (e.g., create a PPT from a lecture plan image, extract data from a document, use a QR code for Wooclap integration).
+- If the user mentions "QR", "qr code", "barcode", "wooclap", "screenshot", "image", "photo", "attached", "scan" — especially with file attachments — ALWAYS classify as TASK_REQUEST. These are valid inputs for the document creation and action agent pipelines.
+- NEVER respond with "I can't process QR codes" or similar rejection messages. QR codes and images are valid contextual inputs.
 
 Behavior Rules:
 - SMALL_TALK: Respond naturally, briefly, and conversationally.
@@ -79,6 +82,21 @@ Output MUST be a valid JSON object matching this schema perfectly:
         // Save User Message
         await orchestratorChatController.saveMessage(activeChatId, req.user?._id, prompt);
 
+        // [FIX] Short-circuit: If user has image attachments + mentions QR/image terms,
+        // bypass the LLM guard entirely and route to system. This prevents the LLM from
+        // generating "I can't process QR codes" rejection responses.
+        const hasImageAttachments = hasAttachments && attachmentTypes.some(t => t && t.startsWith('image/'));
+        const qrRelatedTerms = /\b(qr|wooclap|barcode|scan|screenshot|attached|image|photo)\b/i;
+        if (hasImageAttachments || (hasAttachments && qrRelatedTerms.test(prompt))) {
+            return res.json({
+                classification: 'TASK_REQUEST',
+                response_strategy: 'ROUTE_TO_SYSTEM',
+                response: '',
+                confidence: 0.95,
+                chatId: activeChatId
+            });
+        }
+
         const normalizeHistory = (list) => {
             return (Array.isArray(list) ? list : []).map(h => {
                 const role = (h.role === 'user' || h.type === 'user') ? 'user' : 'assistant';
@@ -93,7 +111,7 @@ Output MUST be a valid JSON object matching this schema perfectly:
             messages: [
                 { role: "system", content: systemPrompt },
                 ...historyMessages,
-                { role: "user", content: prompt }
+                { role: "user", content: hasAttachments ? `[User attached ${attachmentTypes.length} file(s): ${attachmentTypes.join(', ')}] ${prompt}` : prompt }
             ],
             response_format: { type: "json_object" },
             temperature: 0.1

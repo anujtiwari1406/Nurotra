@@ -27,3 +27,6 @@ server/.env
 
 # Browser Agent Session Data (DO NOT COMMIT)
 server/user_session/
+
+# Debug files
+debug_*.json

@@ -1,12 +1,13 @@
 const express = require("express");
 const router = express.Router();
-const { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding } = require("../controllers/authController");
+const { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding, preflightCheck } = require("../controllers/authController");
 
 router.post("/register", registerUser);
 router.post("/login", loginUser);
 router.post("/verify-otp", verifyOtp);
 router.post("/resend-otp", resendOtp);
 router.get("/test-email/:email", testEmail);
+router.post("/preflight", preflightCheck); // Public role-gate check (runs before auth)
 
 // Google Auth
 const passport = require("passport");
