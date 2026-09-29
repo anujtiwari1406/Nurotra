@@ -96,42 +96,68 @@ const downloadFile = async (req, res) => {
 
         let finalBuffer, finalFileName, finalMimeType;
 
-        if (wsFile && (!format || wsFile.fileType === format)) {
-            // Use existing file if format matches or no override requested
-            finalBuffer = wsFile.fileData;
-            finalFileName = wsFile.fileName;
-            finalMimeType = mimeMap[wsFile.fileType] || 'application/octet-stream';
-        } else {
-            // Generate on-the-fly
-            // Map PBI to xlsx so cloudExportService generates proper Excel for Power BI
-            const formatToUse = format === 'pbi' ? 'xlsx' : (format || (doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx'));
-
-            const { buffer, ext, mimeType, fileName } = await cloudExportService.generateBuffer(
-                { name: doc.name, type: doc.type, content: doc.content, rawStructure: doc.rawStructure },
-                formatToUse
-            );
-
-            finalBuffer = buffer;
-            finalFileName = fileName;
-            finalMimeType = mimeType;
-
-            // Only update WorkspaceFile if not a specialized conversion (like PDF)
-            // so the 'primary' file remains the native format
-            if (!format || format === (doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx')) {
-                await WorkspaceFile.findOneAndUpdate(
-                    { userId: req.user._id, documentId: docId },
-                    {
-                        userId: req.user._id,
-                        documentId: docId,
-                        projectId: doc.projectId || null,
-                        fileName: finalFileName,
-                        fileType: ext.replace('.', ''),
-                        fileData: finalBuffer,
-                        size: finalBuffer.length
-                    },
-                    { upsert: true }
-                );
+        if (wsFile && wsFile.s3Key && (!format || wsFile.fileType === format)) {
+            // S3/R2 Route: Return a presigned URL or redirect to public URL
+            try {
+                if (process.env.R2_ENDPOINT && wsFile.s3Url && wsFile.s3Url.includes('pub-')) {
+                    // If they are using a public R2 domain, fetch and stream it
+                    const axios = require('axios');
+                    const response = await axios.get(wsFile.s3Url, { responseType: 'stream' });
+                    res.setHeader('Content-Type', response.headers['content-type'] || 'application/octet-stream');
+                    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(wsFile.fileName)}"`);
+                    return response.data.pipe(res);
+                } else {
+                    // Generate a temporary signed download URL
+                    const signedUrl = await cloudExportService.generateSignedUrl(wsFile.s3Key);
+                    if (signedUrl) {
+                    const axios = require('axios');
+                    const response = await axios.get(signedUrl, { responseType: 'stream' });
+                    res.setHeader('Content-Type', response.headers['content-type'] || 'application/octet-stream');
+                    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(wsFile.fileName)}"`);
+                    return response.data.pipe(res);
+                    }
+                }
+            } catch (err) {
+                console.error("[Download] Failed to generate signed URL or fetch stream, falling back", err);
             }
+        }
+
+        // Generate on-the-fly (Fallback / Format conversion)
+        // Map PBI to xlsx so cloudExportService generates proper Excel for Power BI
+        const formatToUse = format === 'pbi' ? 'xlsx' : (format || (doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx'));
+
+        const { buffer, ext, mimeType, fileName } = await cloudExportService.generateBuffer(
+            { name: doc.name, type: doc.type, content: doc.content, rawStructure: doc.rawStructure },
+            formatToUse
+        );
+
+        finalBuffer = buffer;
+        finalFileName = fileName;
+        finalMimeType = mimeType;
+
+        // Upload new generated file to S3 in the background to avoid blocking the download
+        if (!format || format === (doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx')) {
+            cloudExportService.exportAndUpload(doc.name, ext.replace('.', ''), doc.rawStructure)
+                .then(async (s3Key) => {
+                    if (s3Key) {
+                        const s3Url = process.env.R2_ENDPOINT ? `${process.env.R2_ENDPOINT}/${process.env.R2_BUCKET_NAME || 'nurotra-workspace'}/${s3Key}` : '';
+                        await WorkspaceFile.findOneAndUpdate(
+                            { userId: req.user._id, documentId: docId },
+                            {
+                                userId: req.user._id,
+                                documentId: docId,
+                                projectId: doc.projectId || null,
+                                fileName: finalFileName,
+                                fileType: ext.replace('.', ''),
+                                s3Key: s3Key,
+                                s3Url: s3Url,
+                                size: finalBuffer.length
+                            },
+                            { upsert: true }
+                        );
+                    }
+                })
+                .catch(err => console.error("[Download] Background S3 upload failed", err));
         }
 
         console.log(`[Download] Sending file: ${finalFileName} (${finalMimeType})`);

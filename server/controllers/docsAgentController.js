@@ -70,10 +70,9 @@ const processQuery = async (req, res) => {
             });
         }
 
-        // Guard against missing document (should not happen but prevents crash)
         if (!result || !result.document) {
             console.error("Advanced Docs Agent Controller Error: result.document is undefined", result);
-            return res.status(500).json({ message: "Modular pipeline failed", error: "No document was produced by the pipeline." });
+            return res.status(500).json({ message: "Modular pipeline failed: No document was produced by the pipeline.", error: "No document was produced by the pipeline." });
         }
 
         res.json({
@@ -86,7 +85,7 @@ const processQuery = async (req, res) => {
 
     } catch (error) {
         console.error("Advanced Docs Agent Controller Error:", error);
-        res.status(500).json({ message: "Modular pipeline failed", error: error.message });
+        res.status(500).json({ message: "Modular pipeline failed: " + error.message, error: error.message });
     }
 };
 

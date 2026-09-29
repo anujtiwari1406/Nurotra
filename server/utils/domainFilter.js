@@ -10,6 +10,7 @@
  *   - Team whitelist (kept for reference, no longer used for domain gating)
  */
 
+
 const USER_BLACKLIST = [
     "ashishsingh@galgotiasuniversity.edu.in"
 ];

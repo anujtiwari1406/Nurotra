@@ -138,6 +138,12 @@ const rescueToFormat = (docData, targetExt) => {
         }];
     }
 
+    // [CRITICAL FIX]: Bubble up intent context for templating logic
+    if (rescued.intent) {
+        if (rescued.intent.client_context) rescued.client_context = rescued.intent.client_context;
+        if (rescued.intent.galgotias_metadata) rescued.galgotias_metadata = rescued.intent.galgotias_metadata;
+    }
+
     return rescued;
 };
 

@@ -27,7 +27,7 @@ const extensionTokens = new Map();
 exports.extensionAuth = async (req, res) => {
     try {
         const { token } = req.body;
-        console.log(`[ExtensionBridge] Authenticating extension with token: ${token}`);
+        console.log(`[ExtensionBridge] Authenticating extension with token: ${token ? token.substring(0, 4) + '...' : 'undefined'}`);
         
         // Resolve the real userId
         let userId = extensionTokens.get(token);
@@ -43,7 +43,7 @@ exports.extensionAuth = async (req, res) => {
         }
         
         if (!userId) {
-            console.warn(`[ExtensionBridge] Token ${token} not found. Using fallback identity.`);
+            console.warn(`[ExtensionBridge] Token ${token ? token.substring(0, 4) + '...' : 'undefined'} not found. Using fallback identity.`);
             userId = 'Active_User'; 
         }
 
@@ -284,7 +284,7 @@ exports.registerExtensionToken = async (token, userId) => {
     // Persist to DB
     try {
         await User.findByIdAndUpdate(userId, { extensionToken: token });
-        console.log(`[ExtensionBridge] Persistent token registered for user ${userId}: ${token}`);
+        console.log(`[ExtensionBridge] Persistent token registered for user ${userId}: ${token ? token.substring(0, 4) + '...' : 'undefined'}`);
     } catch (e) {
         console.error(`[ExtensionBridge] Failed to persist token: ${e.message}`);
     }

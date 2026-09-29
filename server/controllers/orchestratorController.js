@@ -594,6 +594,30 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         return; 
     }
     
+    // [FIX] Phase 1: State Rehydration from MissionExecution instead of volatile sharedContext
+    let pendingExecution = null;
+    if (activeChatId) {
+        pendingExecution = await MissionExecution.findOne({
+            chatId: activeChatId,
+            status: { $in: ['PENDING', 'FAILED', 'PAUSED', 'WAITING_FOR_USER'] }
+        });
+    }
+
+    if (pendingExecution && pendingExecution.tasks && pendingExecution.tasks.length > 0) {
+        console.log(`[NOO] Rehydrating state from MissionExecution ${pendingExecution._id}`);
+        sharedContext.tasks = pendingExecution.tasks;
+        sharedContext.originalPrompt = pendingExecution.originalPrompt;
+        sharedContext.isResumed = true;
+        
+        // Rehydrate outputs from completed steps
+        sharedContext.outputs = {};
+        for (const step of pendingExecution.steps) {
+            if (step.status === 'COMPLETED' && step.outputResult) {
+                sharedContext.outputs[`step_${step.stepIndex}`] = step.outputResult;
+            }
+        }
+    }
+
     // STEP 2: Task Breakdown (Moved here to use the FULLY MERGED intent, avoiding hallucinated plans on short replies)
     // [FIX] Preserve the full original prompt as missionPrompt so that it survives resumes/clarifications.
     const missionPrompt = sharedContext.originalPrompt || prompt;
@@ -768,7 +792,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                         });
                     } 
                     else if (agent === 'action_agent') {
-                        executionPromise = actionExecutionService.executeStep(task, sharedContext);
+                        executionPromise = actionExecutionService.executeStep({ ...task, idempotencyKey: stepIdempotencyKey }, sharedContext);
                     }
                     else if (agent === 'communication_agent') {
                         const enrichedCommPrompt = buildCommPrompt(missionPrompt, sharedContext);

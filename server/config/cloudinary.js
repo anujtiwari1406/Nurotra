@@ -10,7 +10,6 @@ cloudinary.config({
 const storage = new CloudinaryStorage({
     cloudinary: cloudinary,
     params: async (req, file) => {
-        console.log("DEBUG: Cloudinary Storage Params called for:", file.originalname);
         // PRODUCTION CONFIGURATION
         // 1. Sanitize filename: remove extension, keep only alphanumeric to prevent URL encoding errors (401)
         let cleanName = file.originalname.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9]/g, "_");
@@ -27,7 +26,6 @@ const storage = new CloudinaryStorage({
             // Cloudinary's 'auto' mode handles it safest matching the uploaded content.
             public_id: cleanName + '_' + Date.now(),
         };
-        console.log("DEBUG: Cloudinary Params final:", p);
         return p;
     },
 });

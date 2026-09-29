@@ -94,6 +94,12 @@ const recordCollaboration = async (req, res) => {
             return res.status(404).send("Chat not found");
         }
 
+        // IDOR FIX: Verify user belongs to the chat
+        if (!chat.users.some(u => u._id.toString() === req.user._id.toString())) {
+            console.error(`[Security] IDOR attempt blocked. User ${req.user._id} attempted to record collaboration for unauthorized chat ${chatId}`);
+            return res.status(403).json({ message: "You are not authorized to modify this chat" });
+        }
+
         // Logic to record collaboration
         // 1. Update Chat metadata (if we had a field for it, currently purely counting)
         // 2. Increment user collaboration counts

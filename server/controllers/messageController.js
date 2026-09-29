@@ -24,6 +24,15 @@ const sendMessage = async (req, res) => {
     };
 
     try {
+        // IDOR FIX: Verify user belongs to the chat
+        const targetChat = await Chat.findById(chatId);
+        if (!targetChat) {
+            return res.status(404).json({ message: "Chat not found" });
+        }
+        if (!targetChat.users.includes(req.user._id)) {
+            console.error(`[Security] IDOR attempt blocked. User ${req.user._id} attempted to send message to unauthorized chat ${chatId}`);
+            return res.status(403).json({ message: "You are not authorized to send messages to this chat" });
+        }
         var message = await Message.create(newMessage);
 
         // Deep populate for immediate return
@@ -88,6 +97,16 @@ const sendMessage = async (req, res) => {
 // @access  Protected
 const allMessages = async (req, res) => {
     try {
+        // IDOR FIX: Verify user belongs to the chat
+        const targetChat = await Chat.findById(req.params.chatId);
+        if (!targetChat) {
+            return res.status(404).json({ message: "Chat not found" });
+        }
+        if (!targetChat.users.includes(req.user._id)) {
+            console.error(`[Security] IDOR attempt blocked. User ${req.user._id} attempted to read unauthorized chat ${req.params.chatId}`);
+            return res.status(403).json({ message: "You are not authorized to view these messages" });
+        }
+
         const messages = await Message.find({ chat: req.params.chatId })
             .populate("sender", "name profileImg email")
             .populate("chat");

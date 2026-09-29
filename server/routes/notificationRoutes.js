@@ -61,19 +61,5 @@ router.post("/unsubscribe", protect, async (req, res) => {
     }
 });
 
-// POST Send Test Push Notification
-router.post("/test", protect, async (req, res) => {
-    try {
-        const webPushAdapter = CommunicationFactory.getService("webpush");
-        const result = await webPushAdapter.sendMessage(req.user._id, {
-            title: "⚡ Nurotra Test Push Notification",
-            body: "Web Push Notifications are working perfectly on Nurotra!",
-            url: "/dashboard"
-        });
-        return res.json(result);
-    } catch (err) {
-        return res.status(500).json({ success: false, error: err.message });
-    }
-});
 
 module.exports = router;

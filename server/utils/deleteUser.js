@@ -26,19 +26,19 @@ async function deleteUsers() {
         console.log('✅ Connected.');
 
         for (const email of emailsToDelete) {
-            console.log(`\n--- Deleting User: ${email} ---`);
+            console.log(`\n--- Deleting User: [REDACTED] ---`);
 
             // 1. Find the user in main collection
             const user = await User.findOne({ email });
             let userId = user ? user._id : null;
 
             if (!userId) {
-                console.log(`ℹ️ User ${email} not found in main collection. Checking Pending...`);
+                console.log(`ℹ️ User [REDACTED] not found in main collection. Checking Pending...`);
                 const pending = await PendingUser.deleteOne({ email });
                 if (pending.deletedCount > 0) {
-                    console.log(`✅ Deleted ${email} from PendingUser collection.`);
+                    console.log(`✅ Deleted [REDACTED] from PendingUser collection.`);
                 } else {
-                    console.log(`❌ User ${email} not found anywhere.`);
+                    console.log(`❌ User [REDACTED] not found anywhere.`);
                 }
                 continue;
             }
@@ -55,7 +55,7 @@ async function deleteUsers() {
                 PendingEntry: await PendingUser.deleteOne({ email: email })
             };
 
-            console.log(`✅ Deletion results for ${email}:`);
+            console.log(`✅ Deletion results for [REDACTED]:`);
             Object.entries(results).forEach(([model, res]) => {
                 console.log(`   - ${model}: ${res.deletedCount} items deleted`);
             });

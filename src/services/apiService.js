@@ -27,6 +27,18 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
+// Securely store user session without PII
+const saveUserSession = (userData) => {
+    if (!userData) return;
+    const safeData = {
+        token: userData.token,
+        _id: userData._id,
+        role: userData.role,
+        onboarding_completed: userData.onboarding_completed
+    };
+    localStorage.setItem("nurotra_user", JSON.stringify(safeData));
+};
+
 // Handle 401 globally
 api.interceptors.response.use(
     (response) => response,
@@ -52,7 +64,7 @@ export const authService = {
     login: async (userData) => {
         const response = await axios.post(`${API_URL}/login`, userData);
         if (response.data) {
-            localStorage.setItem("nurotra_user", JSON.stringify(response.data));
+            saveUserSession(response.data);
         }
         return response.data;
     },
@@ -60,7 +72,7 @@ export const authService = {
     verifyOtp: async (email, otp) => {
         const response = await axios.post(`${API_URL}/verify-otp`, { email, otp });
         if (response.data && response.data.token) {
-            localStorage.setItem("nurotra_user", JSON.stringify(response.data));
+            saveUserSession(response.data);
         }
         return response.data;
     },
@@ -83,10 +95,10 @@ export const authService = {
             },
         };
         const response = await axios.get(`${API_URL}/me`, config);
-        // Ensure we save the full user data including token to local storage
+        // Ensure we save the full user data including token to local storage securely
         if (response.data) {
             const userData = { ...response.data, token };
-            localStorage.setItem("nurotra_user", JSON.stringify(userData));
+            saveUserSession(userData);
             return userData;
         }
         return null;
@@ -96,7 +108,7 @@ export const authService = {
         // Using the api instance which handles the Authorization header automatically
         const response = await api.post("/auth/onboarding", data);
         if (response.data && response.data.token) {
-            localStorage.setItem("nurotra_user", JSON.stringify(response.data));
+            saveUserSession(response.data);
         }
         return response.data;
     }

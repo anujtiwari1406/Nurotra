@@ -139,6 +139,53 @@ class TemporalWorkerService {
             for (const timeTask of warningTasks) {
                 await this.triggerWarning(timeTask);
             }
+            // ---------------------------------------------------------
+            // 3. The Autonomous Crash Recovery Engine (MissionExecution)
+            // ---------------------------------------------------------
+            const MissionExecution = require('../models/MissionExecution');
+            const crashedExecutions = await MissionExecution.find({
+                status: 'FAILED',
+                isResumable: true
+            });
+
+            for (const exec of crashedExecutions) {
+                console.log(`[TemporalWorker] Found crashed execution ${exec._id}. Initiating auto-recovery.`);
+                
+                // Mark as RETRYING so we don't pick it up again immediately
+                exec.status = 'RETRYING';
+                exec.isResumable = false;
+                await exec.save();
+
+                try {
+                    const User = require('../models/User');
+                    const user = await User.findById(exec.userId);
+                    if (user) {
+                        const socketIO = require('../socket/socketHandler').getIO();
+                        const sendUpdate = (phase, content, isThought = false, extra = {}) => {
+                            if (socketIO && exec.chatId) {
+                                socketIO.to(exec.chatId.toString()).emit('orchestra_update', { phase, content, isThought, data: extra });
+                            }
+                        };
+
+                        if (socketIO && exec.chatId) {
+                            sendUpdate('narrative', `Resuming execution from a previous failure...`, true);
+                        }
+                        
+                        // Run in background without awaiting, so it doesn't block the polling loop
+                        orchestratorController.runMission({
+                            prompt: exec.originalPrompt,
+                            history: [],
+                            chatId: exec.chatId,
+                            userId: exec.userId,
+                            sendUpdate,
+                            user: user,
+                            context: { isResumed: true } 
+                        }).catch(err => console.error(`[TemporalWorker] Recovery runMission failed for ${exec._id}:`, err));
+                    }
+                } catch (e) {
+                    console.error(`[TemporalWorker] Error initiating recovery for ${exec._id}:`, e);
+                }
+            }
 
         } catch (error) {
             console.error('[TemporalWorker] Error processing tasks:', error);

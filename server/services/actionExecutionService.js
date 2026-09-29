@@ -866,6 +866,24 @@ const executeStep = async (step, context = {}) => {
         executorKey = "create_meeting";
     }
 
+    // --- IDEMPOTENCY GUARD ---
+    // For non-idempotent actions (emails, creating meetings, sending data), ensure we don't double-execute
+    // if the step is being retried but actually succeeded previously.
+    if (step.idempotencyKey && ['send_email', 'execute_output_delivery', 'create_meeting', 'update_database', 'create_ticket', 'send_alert', 'send_notification'].includes(executorKey)) {
+        const MissionExecution = require('../models/MissionExecution');
+        const execId = step.idempotencyKey.split(':')[0];
+        const stepIndex = parseInt(step.idempotencyKey.split(':')[1], 10);
+        
+        const execRecord = await MissionExecution.findById(execId);
+        if (execRecord) {
+            const stepRecord = execRecord.steps.find(s => s.stepIndex === stepIndex);
+            if (stepRecord && stepRecord.status === 'COMPLETED') {
+                console.log(`[ActionExec] IDEMPOTENCY TRIGGERED: Step ${step.idempotencyKey} was already completed. Returning cached output.`);
+                return stepRecord.outputResult;
+            }
+        }
+    }
+
     const executor = stepExecutors[executorKey] || stepExecutors['default'];
     
     // Decision Engine: Merge inferred values into params if they exist

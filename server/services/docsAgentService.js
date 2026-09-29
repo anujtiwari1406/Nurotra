@@ -22,6 +22,7 @@ const skillLoader = require("./skillLoaderService");
 const qaLoopService = require("./qaLoopService");
 const scriptExecutorService = require("./scriptExecutorService");
 const visionParser = require("./visionParser");
+const cloudExportService = require("./cloudExportService");
 
 /**
  * Docs Agent Service
@@ -85,6 +86,9 @@ const docsAgentService = {
 
             // 1. Ingest Sources
             let sourceContent = resourceContext + orchestrationContext;
+            if (currentDoc && currentDoc.content) {
+                sourceContent += `\n\n### [CURRENT DOCUMENT - THIS IS WHAT YOU ARE EDITING]:\n${currentDoc.content}\n`;
+            }
             if (docIds.length > 0) {
                 const docs = await Document.find({ _id: { $in: docIds } });
                 sourceContent += docs.map(d => `SOURCE [DOC: ${d.name}]:\n${d.content}`).join("\n\n");
@@ -555,22 +559,30 @@ const docsAgentService = {
                   (finalOutput.type === 'ppt' ? 'pptx' : 
                   (finalOutput.type === 'excel' ? 'xlsx' : 'docx')));
 
+            // Upload to S3/Cloudflare R2 instead of saving in MongoDB
+            const s3Key = await cloudExportService.exportAndUpload(document.name, safeType, document.rawStructure);
+
+            const updateData = { 
+                userId: user._id, 
+                documentId: document._id, 
+                fileName: finalOutput.fileName, 
+                fileType: safeType, 
+                size: finalOutput.buffer.length 
+            };
+            
+            if (s3Key) {
+                updateData.s3Key = s3Key;
+                updateData.s3Url = process.env.R2_ENDPOINT ? `${process.env.R2_ENDPOINT}/${process.env.R2_BUCKET_NAME || 'nurotra-workspace'}/${s3Key}` : '';
+            }
+
             await WorkspaceFile.findOneAndUpdate(
                 { userId: user._id, documentId: document._id },
-                { 
-                    userId: user._id, 
-                    documentId: document._id, 
-                    fileName: finalOutput.fileName, 
-                    fileType: safeType, 
-                    fileData: finalOutput.buffer, 
-                    size: finalOutput.buffer.length 
-                },
+                updateData,
                 { upsert: true, new: true }
             );
-            log("[DocsAgent] WorkspaceFile Saved", { 
+            log("[DocsAgent] WorkspaceFile Saved (S3)", { 
                 fileName: finalOutput.fileName, 
-                size: finalOutput.buffer.length,
-                isBuffer: Buffer.isBuffer(finalOutput.buffer)
+                s3Key: s3Key || 'Fell back to on-the-fly'
             });
             }
             

@@ -1,5 +1,8 @@
 # Nurotra AI Labs - Production Deployment Guide
 
+> **⚠️ SECURITY WARNING: Git History Retention**
+> If any API keys, passwords, or secrets were ever hardcoded in the codebase, removing them from the current files is not enough! The original secrets still exist in your Git commit history and can be discovered. **You must immediately rotate and revoke any previously exposed keys or passwords in your provider dashboards.**
+
 This guide outlines the steps required to deploy Nurotra to a production environment. With the recent updates, the codebase dynamically resolves hostnames and configuration endpoints, making it fully ready for custom domains, reverse proxies, and separate frontend/backend hosting.
 
 ---

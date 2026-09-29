@@ -28,9 +28,13 @@ const WorkspaceFileSchema = new mongoose.Schema({
         enum: ['docx', 'xlsx', 'pptx', 'pdf'],
         required: true
     },
-    fileData: {
-        type: Buffer,
-        required: true
+    s3Url: {
+        type: String,
+        required: false
+    },
+    s3Key: {
+        type: String,
+        required: false
     },
     size: {
         type: Number,

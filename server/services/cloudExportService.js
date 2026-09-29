@@ -3,6 +3,8 @@
  * Same Word/Excel/PPT generation logic as localExportService,
  * but returns a Buffer in memory instead of writing to disk.
  */
+const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const {
     Document, Packer, Paragraph, TextRun, HeadingLevel,
@@ -306,6 +308,12 @@ const rescueToFormat = (docData, ext) => {
 
     if (docData.sheets && (!rescued.sheets || !Array.isArray(rescued.sheets) || rescued.sheets.length === 0)) {
         rescued.sheets = docData.sheets;
+    }
+
+    // [CRITICAL FIX]: Bubble up intent context for templating logic
+    if (rescued.intent) {
+        if (rescued.intent.client_context) rescued.client_context = rescued.intent.client_context;
+        if (rescued.intent.galgotias_metadata) rescued.galgotias_metadata = rescued.intent.galgotias_metadata;
     }
 
     if (ext === '.docx') {
@@ -1964,10 +1972,95 @@ const generateBuffer = async (docData, formatOverride) => {
     return { buffer, ext, mimeType, fileName };
 };
 
+
+// ==========================================
+// R2 CLOUD STORAGE INTEGRATION
+// ==========================================
+
+const getS3Client = () => {
+    if (!process.env.R2_ENDPOINT || !process.env.R2_ACCESS_KEY_ID || !process.env.R2_SECRET_ACCESS_KEY) {
+        return null;
+    }
+    return new S3Client({
+        region: 'auto',
+        endpoint: process.env.R2_ENDPOINT,
+        credentials: {
+            accessKeyId: process.env.R2_ACCESS_KEY_ID,
+            secretAccessKey: process.env.R2_SECRET_ACCESS_KEY
+        }
+    });
+};
+
+const exportAndUpload = async (docName, type, rawStructure) => {
+    const s3Client = getS3Client();
+    if (!s3Client) {
+        console.warn('[CloudExport] R2 credentials not provided, falling back to on-the-fly generation');
+        return null; // Return null so the system knows to fallback to old behavior
+    }
+
+    let buffer;
+    
+    // Bubble up intent manually if it exists for direct generator calls
+    const intentData = rawStructure.intent || {};
+    const client_context = intentData.client_context || rawStructure.client_context;
+    const galgotias_metadata = intentData.galgotias_metadata || rawStructure.galgotias_metadata;
+
+    const baseData = { 
+        ...rawStructure, 
+        client_context, 
+        galgotias_metadata 
+    };
+
+    if (type === 'docx' || type === 'doc' || type === 'word') {
+        type = 'docx';
+        buffer = await generateWordBuffer({ ...baseData, sections: rawStructure.sections || rawStructure.slides || [] });
+    } else if (type === 'pptx' || type === 'ppt') {
+        type = 'pptx';
+        buffer = await generatePPTBuffer({ ...baseData, slides: rawStructure.slides || [] });
+    } else if (type === 'xlsx' || type === 'excel') {
+        type = 'xlsx';
+        buffer = await generateExcelBuffer({ ...baseData, sheets: rawStructure.sheets || [] });
+    } else {
+        type = 'docx';
+        buffer = await generateWordBuffer({ ...baseData, sections: rawStructure.sections || rawStructure.slides || [] });
+    }
+
+    const key = `workspace/${Date.now()}-${docName.replace(/[^a-zA-Z0-9]/g, '_')}.${type}`;
+    const bucket = process.env.R2_BUCKET_NAME || 'nurotra-workspace';
+    
+    const command = new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: type === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' 
+            : type === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    
+    await s3Client.send(command);
+    console.log(`[CloudExport] Successfully uploaded ${key} to R2 bucket ${bucket}`);
+    return key;
+};
+
+const generateSignedUrl = async (key) => {
+    if (!key) return null;
+    const s3Client = getS3Client();
+    if (!s3Client) return null;
+    
+    const bucket = process.env.R2_BUCKET_NAME || 'nurotra-workspace';
+    const command = new GetObjectCommand({ Bucket: bucket, Key: key });
+    
+    // URL expires in 1 hour
+    return await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+};
+
 module.exports = {
     generateBuffer,
     generateWordBuffer,
     generateExcelBuffer,
     generatePPTBuffer,
-    generatePDFBuffer
+    generatePDFBuffer,
+    exportAndUpload,
+    generateSignedUrl
 };
+

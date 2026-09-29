@@ -9,11 +9,23 @@ export function AuthProvider({ children }) {
 
     // Load session on mount
     useEffect(() => {
-        const storedUser = localStorage.getItem("nurotra_user");
-        if (storedUser) {
-            setUser(JSON.parse(storedUser));
-        }
-        setLoading(false);
+        const loadSession = async () => {
+            const storedUser = localStorage.getItem("nurotra_user");
+            if (storedUser) {
+                const parsed = JSON.parse(storedUser);
+                setUser(parsed); // Set partial immediately for guards
+                if (parsed.token) {
+                    try {
+                        const fullUser = await authService.getMe(parsed.token);
+                        if (fullUser) setUser(fullUser);
+                    } catch (e) {
+                        console.error("Session restore failed", e);
+                    }
+                }
+            }
+            setLoading(false);
+        };
+        loadSession();
     }, []);
 
     const login = async (email, password) => {
@@ -63,7 +75,13 @@ export function AuthProvider({ children }) {
     const updateUser = (updates) => {
         setUser(prev => {
             const updated = { ...prev, ...updates };
-            localStorage.setItem("nurotra_user", JSON.stringify(updated));
+            const safeData = {
+                token: updated.token,
+                _id: updated._id,
+                role: updated.role,
+                onboarding_completed: updated.onboarding_completed
+            };
+            localStorage.setItem("nurotra_user", JSON.stringify(safeData));
             return updated;
         });
     };

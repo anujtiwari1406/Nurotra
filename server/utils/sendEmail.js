@@ -14,7 +14,7 @@ const sendEmail = async (options) => {
     const fromEmail = process.env.EMAIL_FROM || "onboarding@resend.dev";
 
     try {
-        console.log(`Resend: Attempting to send email to ${options.email} from ${fromEmail}...`);
+        console.log(`Resend: Attempting to send email to [REDACTED] from ${fromEmail}...`);
 
         const { data, error } = await resend.emails.send({
             from: fromEmail,

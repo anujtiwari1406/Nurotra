@@ -303,35 +303,6 @@ const getMe = async (req, res) => {
     }
 }
 
-// @desc    Test Email Sending (Resend)
-// @route   GET /api/auth/test-email/:email
-// @access  Public
-const testEmail = async (req, res) => {
-    const { email } = req.params;
-
-    try {
-        console.log(`Debug: Sending test email to ${email} via Resend...`);
-
-        // Use the sendEmail utility which now uses Resend
-        const result = await sendEmail({
-            email,
-            subject: "Resend API Test",
-            message: "<h1>It Works!</h1><p>This is a test email sent via Resend API from your Nurotra app.</p>"
-        });
-
-        res.status(200).json({
-            message: "Test email sent successfully via Resend",
-            result
-        });
-    } catch (error) {
-        console.error("Test Email Failed:", error);
-        res.status(500).json({
-            message: "Test email failed",
-            error: error.message,
-            stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-        });
-    }
-};
 
 // @desc    Submit onboarding profile data
 // @route   POST /api/auth/onboarding
@@ -422,4 +393,38 @@ const preflightCheck = async (req, res) => {
     }
 };
 
-module.exports = { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding, preflightCheck };
+// @desc    Delete current user and all associated data
+// @route   DELETE /api/auth/me
+// @access  Private
+const deleteMe = async (req, res) => {
+    try {
+        const userId = req.user._id;
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        const Chat = require("../models/Chat");
+        const Message = require("../models/Message");
+        const Deliverable = require("../models/Deliverable");
+        const NuroMemory = require("../models/NuroMemory");
+
+        // Delete all associated data
+        await Promise.all([
+            User.deleteOne({ _id: userId }),
+            Brand.deleteMany({ userId: userId }),
+            Influencer.deleteMany({ userId: userId }),
+            Deliverable.deleteMany({ userId: userId }),
+            NuroMemory.deleteMany({ userId: userId }),
+            Message.deleteMany({ sender: userId }),
+            Chat.deleteMany({ users: userId }),
+            PendingUser.deleteOne({ email: user.email })
+        ]);
+
+        res.status(200).json({ message: "Account and all associated data successfully deleted" });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+module.exports = { registerUser, loginUser, getMe, verifyOtp, resendOtp, submitOnboarding, preflightCheck, deleteMe };

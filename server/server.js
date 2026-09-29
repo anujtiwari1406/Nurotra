@@ -1,6 +1,19 @@
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
+// [SECURITY] Strict Environment Variable Validation
+const requiredEnvVars = [
+    "MONGO_URI",
+    "JWT_SECRET",
+    "PORT"
+];
+
+const missingEnvVars = requiredEnvVars.filter(envVar => !process.env[envVar]);
+if (missingEnvVars.length > 0) {
+    console.error(`\n[CRITICAL] Application failed to start due to missing environment variables: ${missingEnvVars.join(", ")}`);
+    process.exit(1);
+}
+
 // [FIX] Force default timezone to IST (Asia/Kolkata) for production servers that default to UTC.
 // This ensures that LLM temporal context and JS date math aligns with the user's local time.
 process.env.TZ = process.env.TZ || "Asia/Kolkata";
@@ -8,6 +21,7 @@ const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 
 const helmet = require("helmet");
 const compression = require("compression");
@@ -62,9 +76,24 @@ require("./socket/socketHandler")(io);
 app.set("socketio", io);
 
 // ─── Express Middleware ───
+// [SECURITY] Strict Helmet Configuration
 app.use(helmet({
-    contentSecurityPolicy: false,
-    crossOriginEmbedderPolicy: false
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            imgSrc: ["'self'", "data:", "https:"],
+            connectSrc: ["'self'", "https:", "wss:"],
+            fontSrc: ["'self'", "https:", "data:"],
+            objectSrc: ["'none'"],
+            upgradeInsecureRequests: [],
+        },
+    },
+    hsts: { maxAge: 31536000, includeSubDomains: true, preload: true }, // 1 Year
+    frameguard: { action: "deny" }, // X-Frame-Options: DENY
+    xContentTypeOptions: true,      // X-Content-Type-Options: nosniff
+    crossOriginEmbedderPolicy: false // Set false if it blocks external assets
 }));
 app.use(compression());
 app.use(express.json({ limit: '200mb' }));
@@ -148,13 +177,18 @@ app.use("/api/action-agent", require("./routes/actionAgentRoutes"));
 app.use("/api/actions", require("./routes/actionRoutes"));
 app.use("/api/external", require("./routes/communicationWebhookRoutes"));
 
-// Global Error Handler
+// [SECURITY] Global Error Handler with Correlation IDs
 app.use((err, req, res, next) => {
+    const correlationId = `req-${crypto.randomUUID()}`;
+    
+    // Log the detailed error with the correlation ID server-side
+    console.error(`[ERROR] Correlation ID: ${correlationId} | Route: ${req.method} ${req.url}`);
     console.error(err.stack);
-    res.status(500).json({
-        message: process.env.NODE_ENV === "production"
-            ? "An internal server error occurred."
-            : err.message
+
+    // Send generic error response to client to prevent leaking stack traces or internal paths
+    res.status(err.status || 500).json({
+        message: "An internal server error occurred.",
+        correlationId: correlationId
     });
 });
 

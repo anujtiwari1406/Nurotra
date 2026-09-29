@@ -2,20 +2,44 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const { storage } = require('../config/cloudinary');
-const upload = multer({ storage });
+const fileFilter = (req, file, cb) => {
+    // SECURITY: Strictly allow only safe document and image formats
+    const allowedMimeTypes = [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain'
+    ];
+
+    if (allowedMimeTypes.includes(file.mimetype)) {
+        cb(null, true);
+    } else {
+        cb(new Error(`Invalid file type: ${file.mimetype}. Only images, PDFs, and Office documents are allowed.`), false);
+    }
+};
+
+const upload = multer({ 
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+    fileFilter 
+});
 const { protect } = require('../middleware/authMiddleware');
 const { parseDocument } = require('../utils/documentParser');
 const Document = require('../models/Document');
 
 // Debug wrapper or middleware logging
 router.post('/', protect, (req, res, next) => {
-    console.log("DEBUG: Upload request received at /api/upload");
-    console.log("DEBUG: Headers:", req.headers['content-type']);
     next();
 }, (req, res, next) => {
     upload.single('file')(req, res, function (err) {
         if (err) {
-            console.error("DEBUG: Multer/Cloudinary Error:", err);
             return res.status(500).json({
                 message: 'Multer/Upload error',
                 error: err.message
@@ -24,7 +48,6 @@ router.post('/', protect, (req, res, next) => {
         next();
     });
 }, async (req, res) => {
-    console.log("DEBUG: Multer finished processing");
     if (!req.file) {
         return res.status(400).json({ message: 'No file uploaded' });
     }

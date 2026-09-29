@@ -12,8 +12,6 @@ router.post("/extension/result", extensionBridgeController.extensionResult);
 router.post("/extension/frame", extensionBridgeController.extensionFrame);
 router.post("/extension/solve", extensionBridgeController.extensionSolve);
 
-// --- Test execution without auth ---
-router.post("/test-execute", actionAgentController.executeCommand);
 
 // Apply protect middleware to all other action agent routes
 router.use(protect);

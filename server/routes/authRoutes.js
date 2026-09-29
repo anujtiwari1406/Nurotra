@@ -1,14 +1,23 @@
 const express = require("express");
 const router = express.Router();
-const { registerUser, loginUser, getMe, verifyOtp, resendOtp, testEmail, submitOnboarding, preflightCheck } = require("../controllers/authController");
+const { registerUser, loginUser, getMe, verifyOtp, resendOtp, submitOnboarding, preflightCheck, deleteMe } = require("../controllers/authController");
+const rateLimit = require("express-rate-limit");
 
-router.post("/register", registerUser);
-router.post("/login", loginUser);
-router.post("/verify-otp", verifyOtp);
-router.post("/resend-otp", resendOtp);
-router.get("/test-email/:email", testEmail);
+// [SECURITY] Rate Limiting for Authentication Endpoints
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 20, // Limit each IP to 20 auth requests per `window`
+    message: "Too many authentication attempts from this IP, please try again after 15 minutes",
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 router.post("/preflight", preflightCheck); // Public role-gate check (runs before auth)
 
+router.post("/register", authLimiter, registerUser);
+router.post("/login", authLimiter, loginUser);
+router.post("/verify-otp", authLimiter, verifyOtp);
+router.post("/resend-otp", authLimiter, resendOtp);
 // Google Auth
 const passport = require("passport");
 const jwt = require("jsonwebtoken");
@@ -65,6 +74,7 @@ router.get(
 const { protect } = require("../middleware/authMiddleware");
 // const { registerUser, loginUser, getMe } = require("../controllers/authController"); // Already imported
 router.get("/me", protect, getMe);
+router.delete("/me", protect, deleteMe);
 router.post("/onboarding", protect, submitOnboarding);
 
 module.exports = router;
