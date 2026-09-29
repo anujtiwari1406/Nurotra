@@ -7,6 +7,7 @@ import SmartInboxWidget from './SmartInboxWidget';
 import { useAuth } from '../../context/AuthContext';
 import { useWebPush } from '../../hooks/useWebPush';
 import { API_BASE_URL } from '../../config';
+import NurotraLogo from '../../assets/NurotraLogo.png';
 import '../../styles/orchestrator.css'; 
 import '../../styles/header.css';
 
@@ -147,7 +148,7 @@ const OrchestratorLayout = () => {
                  alignItems: 'center'
                }}
             >
-               <motion.span variants={charVariants} style={{ marginRight: '8px', color: '#a855f7' }}>✦</motion.span>
+               <motion.img src={NurotraLogo} alt="Nurotra Logo" variants={charVariants} style={{ height: '32px', marginRight: '8px' }} />
                {"NUROTRA".split('').map((char, index) => (
                  <motion.span key={index} variants={charVariants}>{char}</motion.span>
                ))}

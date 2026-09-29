@@ -78,9 +78,10 @@ const SmartInboxWidget = () => {
     };
 
     return (
-        <div style={{ position: 'absolute', top: '60px', right: '20px', zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+        <div className="smart-inbox-wrapper" style={{ position: 'absolute', top: '60px', right: '20px', zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
             {/* Toggle Button */}
             <button 
+                className="smart-inbox-toggle"
                 onClick={() => setIsOpen(!isOpen)}
                 style={{
                     background: 'rgba(15, 15, 20, 0.8)', backdropFilter: 'blur(10px)',
@@ -98,6 +99,7 @@ const SmartInboxWidget = () => {
             <AnimatePresence>
                 {isOpen && (
                     <motion.div
+                        className="smart-inbox-panel"
                         initial={{ opacity: 0, y: -10, scale: 0.95 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -10, scale: 0.95 }}
