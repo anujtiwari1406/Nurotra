@@ -1247,3 +1247,61 @@
 .text-green { color: #36b37e; }
 .text-purple { color: #9747ff; }
 .text-red { color: #ff5630; }
+
+/* ------------------------------------------------ */
+/* MOBILE RESPONSIVE COMMUNICATION AGENT           */
+/* ------------------------------------------------ */
+
+.comm-mobile-nav {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .comm-agent-layout {
+        flex-direction: column;
+    }
+
+    .comm-mobile-nav {
+        display: flex;
+        justify-content: space-around;
+        background: #000;
+        border-bottom: 1px solid rgba(255,255,255,0.1);
+        padding: 10px 0;
+        z-index: 50;
+        flex: 0 0 auto;
+    }
+
+    .mobile-nav-btn {
+        background: transparent;
+        border: none;
+        color: #888;
+        padding: 5px 15px;
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    .mobile-nav-btn.active {
+        color: #fff;
+        border-bottom: 2px solid var(--accent-1);
+    }
+
+    .comm-sidebar,
+    .comm-main,
+    .comm-chat-panel {
+        display: none !important;
+        flex: 1 1 auto !important;
+        width: 100% !important;
+    }
+
+    .comm-sidebar.active-mobile,
+    .comm-main.active-mobile,
+    .comm-chat-panel.active-mobile {
+        display: flex !important;
+    }
+
+    .comm-sidebar {
+        transform: none !important;
+        position: relative !important;
+        max-width: 100% !important;
+    }
+}

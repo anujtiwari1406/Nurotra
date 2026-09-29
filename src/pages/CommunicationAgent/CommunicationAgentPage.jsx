@@ -130,6 +130,7 @@ const CommunicationAgentPage = () => {
   const [inputText, setInputText] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeMobileScreen, setActiveMobileScreen] = useState('menu'); // 'menu', 'content', 'chat'
   const chatScrollRef = useRef(null);
   
   // Real dynamic states for the 10 capabilities
@@ -495,8 +496,30 @@ const CommunicationAgentPage = () => {
 
   return (
     <div className={`comm-agent-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      {/* Mobile Navigation */}
+      <div className="mobile-nav action-mobile-nav comm-mobile-nav">
+        <button
+          onClick={() => setActiveMobileScreen('menu')}
+          className={`mobile-nav-btn ${activeMobileScreen === 'menu' ? 'active' : ''}`}
+        >
+          Menu
+        </button>
+        <button
+          onClick={() => setActiveMobileScreen('content')}
+          className={`mobile-nav-btn ${activeMobileScreen === 'content' ? 'active' : ''}`}
+        >
+          Content
+        </button>
+        <button
+          onClick={() => setActiveMobileScreen('chat')}
+          className={`mobile-nav-btn ${activeMobileScreen === 'chat' ? 'active' : ''}`}
+        >
+          Chat
+        </button>
+      </div>
+
       {/* Sidebar - MONOCHROMATIC STYLE */}
-      <aside className={`comm-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      <aside className={`comm-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${activeMobileScreen === 'menu' ? 'active-mobile' : ''}`}>
         <div className="sidebar-header">
           <button className="menu-btn" onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
             <Menu size={20} />
@@ -562,7 +585,7 @@ const CommunicationAgentPage = () => {
       </aside>
 
       {/* Main Content */}
-      <main className="comm-main">
+      <main className={`comm-main ${activeMobileScreen === 'content' ? 'active-mobile' : ''}`}>
         <header className="comm-header">
           <h2 className="title-execution">
             <Zap size={28} className="icon-lightning" /> 
@@ -692,7 +715,7 @@ const CommunicationAgentPage = () => {
       </main>
 
       {/* Right Chat Panel */}
-      <div className="comm-chat-panel">
+      <div className={`comm-chat-panel ${activeMobileScreen === 'chat' ? 'active-mobile' : ''}`}>
         <div className="chat-header">
            <div className="chat-header-left">
              <Zap size={18} className="icon-brand" />

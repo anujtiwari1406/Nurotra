@@ -179,31 +179,65 @@
 @media (max-width: 768px) {
   .auth-container {
     padding: 16px;
-    justify-content: center;
+    justify-content: flex-start;
+    overflow-x: hidden;
   }
 
   .auth-top {
     width: 100%;
     margin-bottom: 20px;
+    padding: 0 10px;
   }
 
-  .auth-card {
-    margin-top: 10px;
-    max-width: 100%;
-    padding: 24px;
-    width: 100% !important;
-  }
-
-  .auth-title {
-    font-size: 24px;
+  .auth-logo-wrap {
+    margin-top: 20px;
   }
 
   .auth-logo {
     width: 80px;
   }
 
+  .auth-title {
+    font-size: 24px;
+    margin-top: 10px;
+  }
+
+  .auth-card {
+    margin-top: 20px;
+    max-width: 100%;
+    padding: 24px 20px;
+    width: 100% !important;
+    border-radius: 12px;
+    box-sizing: border-box;
+  }
+
+  .auth-input {
+    padding: 14px 16px;
+    font-size: 16px; /* Prevents iOS zooming */
+    margin-bottom: 12px;
+    box-sizing: border-box;
+  }
+
+  .auth-btn, .btn-google {
+    padding: 12px 16px;
+    font-size: 16px;
+  }
+
   .auth-glow {
     display: none;
     /* improve performance on mobile */
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 20px 16px;
+    border-width: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  
+  :root[data-theme="dark"] .auth-card {
+    background: transparent;
   }
 }

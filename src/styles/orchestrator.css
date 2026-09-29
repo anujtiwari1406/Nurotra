@@ -276,6 +276,8 @@
   position: relative;
   overflow: hidden;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .intent-btn:hover {
@@ -503,4 +505,120 @@
   border-radius: 4px;
   font-family: 'Fira Code', monospace;
   font-size: 0.9em;
+}
+
+/* ------------------------------------------------ */
+/* MOBILE RESPONSIVE ORCHESTRATOR                  */
+/* ------------------------------------------------ */
+
+@media (max-width: 768px) {
+  /* Sidebar Overlay Mode */
+  .orchestrator-sidebar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    z-index: 101; /* Above overlay */
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.5);
+  }
+
+  .orchestrator-main {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sidebar-mobile-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 100;
+    backdrop-filter: blur(2px);
+  }
+
+  .orchestrator-header {
+    padding: 0 10px;
+  }
+
+  .orchestrator-header .operate-agents-btn {
+    padding: 0.4rem 0.6rem;
+    font-size: 0.8rem;
+    margin-right: 0.5rem;
+  }
+
+  /* Chat Area Shrink */
+  .orchestrator-chat-area {
+    padding: 1rem 0.5rem;
+    overflow-x: hidden;
+  }
+
+  .orchestrator-empty-state {
+    padding: 20px 10px !important;
+  }
+
+  .hero-greeting {
+    font-size: 1.8rem !important;
+  }
+
+  .hero-sub {
+    font-size: 2.2rem !important;
+    margin-bottom: 40px !important;
+  }
+
+  .feature-roadmap li {
+    font-size: 0.95rem !important;
+    align-items: flex-start !important;
+  }
+
+  .greeting-container h1 {
+    font-size: 1.8rem !important;
+  }
+
+  .greeting-container p {
+    font-size: 0.9rem !important;
+  }
+
+  .user-prompt-bubble {
+    padding: 1rem;
+    max-width: 95%;
+  }
+
+  .master-input-wrapper {
+    padding: 10px !important;
+  }
+
+  .hide-on-mobile {
+    display: none !important;
+  }
+
+  .show-on-mobile {
+    display: inline !important;
+  }
+
+  /* Make intent buttons scrollable horizontally instead of cramping */
+  .master-input-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .action-row-left {
+    overflow-x: auto;
+    width: 100%;
+    padding-bottom: 5px;
+  }
+  
+  .action-row-left::-webkit-scrollbar {
+    height: 4px;
+  }
+  
+  .action-row-left::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+  }
+
+  .logo-container span:not(:first-child) {
+    display: none !important;
+  }
 }

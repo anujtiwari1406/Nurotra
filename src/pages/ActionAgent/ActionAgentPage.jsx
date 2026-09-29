@@ -41,6 +41,7 @@ const ActionAgentPage = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [pastWorkflows, setPastWorkflows] = useState([]);
     const [activeWorkflowId, setActiveWorkflowId] = useState(null);
+    const [activeMobileScreen, setActiveMobileScreen] = useState('chat'); // chat, execution, logs
     const [chatMessages, setChatMessages] = useState([]);
     const chatEndRef = useRef(null);
     const logsEndRef = useRef(null);
@@ -789,11 +790,33 @@ const ActionAgentPage = () => {
             </div>
 
             <div ref={containerRef} className="action-split-layout">
+                {/* Mobile Navigation */}
+                <div className="mobile-nav action-mobile-nav">
+                    <button
+                        onClick={() => setActiveMobileScreen('chat')}
+                        className={`mobile-nav-btn ${activeMobileScreen === 'chat' ? 'active' : ''}`}
+                    >
+                        Chat
+                    </button>
+                    <button
+                        onClick={() => setActiveMobileScreen('execution')}
+                        className={`mobile-nav-btn ${activeMobileScreen === 'execution' ? 'active' : ''}`}
+                    >
+                        Execution
+                    </button>
+                    <button
+                        onClick={() => setActiveMobileScreen('logs')}
+                        className={`mobile-nav-btn ${activeMobileScreen === 'logs' ? 'active' : ''}`}
+                    >
+                        Logs
+                    </button>
+                </div>
+
                 <div
-                    className="action-left-pane-split"
-                    style={{ width: `${leftPaneWidth}%`, display: 'flex' }}
+                    className={`action-left-pane-split ${activeMobileScreen === 'execution' || activeMobileScreen === 'logs' ? 'active-mobile' : ''}`}
+                    style={{ width: window.innerWidth > 768 ? `${leftPaneWidth}%` : '100%', display: 'flex' }}
                 >
-                    <div className={`execution-monitor-section ${activeTasks[0]?.metadata?.continuation ? 'deep-dive' : ''}`} style={{ height: `${topPaneHeight}%`, flex: 'none' }}>
+                    <div className={`execution-monitor-section ${activeTasks[0]?.metadata?.continuation ? 'deep-dive' : ''} ${activeMobileScreen === 'execution' || window.innerWidth > 768 ? 'active-mobile' : 'hidden-mobile'}`} style={{ height: window.innerWidth > 768 ? `${topPaneHeight}%` : '100%', flex: 'none' }}>
                         <div className="terminal-header">
                             <Activity size={12} /> 
                             <span style={{ marginLeft: 8 }}>
@@ -956,11 +979,12 @@ const ActionAgentPage = () => {
                     </div>
 
                     <div
-                        className="pane-divider-vert"
+                        className={`pane-divider-vert hidden-mobile`}
+                        style={{ display: window.innerWidth > 768 ? 'flex' : 'none' }}
                         onMouseDown={() => setIsResizingVert(true)}
                     />
 
-                    <div className="micro-logs-section" style={{ flex: 1 }}>
+                    <div className={`micro-logs-section ${activeMobileScreen === 'logs' || window.innerWidth > 768 ? 'active-mobile' : 'hidden-mobile'}`} style={{ flex: window.innerWidth > 768 ? 1 : 'none', height: window.innerWidth > 768 ? 'auto' : '100%' }}>
                         <div className="terminal-header">
                             <Terminal size={12} /> Task Activity Feed
                         </div>
@@ -985,12 +1009,12 @@ const ActionAgentPage = () => {
                 </div>
 
                 <div
-                    className="pane-divider"
-                    style={{ display: 'flex' }}
+                    className={`pane-divider hidden-mobile`}
+                    style={{ display: window.innerWidth > 768 ? 'flex' : 'none' }}
                     onMouseDown={() => setIsResizing(true)}
                 />
 
-                <div className="action-right-pane-split">
+                <div className={`action-right-pane-split ${activeMobileScreen === 'chat' ? 'active-mobile' : ''}`}>
                     <div className="command-center">
                         <div style={{ padding: '16px 24px', borderBottom: '1px solid #111', display: 'flex', alignItems: 'center', gap: 12 }}>
                             <button className="hamburger-btn" onClick={() => setIsSidebarOpen(!isSidebarOpen)}>

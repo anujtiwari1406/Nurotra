@@ -117,6 +117,14 @@ const OrchestratorLayout = () => {
         </div>
       </div>
 
+      {/* Mobile Sidebar Overlay */}
+      {isSidebarOpen && (
+        <div 
+          className="sidebar-mobile-overlay" 
+          onClick={closeSidebar}
+        ></div>
+      )}
+
       {/* Main Container */}
       <div className="orchestrator-main">
         {/* Thin Header */}
@@ -126,6 +134,7 @@ const OrchestratorLayout = () => {
               <Menu size={24} />
             </button>
             <motion.div
+               className="logo-container"
                variants={typeWriterVariants}
                initial="hidden"
                animate="visible"
@@ -173,6 +182,7 @@ const OrchestratorLayout = () => {
               }}
             >
               {isSubscribed ? <BellRing size={16} /> : <Bell size={16} />}
+              <span className="hide-on-mobile">
               {pushLoading
                 ? 'Connecting...'
                 : isSubscribed
@@ -180,6 +190,7 @@ const OrchestratorLayout = () => {
                 : pushError === 'stale'
                 ? '⚠ Click Again to Activate'
                 : 'Enable Push Alerts'}
+              </span>
             </button>
           )}
 
@@ -194,7 +205,7 @@ const OrchestratorLayout = () => {
                 fontWeight: '600'
               }}
             >
-              🛡️ Admin Control Room
+              🛡️ <span className="hide-on-mobile">Admin Control Room</span>
             </button>
           )}
 
@@ -202,7 +213,8 @@ const OrchestratorLayout = () => {
             className="operate-agents-btn"
             onClick={() => navigate('/agents')}
           >
-            Operate agents separately
+            <span className="hide-on-mobile">Operate agents separately</span>
+            <span className="show-on-mobile" style={{ display: 'none' }}>Agents</span>
           </button>
           
           <div

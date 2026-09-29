@@ -43,6 +43,7 @@ const TimeAgentPage = () => {
     const [lastPlanning, setLastPlanning] = useState(null);
     const [leftView, setLeftView] = useState('calendar'); // 'calendar' or 'tracker'
     const [trackerSubView, setTrackerSubView] = useState('agents'); // 'agents' or 'users'
+    const [activeMobileScreen, setActiveMobileScreen] = useState('calendar'); // 'calendar', 'chat', 'logs'
 
     // Data State
     const [tasks, setTasks] = useState([]);
@@ -508,9 +509,31 @@ const TimeAgentPage = () => {
                 <div className="ta-bg-orb ta-bg-orb--purple" />
             </div>
 
+            {/* Mobile Navigation */}
+            <div className="mobile-nav action-mobile-nav ta-mobile-nav">
+                <button
+                    onClick={() => setActiveMobileScreen('calendar')}
+                    className={`mobile-nav-btn ${activeMobileScreen === 'calendar' ? 'active' : ''}`}
+                >
+                    Calendar
+                </button>
+                <button
+                    onClick={() => setActiveMobileScreen('chat')}
+                    className={`mobile-nav-btn ${activeMobileScreen === 'chat' ? 'active' : ''}`}
+                >
+                    Chat
+                </button>
+                <button
+                    onClick={() => setActiveMobileScreen('logs')}
+                    className={`mobile-nav-btn ${activeMobileScreen === 'logs' ? 'active' : ''}`}
+                >
+                    Logs
+                </button>
+            </div>
+
             <main className="ta-workspace">
                 {/* LEFT PANEL: Calendar */}
-                <div className="ta-calendar-panel" style={{ width: `${calendarWidth}%` }}>
+                <div className={`ta-calendar-panel ${activeMobileScreen === 'calendar' ? 'active-mobile' : ''}`} style={{ width: window.innerWidth > 768 ? `${calendarWidth}%` : '100%' }}>
                     <div className="ta-calendar-inner">
                         <header className="ta-cal-header">
                             <div>
@@ -723,14 +746,15 @@ const TimeAgentPage = () => {
 
                 {/* RESIZER */}
                 <div
-                    className={`ta-resizer ${isResizing ? 'ta-resizer--active' : ''}`}
+                    className={`ta-resizer hidden-mobile`}
+                    style={{ display: window.innerWidth > 768 ? 'block' : 'none' }}
                     onMouseDown={() => { setIsResizing(true); document.body.style.cursor = 'col-resize'; }}
                 >
                     <div className="ta-resizer__line" />
                 </div>
 
                 {/* RIGHT PANEL */}
-                <div className="ta-chat-panel">
+                <div className={`ta-chat-panel ${activeMobileScreen === 'chat' ? 'active-mobile' : ''}`}>
                     <div className="ta-chat-header">
                         <div className="ta-chat-header__left">
                             <div className="ta-chat-header__icon">
@@ -923,8 +947,8 @@ const TimeAgentPage = () => {
                 </div >
 
                 {/* MONITOR */}
-                < div
-                    className={`ta-monitor ${isSyncExpanded ? 'ta-monitor--expanded' : 'ta-monitor--collapsed'}`}
+                <div
+                    className={`ta-monitor ${activeMobileScreen === 'logs' ? 'active-mobile' : 'hidden-mobile'} ${isSyncExpanded ? 'ta-monitor--expanded' : 'ta-monitor--collapsed'}`}
                     onMouseEnter={() => setIsSyncExpanded(true)}
                     onMouseLeave={() => setIsSyncExpanded(false)}
                 >

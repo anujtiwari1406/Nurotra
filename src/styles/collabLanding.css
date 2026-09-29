@@ -222,3 +222,53 @@
   border-radius: 50%;
   object-fit: cover;
 }
+
+/* ------------------------------------------------ */
+/* MOBILE RESPONSIVE COLLAB                        */
+/* ------------------------------------------------ */
+@media (max-width: 768px) {
+  .collab-top {
+    margin-bottom: 10px;
+  }
+  
+  .collab-top-right {
+    margin-right: 10px;
+    gap: 8px;
+  }
+
+  .back-btn {
+    margin-left: 10px;
+    margin-top: 10px;
+    padding: 6px 14px;
+    font-size: 0.85rem;
+  }
+
+  .collab-hero-logo {
+    width: 80px;
+  }
+
+  .collab-hero-title {
+    font-size: 24px;
+  }
+
+  .collab-title {
+    font-size: clamp(24px, 7vw, 32px);
+  }
+
+  .collab-sub {
+    font-size: 16px;
+    padding: 0 10px;
+  }
+
+  .collab-actions {
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    padding: 0 20px;
+  }
+
+  .big-btn {
+    width: 100%;
+    max-width: 300px;
+  }
+}

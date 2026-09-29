@@ -143,7 +143,7 @@ async function resolveGroupContacts(userId, groupAlias) {
         groups: new RegExp('^' + trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i')
     }).lean();
     if (groupContacts.length > 0) {
-        console.log(`[CommService] Resolved group "${trimmed}" → ${groupContacts.length} contacts: ${groupContacts.map(c => c.email).join(', ')}`);
+        console.log(`[CommService] Resolved group "${trimmed}" → ${groupContacts.length} contacts: [REDACTED]`);
         return groupContacts.map(c => c.email).filter(Boolean);
     }
     return null;
@@ -200,7 +200,7 @@ async function resolveRecipient(userId, alias) {
         contact = await Contact.findOne({ userId, email: inferredEmail });
         if (contact) return contact;
         
-        console.log(`[CommService] Resolving bare username "${lowerAlias}" as Gmail: ${inferredEmail}`);
+        console.log(`[CommService] Resolving bare username "${lowerAlias}" as Gmail: [REDACTED]`);
         return {
             name: lowerAlias,
             email: inferredEmail,
@@ -239,7 +239,7 @@ async function dispatchOutput(userId, deliveryData) {
                 documentId: new mongoose.Types.ObjectId(docId) 
             });
             
-            if (wsFile) {
+            if (wsFile && wsFile.fileData) {
                 const getMimeType = (ext) => {
                     const map = {
                         'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -474,7 +474,7 @@ async function executeSendMessage(userId, data) {
             results.push({ recipient, status: "sent", messageId: msg._id });
 
         } catch (err) {
-            console.error(`[CommService] Email to ${recipient} failed:`, err.message);
+            console.error(`[CommService] Email to [REDACTED] failed:`, err.message);
 
             // Log failed message for retry
             await CommMessage.create({
@@ -973,7 +973,7 @@ async function manageContacts(userId, data, rawPrompt = "") {
         const found = rawPrompt.match(EMAIL_REGEX) || [];
         if (found.length > 0) {
             contacts = found.map(email => ({ email: email.toLowerCase().trim() }));
-            console.log(`[CommService] [FIX] Auto-extracted ${contacts.length} emails from prompt for group "${group_name}": ${found.join(', ')}`);
+            console.log(`[CommService] [FIX] Auto-extracted ${contacts.length} emails from prompt for group "${group_name}": [REDACTED]`);
         }
     }
 
@@ -1021,7 +1021,7 @@ async function manageContacts(userId, data, rawPrompt = "") {
             );
             added.push(contact);
         } catch (err) {
-            console.error(`[CommService] Failed to add contact ${c.email}:`, err.message);
+            console.error(`[CommService] Failed to add contact [REDACTED]:`, err.message);
         }
     }
 
@@ -1418,10 +1418,10 @@ async function processMessage(userId, prompt, history = [], context = null) {
                     if (!data.recipients) data.recipients = [];
                     if (!data.recipients.includes(res.data.email)) {
                         data.recipients.push(res.data.email);
-                        console.log(`[CommService] Resolved recipient from Resource: ${res.data.email}`);
+                        console.log(`[CommService] Resolved recipient from Resource: [REDACTED]`);
                     }
                 } else {
-                    console.log(`[CommService] Skipping resource contact "${res.data.email}" — LLM already resolved a valid recipient.`);
+                    console.log(`[CommService] Skipping resource contact "[REDACTED]" — LLM already resolved a valid recipient.`);
                 }
             }
             // resolve context from file resources
@@ -1485,7 +1485,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
             if (groupEmails && groupEmails.length > 0) {
                 data.recipients = groupEmails;
                 delete data.recipient_alias; // Clean up the alias since we now have real emails
-                console.log(`[CommService] [GROUP EXPAND] "${aliasToCheck}" → [${groupEmails.join(', ')}]`);
+                console.log(`[CommService] [GROUP EXPAND] "${aliasToCheck}" → [[REDACTED]]`);
             }
         }
     }
