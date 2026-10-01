@@ -2000,30 +2000,25 @@ const exportAndUpload = async (docName, type, rawStructure) => {
 
     let buffer;
     
+    if (type === 'doc' || type === 'word') type = 'docx';
+    else if (type === 'ppt') type = 'pptx';
+    else if (type === 'excel') type = 'xlsx';
+    if (!['docx', 'pptx', 'xlsx', 'pdf'].includes(type)) type = 'docx';
+
+    const ext = `.${type}`;
+    const docData = { rawStructure, name: docName, type };
+    
+    const structure = rescueToFormat(docData, ext);
+    normalizeContent(structure);
+
     // Bubble up intent manually if it exists for direct generator calls
     const intentData = rawStructure.intent || {};
-    const client_context = intentData.client_context || rawStructure.client_context;
-    const galgotias_metadata = intentData.galgotias_metadata || rawStructure.galgotias_metadata;
+    structure.client_context = structure.client_context || intentData.client_context || rawStructure.client_context;
+    structure.galgotias_metadata = structure.galgotias_metadata || intentData.galgotias_metadata || rawStructure.galgotias_metadata;
 
-    const baseData = { 
-        ...rawStructure, 
-        client_context, 
-        galgotias_metadata 
-    };
-
-    if (type === 'docx' || type === 'doc' || type === 'word') {
-        type = 'docx';
-        buffer = await generateWordBuffer({ ...baseData, sections: rawStructure.sections || rawStructure.slides || [] });
-    } else if (type === 'pptx' || type === 'ppt') {
-        type = 'pptx';
-        buffer = await generatePPTBuffer({ ...baseData, slides: rawStructure.slides || [] });
-    } else if (type === 'xlsx' || type === 'excel') {
-        type = 'xlsx';
-        buffer = await generateExcelBuffer({ ...baseData, sheets: rawStructure.sheets || [] });
-    } else {
-        type = 'docx';
-        buffer = await generateWordBuffer({ ...baseData, sections: rawStructure.sections || rawStructure.slides || [] });
-    }
+    if (ext === '.xlsx') buffer = await generateExcelBuffer(structure);
+    else if (ext === '.pptx') buffer = await generatePPTBuffer(structure);
+    else buffer = await generateWordBuffer(structure);
 
     const key = `workspace/${Date.now()}-${docName.replace(/[^a-zA-Z0-9]/g, '_')}.${type}`;
     const bucket = process.env.R2_BUCKET_NAME || 'nurotra-workspace';

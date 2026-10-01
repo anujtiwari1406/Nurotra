@@ -6,7 +6,12 @@ require('dotenv').config();
 const User = require('../models/User');
 
 const email = process.argv[2];
-const password = process.argv[3] || "Admin123!";
+const password = process.argv[3] || process.env.DEFAULT_ADMIN_PASSWORD;
+
+if (email && !password) {
+    console.error("ERROR: Password must be provided as an argument or via DEFAULT_ADMIN_PASSWORD environment variable.");
+    process.exit(1);
+}
 
 async function makeAdmin() {
     try {
@@ -33,7 +38,7 @@ async function makeAdmin() {
                 await user.save();
                 console.log(`\n SUCCESS: Created NEW Admin User!`);
                 console.log(`- Email: ${user.email}`);
-                console.log(`- Password: ${password}`);
+                console.log(`- Password: [REDACTED]`);
                 console.log(`- Role: admin`);
             }
         } else {

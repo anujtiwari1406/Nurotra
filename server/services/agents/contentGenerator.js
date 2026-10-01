@@ -122,7 +122,7 @@ GROUNDING & ANTI-HALLUCINATION (CRITICAL):
 - Zero placeholders. "[Character Name]" is a failure. Use the actual name from source.
 - STRICT DATA ACCURACY: Use ONLY the exact values, entities, numbers, and metrics present in the extracted context. DO NOT estimate, round, extrapolate, or invent ANY figure not explicitly present.
 - AMBIGUITY HANDLING: If the source material is missing context (e.g., no title, no axis labels, no units, or unclear figures), explicitly state that it is unlabeled or unknown. DO NOT invent units like "millions" or "dollars" if they are not stated.
-${isAcademic ? '- [KNOWLEDGE GENERATION]: You are a professor. If no source content is provided, you MUST use your own vast expert knowledge to generate highly detailed, factual, and accurate content. Do not use placeholders. Write the actual content.' : '- Zero hallucination. If data isn\'t in the source, omit it.'}
+${isAcademic || intentData?.is_revision ? '- [KNOWLEDGE GENERATION]: You MUST use your own vast expert knowledge to generate highly detailed, factual, and accurate content for the user\'s explicit additions/edits, even if not in the source. Do not use placeholders. Write the actual content.' : '- Zero hallucination. If data isn\'t in the source, omit it.'}
 
 ${isAcademic || intentData?.client_context === 'Galgotias' ? `- [EDUCATIONAL DEPTH]: Act as a university professor with 15 years of classroom teaching experience.
 Do not generate slide content by summarizing definitions. Write as if students are hearing the topic for the first time. Avoid textbook-style bullet points. Prefer: explanations, analogies, real-world scenarios, mini case examples, and conceptual reasoning.
@@ -240,7 +240,7 @@ Output this exact JSON structure per slide as part of its content object:
   "photo_query": "2-3 clean core search keywords (e.g. 'discipline workplace office')" // ONLY populate if category == "photo", else null
 }
 
-CRITICAL: diagram_data must be built from content ALREADY WRITTEN on this slide (e.g. if the slide's core_explanation lists steps, those exact steps go into diagram_data.nodes). Never invent new data for the visual that isn't already reflected in the slide's text.
+CRITICAL: diagram_data must be built from content ALREADY WRITTEN on this slide (e.g. if the slide's core_explanation lists steps, those exact steps go into diagram_data.nodes). Never invent new data for the visual that isn\'t already reflected in the slide's text.
 
 ════════════════════════════════════════
 PHASE 3.5 — CONTENT COMPLETENESS ENFORCEMENT (HIGHEST PRIORITY)

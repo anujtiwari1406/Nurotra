@@ -87,7 +87,18 @@ const docsAgentService = {
             // 1. Ingest Sources
             let sourceContent = resourceContext + orchestrationContext;
             if (currentDoc && currentDoc.content) {
-                sourceContent += `\n\n### [CURRENT DOCUMENT - THIS IS WHAT YOU ARE EDITING]:\n${currentDoc.content}\n`;
+                sourceContent += `\n\n### [CURRENT DOCUMENT CONTENT - THIS IS WHAT YOU ARE EDITING]:\n${currentDoc.content}\n`;
+            }
+            if (currentDoc && currentDoc.rawStructure) {
+                let parsedStruct = currentDoc.rawStructure;
+                if (typeof parsedStruct === 'string') {
+                    try { parsedStruct = JSON.parse(parsedStruct); } catch (e) {}
+                }
+                const oldSections = parsedStruct.sections || parsedStruct.slides || [];
+                const oldTitles = oldSections.map(s => s.title || s.heading).filter(Boolean);
+                if (oldTitles.length > 0) {
+                    sourceContent += `\n\n### [CURRENT DOCUMENT STRUCTURE - YOU MUST PRESERVE THESE SECTIONS AND ONLY APPEND/EDIT AS REQUESTED]:\n${JSON.stringify(oldTitles, null, 2)}\n`;
+                }
             }
             if (docIds.length > 0) {
                 const docs = await Document.find({ _id: { $in: docIds } });
@@ -221,6 +232,22 @@ const docsAgentService = {
             // Use intentData passed from NOO (which contains the merged partial_intent/galgotias_metadata) if available
             const intentData = taskData.intentData || await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext, currentDoc);
             
+            // [CRITICAL FIX]: If currentDoc exists, we MUST force this to be a revision so that structurePlanner bypasses length limits
+            if (currentDoc) {
+                intentData.is_revision = true;
+            }
+
+            // [FIX]: Retain previous document metadata context (like Lecture format / Galgotias) when editing
+            if (currentDoc && currentDoc.rawStructure && currentDoc.rawStructure.intent) {
+                const previousIntent = currentDoc.rawStructure.intent;
+                intentData.client_context = intentData.client_context || previousIntent.client_context;
+                intentData.academic_level = intentData.academic_level || previousIntent.academic_level;
+                intentData.galgotias_metadata = intentData.galgotias_metadata || previousIntent.galgotias_metadata;
+                intentData.topic = intentData.topic || previousIntent.topic;
+                intentData.output_format = intentData.output_format || previousIntent.output_format;
+                intentData.domainRules = intentData.domainRules || previousIntent.domainRules;
+            }
+
             // [FORMAT & GALGOTIAS GUARD] Deterministically enforce output_format and Galgotias context from prompt keywords
             const combinedPrompt = `${activePrompt} ${prompt || ""}`.toLowerCase();
             if (/\b(ppt|pptx|presentation|slides?|deck|lecture|powerpoint)\b/i.test(combinedPrompt)) {
@@ -306,7 +333,15 @@ const docsAgentService = {
             }
 
             if (sendLiveLog) sendLiveLog("Establishing professional document structure...");
-            const structure = await structurePlanner.generateStructure(activePrompt, intentData, classification, sourceContent, multimediaContext, temporalContext);
+            let oldSectionsArray = [];
+            if (currentDoc && currentDoc.rawStructure) {
+                let parsedStruct = currentDoc.rawStructure;
+                if (typeof parsedStruct === 'string') {
+                    try { parsedStruct = JSON.parse(parsedStruct); } catch (e) {}
+                }
+                oldSectionsArray = parsedStruct.sections || parsedStruct.slides || [];
+            }
+            const structure = await structurePlanner.generateStructure(activePrompt, intentData, classification, sourceContent, multimediaContext, temporalContext, oldSectionsArray);
             log("[DocsAgent] Structure Planned", { sectionCount: structure?.sections?.length });
             
             // [DEBUG MODE] Dump the structure planner output

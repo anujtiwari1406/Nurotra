@@ -6,8 +6,12 @@ const User = require("../models/User");
  */
 const createAdmin = async () => {
     try {
-        const email = "admin@nurotra.com";
-        const password = "admin123";
+        const email = process.env.DEFAULT_ADMIN_EMAIL || "admin@nurotra.com";
+        const password = process.env.DEFAULT_ADMIN_PASSWORD;
+
+        if (!password) {
+            throw new Error("DEFAULT_ADMIN_PASSWORD environment variable is missing. Cannot create admin safely.");
+        }
 
         // Check if user exists
         let user = await User.findOne({ email });

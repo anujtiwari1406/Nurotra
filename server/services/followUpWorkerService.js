@@ -99,10 +99,10 @@ CRITICAL RULES:
             let draftText = response.choices[0].message.content.trim();
 
             // Safety net: replace any remaining [Your Name] placeholders with actual name
-            if (senderName) {
-                draftText = draftText.replace(/\[Your Name\]/gi, senderName);
-                draftText = draftText.replace(/\[Name\]/gi, senderName);
-                draftText = draftText.replace(/\[Sender'?s? Name\]/gi, senderName);
+            if (userName) {
+                draftText = draftText.replace(/\[Your Name\]/gi, userName);
+                draftText = draftText.replace(/\[Name\]/gi, userName);
+                draftText = draftText.replace(/\[Sender'?s? Name\]/gi, userName);
             }
 
             // 2. Disable the follow-up timer on the original message
