@@ -1,0 +1,194 @@
+
+@import './styles/tokens.css';
+
+.nurotra-v3 {
+  background-color: var(--nuro-cream);
+  color: var(--nuro-black);
+  font-family: "Inter", "Geist", sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.editorial-font {
+  font-family: "Instrument Serif", "DM Serif Display", Georgia, serif;
+}
+
+.section-padding {
+  padding: 8rem 2rem;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.dark-section {
+  background-color: var(--nuro-dark-section);
+  color: var(--nuro-cream);
+}
+
+.eyebrow {
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--nuro-deep-blue);
+  margin-bottom: 1rem;
+  font-weight: 600;
+}
+
+.heading-huge {
+  font-size: clamp(3rem, 8vw, 5.5rem);
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--nuro-black);
+}
+.dark-section .heading-huge { color: var(--nuro-cream); }
+
+.heading-large {
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* UI Cards */
+.nuro-card {
+  background: var(--nuro-white);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+  border: 1px solid rgba(17,17,17,0.04);
+  padding: 2rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  overflow: hidden;
+}
+
+.nuro-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 40px rgba(0,0,0,0.06);
+}
+
+.dark-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: var(--nuro-white);
+}
+
+/* Product UI Mockup Base */
+.product-ui {
+  background: var(--nuro-white);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+  border: 1px solid rgba(0,0,0,0.08);
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.875rem;
+  display: flex;
+  flex-direction: column;
+}
+.product-ui-header {
+  background: var(--nuro-warm-cream);
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid rgba(0,0,0,0.05);
+  font-weight: 600;
+  color: var(--nuro-warm-gray);
+  font-family: "Inter", sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.product-ui-body {
+  padding: 1.5rem;
+  flex: 1;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.875rem 1.75rem;
+  border-radius: 8px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  border: none;
+}
+.btn-primary {
+  background: var(--nuro-black);
+  color: var(--nuro-white);
+  box-shadow: none;
+}
+.btn-primary:hover {
+  background: #333;
+  box-shadow: none;
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--nuro-black);
+  border: 1px solid rgba(17,17,17,0.1);
+}
+.btn-secondary:hover {
+  background: rgba(17,17,17,0.03);
+}
+
+/* Grids */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 1.5rem;
+}
+.col-span-12 { grid-column: span 12; }
+.col-span-8 { grid-column: span 8; }
+.col-span-7 { grid-column: span 7; }
+.col-span-6 { grid-column: span 6; }
+.col-span-5 { grid-column: span 5; }
+.col-span-4 { grid-column: span 4; }
+.col-span-3 { grid-column: span 3; }
+
+@media (max-width: 1024px) {
+  .col-span-8, .col-span-7, .col-span-6, .col-span-5, .col-span-4, .col-span-3 { grid-column: span 12; }
+}
+
+.flex { display: flex; }
+.flex-col { display: flex; flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.justify-center { justify-content: center; }
+.gap-2 { gap: 0.5rem; }
+.gap-4 { gap: 1rem; }
+.gap-6 { gap: 1.5rem; }
+.gap-8 { gap: 2rem; }
+.mt-4 { margin-top: 1rem; }
+.mt-8 { margin-top: 2rem; }
+.mt-16 { margin-top: 4rem; }
+.mb-2 { margin-bottom: 0.5rem; }
+.mb-4 { margin-bottom: 1rem; }
+.mb-8 { margin-bottom: 2rem; }
+.w-full { width: 100%; }
+
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px;
+}
+.dot-active { background: var(--nuro-deep-blue); }
+.dot-ready { background: var(--nuro-soft-blue); }
+.dot-waiting { background: var(--nuro-warm-gray); }
+
+.story-line {
+  border-left: 2px solid var(--nuro-deep-blue);
+  padding-left: 1.5rem;
+  margin-left: 0.5rem;
+  position: relative;
+}
+.story-node {
+  position: absolute;
+  left: -7px;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--nuro-deep-blue);
+  border: 2px solid var(--nuro-cream);
+}
+  

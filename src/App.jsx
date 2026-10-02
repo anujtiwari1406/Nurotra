@@ -45,6 +45,7 @@ import ActionAgentPage from "./pages/ActionAgent/ActionAgentPage";
 import NuroDashboard from "./components/Nuro/NuroDashboard";
 import OrchestratorLayout from "./components/Orchestrator/OrchestratorLayout";
 import DigestNotification from "./components/communication/DigestNotification";
+import NurotraLandingPage from "./pages/Landing/NurotraLandingPage";
 
 
 import { NuroCoreProvider } from "./context/NuroCoreContext";
@@ -79,7 +80,8 @@ export default function App() {
 
 
 
-            <Route path="/" element={<OrchestratorLayout />} />
+            <Route path="/app" element={<OrchestratorLayout />} />
+            <Route path="/" element={<NurotraLandingPage />} />
 
             <Route
               path="/agents"
