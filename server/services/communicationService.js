@@ -336,10 +336,10 @@ async function dispatchOutput(userId, deliveryData) {
     }
 
     // Safety net: replace any remaining [Your Name] placeholders with actual name
-    if (senderName) {
-        body = body.replace(/\[Your Name\]/gi, senderName);
-        body = body.replace(/\[Name\]/gi, senderName);
-        body = body.replace(/\[Sender'?s? Name\]/gi, senderName);
+    if (userName) {
+        body = body.replace(/\[Your Name\]/gi, userName);
+        body = body.replace(/\[Name\]/gi, userName);
+        body = body.replace(/\[Sender'?s? Name\]/gi, userName);
     }
 
     // Ensure the link is actually in the body if it was omitted entirely
@@ -656,10 +656,10 @@ Write ONLY the finalized email body. Keep it clear, professional, and well-struc
 
         // Safety net: replace any remaining [Your Name] placeholders with actual name
         let finalDraft = draft;
-        if (senderName) {
-            finalDraft = finalDraft.replace(/\[Your Name\]/gi, senderName);
-            finalDraft = finalDraft.replace(/\[Name\]/gi, senderName);
-            finalDraft = finalDraft.replace(/\[Sender'?s? Name\]/gi, senderName);
+        if (userName) {
+            finalDraft = finalDraft.replace(/\[Your Name\]/gi, userName);
+            finalDraft = finalDraft.replace(/\[Name\]/gi, userName);
+            finalDraft = finalDraft.replace(/\[Sender'?s? Name\]/gi, userName);
         }
 
         return {

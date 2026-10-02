@@ -4,7 +4,7 @@
  */
 const aiService = require("../aiService");
 
-const generateStructure = async (prompt, intentData, classificationData, sourceContent = "", multimediaContext = [], temporalContext = "") => {
+const generateStructure = async (prompt, intentData, classificationData, sourceContent = "", multimediaContext = [], temporalContext = "", originalSections = []) => {
   const systemPrompt = `
         You are the Nurotra Structure Planner. 
         Based on the User Intent and Classification provided, you must plan the structure of the document (Word, PPT, or Excel).
@@ -44,6 +44,8 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
            PLUS introduction, overview, comparison, and summary slides (totaling ~18-20 slides for that topic alone).
            Similarly, "Functions of Management" MUST have separate slides for Planning, Organizing,
            Staffing, Directing, Controlling, and Coordinating — NOT a single slide with a table listing all of them.
+        8. [DOCUMENT EDITING / REVISION MODE] (CRITICAL): If the [USER PROMPT] asks to edit, update, or add a specific section to an existing document, YOU MUST OUTPUT the ENTIRE preserved structure PLUS the exact requested new sections/topics. You MUST NOT delete or omit the original sections from your JSON output. If the user asks to add "Pricing" at the end, you MUST output the JSON containing ALL original sections exactly as provided, followed by the new topics/slides for "Pricing".
+        
         
         [USER PROMPT]:
         ${prompt}
@@ -96,7 +98,10 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
     `;
 
   try {
+    const fs = require('fs');
+    fs.writeFileSync('c:/Users/HP/Desktop/Nurotra/debug_prompt_structurePlanner.txt', systemPrompt + '\\n\\n\\n' + extendedPrompt);
     let text = await aiService.generateWithFallback(extendedPrompt, systemPrompt, [], multimediaContext);
+
 
     // Cleanup and repair
     const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -198,7 +203,8 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
       const userRequestedCount = intentData?.slides ? parseInt(intentData.slides, 10) : 0;
       let targetSlideCount = userRequestedCount;
       
-      if (targetSlideCount === 0 && (intentData?.academic_level || intentData?.client_context === 'Galgotias')) {
+      // Do not apply default slide counts if this is a revision, because we need to preserve existing slides
+      if (targetSlideCount === 0 && !intentData?.is_revision && (intentData?.academic_level || intentData?.client_context === 'Galgotias')) {
           targetSlideCount = 12; // Default to 12 slides for academic/Galgotias if user did not specify slide count
       }
 
@@ -236,8 +242,29 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
       }
 
       // 2. CONTENT COMPLETENESS PRIORITY:
-      // If the topic naturally requires more slides (e.g. 14 slides for 14 Fayol principles) to be 100% complete,
-      // WE PRESERVE ALL PLANNED SLIDES so that no sub-topics are cut off in the middle!
+      if (intentData?.is_revision && originalSections && originalSections.length > 0) {
+          // The LLM often stubbornly refuses to output the old sections, only outputting the new ones.
+          // We will programmatically check if it dropped the original sections and prepend them if missing.
+          const newTitles = parsedStruct.sections.map(s => s.title.toLowerCase());
+          const originalFirstTitle = originalSections[0].title ? originalSections[0].title.toLowerCase() : "";
+          
+          // If the new structure doesn't start with the first original slide, it probably dropped the old structure.
+          if (originalFirstTitle && !newTitles.includes(originalFirstTitle)) {
+              console.log(`[Agent 3] LLM omitted original structure. Programmatically preserving ${originalSections.length} old sections.`);
+              // We check if the user asked to REPLACE something. If they just said "add", we append to the end (or before conclusion).
+              let insertIndex = originalSections.length;
+              // If the original has "Conclusion" slides, we might want to insert the new slides BEFORE the conclusion.
+              const conclusionIndex = originalSections.findIndex(s => s.title && s.title.toLowerCase().includes('conclusion'));
+              if (conclusionIndex !== -1) {
+                  insertIndex = conclusionIndex;
+              }
+              
+              const mergedSections = [...originalSections];
+              mergedSections.splice(insertIndex, 0, ...parsedStruct.sections);
+              parsedStruct.sections = mergedSections;
+          }
+      }
+
       console.log(`[Agent 3] Final Structure Planned: ${parsedStruct.sections?.length} slides (Content Completeness Preserved).`);
       
       return parsedStruct;

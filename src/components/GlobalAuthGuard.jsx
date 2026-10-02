@@ -59,6 +59,12 @@ export default function GlobalAuthGuard({ children }) {
   // ─────────────────────────────────────────────────────────────────────────
 
   // Determine which auth step to show (after gate is passed)
+  
+  // ✨ Allow public landing page to render completely unmodified
+  if (location.pathname === "/") {
+    return children;
+  }
+  
   let AuthComponent = <Login />;
   if (location.pathname === "/signup") {
     AuthComponent = <Signup />;
@@ -67,7 +73,9 @@ export default function GlobalAuthGuard({ children }) {
   }
 
   // If gate is NOT yet passed (and visitor is not blocked), show ProfessionGate first
-  if (!gatePassed && !isBlocked) {
+  // EXCEPTION: If the user is explicitly trying to sign in (/login), we skip the gate
+  // because they already have an account.
+  if (!gatePassed && !isBlocked && location.pathname !== '/login') {
     return (
       <div style={{ position: "relative", minHeight: "100vh", width: "100%", overflow: "hidden" }}>
         {/* Blurred background preview */}

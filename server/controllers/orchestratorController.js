@@ -775,13 +775,31 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                     let executionPromise = Promise.resolve();
                     const stepIdempotencyKey = `${executionId}:${task.step}`;
                     if (agent === 'docs_agent') {
+                        let currentDoc = null;
+                        const isEditRequest = /\b(edit|update|modify|change|revise|rewrite)\b/i.test(missionPrompt) || /\b(edit|update|modify|change|revise|rewrite)\b/i.test(task.action);
+                        
+                        if (isEditRequest) {
+                            const resourceEngineService = require('../services/resourceEngineService');
+                            const Document = require('../models/Document');
+                            const groundedResources = await resourceEngineService.autoGround(userId, missionPrompt);
+                            const fileResource = groundedResources.find(res => res.type === 'file' && res.refId);
+                            
+                            if (fileResource) {
+                                currentDoc = await Document.findById(fileResource.refId);
+                                if (currentDoc) {
+                                    sendUpdate('narrative', `Resolved document for editing: ${currentDoc.name}`, false);
+                                }
+                            }
+                        }
+
                         executionPromise = docsAgentService.executeTask(missionPrompt, {
                             ...task,
                             context: sharedContext,
                             files: uploadedFiles,
                             assetMap,
                             intentData: mergedIntentData,
-                            idempotencyKey: stepIdempotencyKey
+                            idempotencyKey: stepIdempotencyKey,
+                            currentDoc
                         }, user, (log) => {
                             sendUpdate('execution', log, false);
                         }).then(res => {
