@@ -22,6 +22,12 @@ export default function GlobalAuthGuard({ children }) {
   // If the visitor is currently blocked (24hr cooldown), show restricted view
   const [isBlocked] = useState(() => isProfessionGateBlocked());
 
+  // ✨ Allow public landing pages to render completely unmodified and instantly
+  const publicRoutes = ["/", "/agents", "/collab"];
+  if (publicRoutes.includes(location.pathname)) {
+    return children;
+  }
+
   // ── Loading splash ─────────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -59,11 +65,6 @@ export default function GlobalAuthGuard({ children }) {
   // ─────────────────────────────────────────────────────────────────────────
 
   // Determine which auth step to show (after gate is passed)
-  
-  // ✨ Allow public landing page to render completely unmodified
-  if (location.pathname === "/") {
-    return children;
-  }
   
   let AuthComponent = <Login />;
   if (location.pathname === "/signup") {

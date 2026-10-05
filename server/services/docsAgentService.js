@@ -106,15 +106,27 @@ const docsAgentService = {
             }
 
             if (links.length > 0) {
-                for (const link of links) {
-                    try {
-                        const response = await axios.get(link, { timeout: 10000 });
-                        const cleanText = response.data.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
-                        sourceContent += `\n\nSOURCE [LINK: ${link}]:\n${cleanText.substring(0, 15000)}`;
-                    } catch (e) {
-                        console.warn(`[DocsAgentService] Failed to fetch link ${link}:`, e.message);
+                const fetchResults = new Array(links.length).fill("");
+                const tasks = links.map((link, i) => ({ link, index: i }));
+                const LINK_FETCH_CONCURRENCY = 3;
+                
+                const worker = async () => {
+                    while (tasks.length > 0) {
+                        const task = tasks.shift();
+                        try {
+                            const response = await axios.get(task.link, { timeout: 10000 });
+                            const cleanText = response.data.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+                            fetchResults[task.index] = `\n\nSOURCE [LINK: ${task.link}]:\n${cleanText.substring(0, 15000)}`;
+                        } catch (e) {
+                            console.warn(`[DocsAgentService] Failed to fetch link ${task.link}:`, e.message);
+                        }
                     }
-                }
+                };
+                
+                const workers = Array.from({ length: Math.min(LINK_FETCH_CONCURRENCY, links.length) }, () => worker());
+                await Promise.all(workers);
+                
+                sourceContent += fetchResults.join("");
             }
 
             if (uploadedFiles.length > 0) {

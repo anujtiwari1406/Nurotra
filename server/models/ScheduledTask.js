@@ -18,6 +18,8 @@ const ScheduledTaskSchema = new mongoose.Schema({
     
     createdAt: { type: Date, default: Date.now },
     executedAt: { type: Date },
+    lockedAt: { type: Date, default: null },
+    lockToken: { type: String, default: null },
     idempotencyKey: {
         type: String,
         unique: true,

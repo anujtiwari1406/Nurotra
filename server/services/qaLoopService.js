@@ -12,7 +12,9 @@
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { execSync } = require("child_process");
+const { execSync, exec } = require("child_process");
+const util = require("util");
+const execAsync = util.promisify(exec);
 
 // Check platform capabilities once at startup
 const isLinux = os.platform() === "linux";
@@ -341,7 +343,7 @@ const performVisualCheck = async (buffer, ext) => {
         fs.writeFileSync(inputFile, buffer);
 
         // 2. Convert to PDF via LibreOffice headless
-        execSync(`libreoffice --headless --convert-to pdf --outdir "${workDir}" "${inputFile}"`, {
+        await execAsync(`libreoffice --headless --convert-to pdf --outdir "${workDir}" "${inputFile}"`, {
             timeout: 30000,
             encoding: "utf-8"
         });
@@ -353,7 +355,7 @@ const performVisualCheck = async (buffer, ext) => {
         }
 
         // 3. Convert PDF pages to images
-        execSync(`pdftoppm -jpeg -r 150 "${pdfFile}" "${path.join(workDir, 'page')}"`, {
+        await execAsync(`pdftoppm -jpeg -r 150 "${pdfFile}" "${path.join(workDir, 'page')}"`, {
             timeout: 30000,
             encoding: "utf-8"
         });

@@ -151,10 +151,17 @@ class TemporalWorkerService {
             for (const exec of crashedExecutions) {
                 console.log(`[TemporalWorker] Found crashed execution ${exec._id}. Initiating auto-recovery.`);
                 
-                // Mark as RETRYING so we don't pick it up again immediately
-                exec.status = 'RETRYING';
-                exec.isResumable = false;
-                await exec.save();
+                // Atomic transition to prevent multiple workers from recovering the same execution
+                const claimed = await MissionExecution.findOneAndUpdate(
+                    { _id: exec._id, status: 'FAILED', isResumable: true },
+                    { $set: { status: 'RETRYING', isResumable: false } },
+                    { new: true }
+                );
+
+                if (!claimed) {
+                    console.warn(`[TemporalWorker] Execution ${exec._id} already claimed for recovery.`);
+                    continue;
+                }
 
                 try {
                     const User = require('../models/User');
@@ -197,9 +204,23 @@ class TemporalWorkerService {
     async triggerWarning(timeTask) {
         console.log(`[TemporalWorker] Proactive Warning Triggered for TimeTask: ${timeTask.title}`);
         try {
-            timeTask.warningIssued = true;
-            timeTask.history.push({ event: 'warning_issued', note: 'Deadline is under 60 minutes away.' });
-            await timeTask.save();
+            // ATOMIC CLAIM: ensure only ONE worker triggers the warning side-effects
+            const claimedTask = await TimeTask.findOneAndUpdate(
+                { _id: timeTask._id, warningIssued: false },
+                {
+                    $set: { warningIssued: true },
+                    $push: { history: { event: 'warning_issued', note: 'Deadline is under 60 minutes away.' } }
+                },
+                { new: true }
+            );
+
+            if (!claimedTask) {
+                console.warn(`[TemporalWorker] TimeTask ${timeTask._id} warning already issued by another worker.`);
+                return;
+            }
+
+            // Swap to use the freshly claimed task for subsequent reads
+            timeTask = claimedTask;
 
             const socketIO = require('../socket/socketHandler').getIO();
             if (socketIO) {
@@ -230,11 +251,22 @@ class TemporalWorkerService {
     }
 
     async executeTask(task) {
-        console.log(`[TemporalWorker] Executing task: ${task.title} for user: ${task.userId}`);
+        console.log(`[TemporalWorker] Attempting execution of task: ${task.title} for user: ${task.userId}`);
         
         try {
-            task.status = 'executing';
-            await task.save();
+            // Atomic state transition to prevent duplicate execution
+            const claimedTask = await OrchestraSchedule.findOneAndUpdate(
+                { _id: task._id, status: 'scheduled' },
+                { $set: { status: 'executing' } },
+                { new: true }
+            );
+            
+            if (!claimedTask) {
+                console.warn(`[TemporalWorker] Task ${task._id} already claimed by another worker or not in scheduled state.`);
+                return;
+            }
+            
+            task = claimedTask; // Use the claimed document
 
             // Bridge updates to the user via Socket.io
             const sendUpdate = (phase, content, isThought = false, extra = {}) => {
@@ -275,6 +307,29 @@ class TemporalWorkerService {
         console.log(`[TemporalWorker] Failsafe Triggered for TimeTask: ${timeTask.title}`);
         
         try {
+            // Determine final state based on task properties
+            const finalStatus = timeTask.isDelegatable ? 'autonomous_failsafe_triggered' : 'awaiting_consent';
+            const eventName = timeTask.isDelegatable ? 'failsafe_triggered' : 'awaiting_consent';
+            const noteText = timeTask.isDelegatable ? '15-minute deadline threshold reached.' : 'Deadline reached. Paused for user consent via email.';
+
+            // ATOMIC CLAIM: ensure only ONE worker triggers the failsafe side-effects
+            const claimedTask = await TimeTask.findOneAndUpdate(
+                { _id: timeTask._id, status: { $in: ['pending', 'in-progress'] } },
+                {
+                    $set: { status: finalStatus },
+                    $push: { history: { event: eventName, note: noteText } }
+                },
+                { new: true }
+            );
+
+            if (!claimedTask) {
+                console.warn(`[TemporalWorker] TimeTask ${timeTask._id} failsafe already triggered by another worker.`);
+                return;
+            }
+
+            // Swap to use the freshly claimed task for subsequent reads
+            timeTask = claimedTask;
+
             const socketIO = require('../socket/socketHandler').getIO();
             const user = await User.findById(timeTask.userId);
             if (!user) {
@@ -289,10 +344,6 @@ class TemporalWorkerService {
             if (timeTask.isDelegatable) {
                 // DIGITAL: Nurotra autonomously executes it!
                 console.log(`[TemporalWorker] Task is Delegatable. Launching Autonomous Execution!`);
-                
-                timeTask.status = 'autonomous_failsafe_triggered';
-                timeTask.history.push({ event: 'failsafe_triggered', note: '15-minute deadline threshold reached.' });
-                await timeTask.save();
 
                 // Broadcast alert to the user globally
                 if (socketIO) {
@@ -369,10 +420,6 @@ Task Title: ${timeTask.title}`;
             } else {
                 // PHYSICAL / CRITICAL: Awaiting user consent
                 console.log(`[TemporalWorker] Task is Non-Delegatable (Critical). Pausing for user consent.`);
-                
-                timeTask.status = 'awaiting_consent';
-                timeTask.history.push({ event: 'awaiting_consent', note: 'Deadline reached. Paused for user consent via email.' });
-                await timeTask.save();
 
                 const approveLink = `${apiURL}/api/time-agent/consent/${timeTask._id}?decision=approve`;
                 const modifyLink = `${apiURL}/api/time-agent/consent/${timeTask._id}/modify`;

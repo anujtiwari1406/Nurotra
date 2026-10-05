@@ -34,20 +34,34 @@ class FollowUpWorkerService {
         this.isProcessing = true;
 
         try {
-            const now = new Date();
-            // Find all pending follow-ups
-            const pendingFollowUps = await CommMessage.find({
-                "followUp.enabled": true,
-                replyReceived: false,
-                "followUp.nextFollowUpAt": { $lte: now }
-            }).lean();
+            let processedCount = 0;
+            while (true) {
+                const now = new Date();
+                const leaseExpiry = new Date(now.getTime() + 5 * 60 * 1000);
+                
+                // Atomic claim with 5-minute lease
+                const originalMsg = await CommMessage.findOneAndUpdate(
+                    {
+                        "followUp.enabled": true,
+                        replyReceived: false,
+                        "followUp.nextFollowUpAt": { $lte: now }
+                    },
+                    {
+                        $set: { "followUp.nextFollowUpAt": leaseExpiry }
+                    },
+                    { new: true }
+                ).lean();
 
-            if (pendingFollowUps.length > 0) {
-                console.log(`[FollowUpWorker] Found ${pendingFollowUps.length} follow-ups due.`);
-            }
+                if (!originalMsg) {
+                    break; // No more due follow-ups
+                }
 
-            for (const originalMsg of pendingFollowUps) {
+                processedCount++;
                 await this.executeFollowUp(originalMsg);
+            }
+            
+            if (processedCount > 0) {
+                console.log(`[FollowUpWorker] Processed ${processedCount} due follow-ups.`);
             }
         } catch (err) {
             console.error('[FollowUpWorker] Error:', err);
@@ -66,7 +80,17 @@ class FollowUpWorkerService {
             if (contact && contact.allowAutomation === false) {
                 console.log(`[FollowUpWorker] Skipping follow-up for ${originalMsg.recipientEmail} due to strict privacy rules.`);
                 // Disable tracker to prevent infinite loops
-                await CommMessage.findByIdAndUpdate(originalMsg._id, { $set: { "followUp.enabled": false } });
+                const privacyCheck = await CommMessage.findOneAndUpdate(
+                    { 
+                        _id: originalMsg._id, 
+                        "followUp.enabled": true,
+                        "followUp.nextFollowUpAt": originalMsg.followUp.nextFollowUpAt
+                    }, 
+                    { $set: { "followUp.enabled": false } }
+                );
+                if (!privacyCheck) {
+                    console.log(`[FollowUpWorker] Privacy ownership check failed for ${originalMsg._id}. Task already reclaimed.`);
+                }
                 return;
             }
 
@@ -93,7 +117,8 @@ CRITICAL RULES:
             const response = await openai.chat.completions.create({
                 model: "gpt-4o-mini",
                 messages: [{ role: "user", content: prompt }],
-                temperature: 0.3
+                temperature: 0.3,
+                timeout: 30000
             });
 
             let draftText = response.choices[0].message.content.trim();
@@ -105,13 +130,8 @@ CRITICAL RULES:
                 draftText = draftText.replace(/\[Sender'?s? Name\]/gi, userName);
             }
 
-            // 2. Disable the follow-up timer on the original message
-            await CommMessage.findByIdAndUpdate(originalMsg._id, {
-                $set: { "followUp.enabled": false },
-                $inc: { "followUp.attemptsMade": 1 }
-            });
-
-            // 3. Save the new follow-up message as a draft in DB
+            // 2. Save the new follow-up message as a draft in DB FIRST
+            // This prevents data loss if DB fails, as the original message is still enabled and will retry.
             const draftDoc = await CommMessage.create({
                 userId: originalMsg.userId,
                 direction: "sent",
@@ -122,6 +142,30 @@ CRITICAL RULES:
                 recipientName: originalMsg.recipientName,
                 status: "draft"
             });
+
+            // 3. Final ownership check and disable the follow-up timer on the original message
+            const ownershipCheck = await CommMessage.findOneAndUpdate(
+                { 
+                    _id: originalMsg._id, 
+                    "followUp.enabled": true,
+                    "followUp.nextFollowUpAt": originalMsg.followUp.nextFollowUpAt
+                },
+                {
+                    $set: { "followUp.enabled": false },
+                    $inc: { "followUp.attemptsMade": 1 }
+                },
+                { new: true }
+            );
+
+            if (!ownershipCheck) {
+                console.log(`[FollowUpWorker] Ownership check failed for ${originalMsg._id}. Another worker completed it. Removing duplicate draft.`);
+                try {
+                    await CommMessage.findByIdAndDelete(draftDoc._id);
+                } catch (e) {
+                    console.error('[FollowUpWorker] Failed to clean up duplicate draft:', e);
+                }
+                return;
+            }
 
             // 4. Notify the user in Orchestrator
             const io = getIO();
