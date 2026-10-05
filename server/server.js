@@ -250,6 +250,9 @@ server.listen(PORT, "0.0.0.0", () => {
 
         // Start Scheduled Task Worker (All-Day Multi-Task Orchestration)
         require("./services/timeAgentService").startScheduledTaskWorker();
+
+        // Start Keep-Alive Trigger to prevent cold starts
+        require("./services/keepAliveService").start();
     }
 });
 

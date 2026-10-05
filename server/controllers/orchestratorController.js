@@ -126,6 +126,7 @@ const executeTask = async (req, res) => {
 
     const sendUpdate = (phase, content, isThought = false, extra = {}) => {
         res.write(`data: ${JSON.stringify({ phase, content, isThought, data: extra })}\n\n`);
+        if (res.flush) res.flush();
     };
 
     try {

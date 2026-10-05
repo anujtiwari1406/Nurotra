@@ -390,121 +390,169 @@ User Message: "${prompt}"
  * 3. Worker to poll and execute Scheduled Tasks (All-Day Orchestration)
  * Should be called once on server startup.
  */
+const crypto = require('crypto');
+
 const startScheduledTaskWorker = () => {
     console.log('⏱️ Scheduled Task Worker started. Monitoring queue for all-day commands.');
     
     // Poll every 30 seconds
     setInterval(async () => {
         try {
-            const now = new Date();
-            const pendingTasks = await ScheduledTask.find({
-                status: 'pending',
-                scheduledTime: { $lte: now }
-            });
+            while (true) {
+                const now = new Date();
+                const leaseExpiry = new Date(now.getTime() - 15 * 60 * 1000);
+                const myToken = crypto.randomUUID();
 
-            if (pendingTasks.length > 0) {
-                console.log(`[TimeAgent] Found ${pendingTasks.length} pending tasks to execute now.`);
+                // Atomic claim
+                const task = await ScheduledTask.findOneAndUpdate(
+                    {
+                        $or: [
+                            { status: 'pending', scheduledTime: { $lte: now } },
+                            { status: 'running', lockedAt: { $lt: leaseExpiry } }
+                        ]
+                    },
+                    {
+                        $set: {
+                            status: 'running',
+                            lockedAt: now,
+                            lockToken: myToken
+                        }
+                    },
+                    { new: true, sort: { scheduledTime: 1 } }
+                );
+
+                if (!task) {
+                    break; // No more tasks to claim right now
+                }
+
+                console.log(`[TimeAgent] Atomically claimed task ${task._id} (Token: ${myToken})`);
                 const { runMission } = require('../controllers/orchestratorController');
                 const Chat = require('../models/Chat');
                 const Message = require('../models/Message');
 
-                for (const task of pendingTasks) {
-                    try {
-                        task.status = 'running';
-                        await task.save();
-
-                        // 1. Fetch recent chat history for context (so Comm Agent knows generated report name & recipient context)
-                        const latestChat = await Chat.findOne({ users: task.userId }).sort({ updatedAt: -1 });
-                        const activeChatId = latestChat ? latestChat._id : null;
-                        let safeHistory = [];
-                        if (activeChatId) {
-                            const dbMsgs = await Message.find({ chat: activeChatId }).sort({ createdAt: 1 }).lean();
-                            safeHistory = dbMsgs.map(m => ({
-                                role: m.sender ? 'user' : 'assistant',
-                                content: m.content
-                            }));
+                let heartbeatInterval;
+                try {
+                    // Start Heartbeat (every 1 minute)
+                    heartbeatInterval = setInterval(async () => {
+                        try {
+                            const hbResult = await ScheduledTask.updateOne(
+                                { _id: task._id, status: 'running', lockToken: myToken },
+                                { $set: { lockedAt: new Date() } }
+                            );
+                            if (hbResult.matchedCount === 0) {
+                                console.warn(`[TimeAgent] Heartbeat failed. Lost ownership of task ${task._id}`);
+                                clearInterval(heartbeatInterval);
+                            }
+                        } catch (hbErr) {
+                            console.error(`[TimeAgent] Heartbeat error for task ${task._id}:`, hbErr);
                         }
+                    }, 60 * 1000);
 
-                        // 2. Setup Real-Time Socket Broadcast to user's chat room & active chat session
-                        const app = require('../server');
-                        const sendUpdate = (phase, content, isThought = false, extra = {}) => {
-                            try {
-                                const io = app.get ? app.get('socketio') : null;
-                                if (io) {
-                                    io.to(task.userId.toString()).emit('orchestra_update', {
+                    // 1. Fetch recent chat history for context
+                    const latestChat = await Chat.findOne({ users: task.userId }).sort({ updatedAt: -1 });
+                    const activeChatId = latestChat ? latestChat._id : null;
+                    let safeHistory = [];
+                    if (activeChatId) {
+                        const dbMsgs = await Message.find({ chat: activeChatId }).sort({ createdAt: 1 }).lean();
+                        safeHistory = dbMsgs.map(m => ({
+                            role: m.sender ? 'user' : 'assistant',
+                            content: m.content
+                        }));
+                    }
+
+                    // 2. Setup Real-Time Socket Broadcast
+                    const app = require('../server');
+                    const sendUpdate = (phase, content, isThought = false, extra = {}) => {
+                        try {
+                            const io = app.get ? app.get('socketio') : null;
+                            if (io) {
+                                io.to(task.userId.toString()).emit('orchestra_update', {
+                                    phase, content, isThought, data: extra
+                                });
+                                if (activeChatId) {
+                                    io.to(activeChatId.toString()).emit('orchestra_update', {
                                         phase, content, isThought, data: extra
                                     });
-                                    if (activeChatId) {
-                                        io.to(activeChatId.toString()).emit('orchestra_update', {
-                                            phase, content, isThought, data: extra
-                                        });
-                                    }
                                 }
-                            } catch (e) {
-                                console.error('[TimeAgent] Socket emission failed:', e);
                             }
-                        };
-
-                        console.log(`[TimeAgent] Executing Autonomous Task: ${task.rawPrompt}`);
-                        await runMission({
-                            prompt: task.rawPrompt,
-                            userId: task.userId,
-                            chatId: activeChatId,
-                            history: safeHistory,
-                            sendUpdate,
-                            skipSaveUserMessage: true,
-                            isAutonomousFailsafe: true
-                        });
-
-                        sendUpdate('debrief_snapshot', `Autonomous Task Executed: ${task.rawPrompt}`, false, {
-                            taskTitle: task.rawPrompt,
-                            agent: task.targetAgent
-                        });
-
-                        task.status = 'completed';
-                        task.executedAt = new Date();
-                        await task.save();
-
-                        // 3. Send Offline User Authorization / Completion Email to User's Inbox
-                        const User = require('../models/User');
-                        const sendEmail = require('../utils/sendEmail');
-                        const user = await User.findById(task.userId);
-
-                        if (user && user.email) {
-                            const clientURL = getClientUrl();
-                            const apiURL = getBackendUrl();
-
-                            const approveLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=approve`;
-                            const modifyLink = `${apiURL}/api/time-agent/consent/${task._id}/modify`;
-                            const rejectLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=reject`;
-
-                            await sendEmail({
-                                email: user.email,
-                                subject: `[Nurotra Authorization] Task Ready: "${task.rawPrompt.substring(0, 50)}..."`,
-                                message: `
-                                    <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; border: 1px solid #eee; border-radius: 8px;">
-                                        <h2 style="color: #6366f1;">🤖 Nurotra Autonomous Authorization Request</h2>
-                                        <p>Hi ${user.name || 'User'},</p>
-                                        <p>Your scheduled task has reached its target execution time:</p>
-                                        <div style="background: #f8fafc; padding: 15px; border-left: 4px solid #6366f1; margin: 15px 0; border-radius: 4px;">
-                                            <strong>Task:</strong> ${task.rawPrompt}
-                                        </div>
-                                        <p>Please select an action below to authorize, modify, or reject this task (works even when you are offline):</p>
-                                        <div style="margin: 25px 0;">
-                                            <a href="${approveLink}" style="background-color: #10b981; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-right: 10px; display: inline-block;">✅ APPROVE & DISPATCH</a>
-                                            <a href="${modifyLink}" style="background-color: #6366f1; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-right: 10px; display: inline-block;">✏️ MODIFY / EDIT FORM</a>
-                                            <a href="${rejectLink}" style="background-color: #ef4444; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">❌ REJECT</a>
-                                        </div>
-                                        <p style="font-size: 12px; color: #777;">This is an automated offline authorization email from Nurotra Intelligence Suite.</p>
-                                    </div>
-                                `
-                            }).catch(err => console.error("[ScheduledTaskWorker] User authorization email failed:", err));
+                        } catch (e) {
+                            console.error('[TimeAgent] Socket emission failed:', e);
                         }
-                    } catch (err) {
-                        console.error(`[TimeAgent] Autonomous Execution failed for task ${task._id}:`, err);
-                        task.status = 'failed';
-                        await task.save();
+                    };
+
+                    console.log(`[TimeAgent] Executing Autonomous Task: ${task.rawPrompt}`);
+                    await runMission({
+                        prompt: task.rawPrompt,
+                        userId: task.userId,
+                        chatId: activeChatId,
+                        history: safeHistory,
+                        sendUpdate,
+                        skipSaveUserMessage: true,
+                        isAutonomousFailsafe: true
+                    });
+
+                    sendUpdate('debrief_snapshot', `Autonomous Task Executed: ${task.rawPrompt}`, false, {
+                        taskTitle: task.rawPrompt,
+                        agent: task.targetAgent
+                    });
+
+                    clearInterval(heartbeatInterval);
+                    
+                    // Final atomic success update
+                    const finalUpdate = await ScheduledTask.findOneAndUpdate(
+                        { _id: task._id, status: 'running', lockToken: myToken },
+                        { $set: { status: 'completed', executedAt: new Date(), lockedAt: null, lockToken: null } }
+                    );
+
+                    if (!finalUpdate) {
+                        console.warn(`[TimeAgent] Lost ownership of task ${task._id} before completion. Bailing out.`);
+                        continue; 
                     }
+
+                    // 3. Send Offline User Authorization / Completion Email to User's Inbox
+                    const User = require('../models/User');
+                    const sendEmail = require('../utils/sendEmail');
+                    const user = await User.findById(task.userId);
+
+                    if (user && user.email) {
+                        const clientURL = getClientUrl();
+                        const apiURL = getBackendUrl();
+
+                        const approveLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=approve`;
+                        const modifyLink = `${apiURL}/api/time-agent/consent/${task._id}/modify`;
+                        const rejectLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=reject`;
+
+                        await sendEmail({
+                            email: user.email,
+                            subject: `[Nurotra Authorization] Task Ready: "${task.rawPrompt.substring(0, 50)}..."`,
+                            message: `
+                                <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; border: 1px solid #eee; border-radius: 8px;">
+                                    <h2 style="color: #6366f1;">🤖 Nurotra Autonomous Authorization Request</h2>
+                                    <p>Hi ${user.name || 'User'},</p>
+                                    <p>Your scheduled task has reached its target execution time:</p>
+                                    <div style="background: #f8fafc; padding: 15px; border-left: 4px solid #6366f1; margin: 15px 0; border-radius: 4px;">
+                                        <strong>Task:</strong> ${task.rawPrompt}
+                                    </div>
+                                    <p>Please select an action below to authorize, modify, or reject this task (works even when you are offline):</p>
+                                    <div style="margin: 25px 0;">
+                                        <a href="${approveLink}" style="background-color: #10b981; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-right: 10px; display: inline-block;">✅ APPROVE & DISPATCH</a>
+                                        <a href="${modifyLink}" style="background-color: #6366f1; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-right: 10px; display: inline-block;">✏️ MODIFY / EDIT FORM</a>
+                                        <a href="${rejectLink}" style="background-color: #ef4444; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">❌ REJECT</a>
+                                    </div>
+                                    <p style="font-size: 12px; color: #777;">This is an automated offline authorization email from Nurotra Intelligence Suite.</p>
+                                </div>
+                            `
+                        }).catch(err => console.error("[ScheduledTaskWorker] User authorization email failed:", err));
+                    }
+                } catch (err) {
+                    clearInterval(heartbeatInterval);
+                    console.error(`[TimeAgent] Autonomous Execution failed for task ${task._id}:`, err);
+                    
+                    // Final atomic failure update
+                    await ScheduledTask.findOneAndUpdate(
+                        { _id: task._id, status: 'running', lockToken: myToken },
+                        { $set: { status: 'failed', lockedAt: null, lockToken: null } }
+                    );
                 }
             }
         } catch (error) {
