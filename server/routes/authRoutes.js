@@ -44,14 +44,15 @@ router.get(
             // Handle Errors (including our custom EmailExists)
             if (err) {
                 console.error("Google Auth Error:", err);
-                return res.redirect(`${clientURL}/#/login?error=ServerErr`);
+                const safeMsg = encodeURIComponent(err.message || 'Server Error');
+                return res.redirect(`${clientURL}/#/login?error=ServerErr&details=${safeMsg}`);
             }
 
             // Handle "false" user (rejected login)
             if (!user) {
                 // If we passed a message in passport.js, use it
                 const errorType = info && info.message ? info.message : 'AuthFailed';
-                return res.redirect(`${clientURL}/#/login?error=${errorType}`);
+                return res.redirect(`${clientURL}/#/login?error=${encodeURIComponent(errorType)}`);
             }
 
             // Success

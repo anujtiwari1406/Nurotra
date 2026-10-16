@@ -57,13 +57,16 @@ const getSystemPrompt = (intentData, sourceContent) => {
         2. MAXIMUM DEPTH: Each section MUST contain at least 3-4 SUBSTANTIVE paragraphs (75-100 words per paragraph).
         3. GOLDEN RATIO (CRITICAL): You MUST balance the report with Tables and Images to make it professional.
            - Whenever there is data, statistics, or comparisons to be made, you MUST include a "table" object containing "headers" (array of strings) and "rows" (array of arrays of strings). Do this for at least 1-2 sections.
-           - To make the report visually engaging, you MUST include an "image_url" for at least 1-2 sections. Use this exact format: "https://image.pollinations.ai/prompt/[highly_descriptive_search_term_with_no_spaces]?width=800&height=400&nologo=true". (Replace spaces in the search term with %20).
+           - To make the report visually engaging and credible, you MUST include an "image_query" for at least 1-2 sections that benefit from visual aid (e.g. technical diagrams, real-world setups, processes). Provide a clean, highly specific 2-4 word search keyword (e.g. "Cloud Computing Architecture", "Supply Chain Logistics", "Neural Network Flowchart"). Do NOT output synthetic AI URLs.
         
-        Output Strictly JSON containing a "slides" array. Each slide object MUST contain:
-        - "title": string
-        - "paragraphs": array of strings (minimum 3-4 paragraphs)
-        - "table": object with "headers" and "rows" (ONLY if applicable, otherwise omit)
-        - "image_url": string (ONLY if applicable, otherwise omit)
+        Output Strictly JSON containing a "title" string and a "slides" array:
+        - "title": A precise, descriptive, executive-grade document title matching the topic (e.g., "Majnu ka Tila: Cultural Heritage & Urban Ecology" or "Comprehensive Assessment of Majnu ka Tila"). Never use generic titles like "New Document" or "Report".
+        - "slides": array of section objects. Each object MUST contain:
+          - "title": string (descriptive section heading)
+          - "paragraphs": array of strings (minimum 3-4 paragraphs)
+          - "table": object with "headers" and "rows" (ONLY if applicable, otherwise omit)
+          - "image_query": string (ONLY if applicable, 2-4 word search query for real web search, otherwise omit)
+          - "image_url": string (ONLY if an exact verified image URL was provided in SOURCE MATERIAL, otherwise omit)
         `;
     }
 
@@ -448,9 +451,8 @@ const generateContentInParallel = async (prompt, intentData, structureData, sour
     }
   });
 
-  console.log('[DEBUG-SLIDES]', JSON.stringify(allSlides, null, 2));
-
-  return { slides: allSlides };
+  const docTitle = results.find(r => r && r.title && typeof r.title === 'string' && r.title.trim())?.title || null;
+  return { title: docTitle, slides: allSlides };
 };
 
 const regenerateSpecificSlides = async (failedFeedback, existingSlides, intentData, sourceContent = "") => {

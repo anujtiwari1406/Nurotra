@@ -518,6 +518,7 @@ const docsAgentService = {
                     theme: intentData.academic_level ? 'MSTP' : (intentData.theme || 'Modern'),
                     slides: hydratedSlides,
                     sheets: content?.sheets,
+                    title: content?.title || intentData.topic || activePrompt,
                     topic: intentData.topic,
                     assetMap: taskData.assetMap || {}
                 }, intentData.output_format);
@@ -558,7 +559,21 @@ const docsAgentService = {
             const docType = ['website', 'ppt', 'pptx', 'docx', 'excel', 'xlsx'].includes(intentData.output_format)
                 ? intentData.output_format
                 : (['word', 'doc', 'report'].includes(intentData.output_format) ? 'docx' : 'generic');
-            const rawStructure = { slides: hydratedSlides, intent: intentData, classification, structure };
+            const documentTitle = (finalOutput && finalOutput.title) 
+                || content?.title 
+                || intentData?.topic 
+                || (docName ? String(docName).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[_-]/g, ' ').trim() : null) 
+                || 'Executive Report';
+
+            const rawStructure = { 
+                title: documentTitle,
+                topic: intentData.topic,
+                sections: finalOutput?.sections || undefined,
+                slides: finalOutput?.slides || hydratedSlides, 
+                intent: intentData, 
+                classification, 
+                structure 
+            };
 
             if (currentDoc && (currentDoc.id || currentDoc._id)) {
                 const docId = currentDoc.id || currentDoc._id;
@@ -606,14 +621,15 @@ const docsAgentService = {
                   (finalOutput.type === 'ppt' ? 'pptx' : 
                   (finalOutput.type === 'excel' ? 'xlsx' : 'docx')));
 
-            // Upload to S3/Cloudflare R2 instead of saving in MongoDB
-            const s3Key = await cloudExportService.exportAndUpload(document.name, safeType, document.rawStructure);
+            // Upload to S3/Cloudflare R2 using pre-generated buffer
+            const s3Key = await cloudExportService.exportAndUpload(document.name, safeType, document.rawStructure, finalOutput.buffer);
 
             const updateData = { 
                 userId: user._id, 
                 documentId: document._id, 
                 fileName: finalOutput.fileName, 
                 fileType: safeType, 
+                fileData: finalOutput.buffer,
                 size: finalOutput.buffer.length 
             };
             

@@ -351,9 +351,17 @@ export const generateWordDoc = async (docData) => {
 
         // --- Title ---
         const tStyle = titleStyle || {};
+        let resolvedTitle = title;
+        if (!resolvedTitle || /^(new document|document|report|untitled document)$/i.test(String(resolvedTitle).trim())) {
+            resolvedTitle = docData.topic 
+                || docData.name 
+                || (docData.intent && docData.intent.topic)
+                || (sections && sections[0] && sections[0].heading ? String(sections[0].heading).replace(/^introduction\s+(to\s+)?/i, '').split(':')[0].trim() : null)
+                || "Executive Report";
+        }
         const titleParagraph = new Paragraph({
             children: [new TextRun({
-                text: title || "New Document",
+                text: String(resolvedTitle),
                 bold: tStyle.bold !== false,
                 underline: tStyle.underline ? { type: UnderlineType.SINGLE } : undefined,
                 font: tStyle.font || "Calibri",

@@ -37,7 +37,10 @@ const renderOutput = async (processedData, format) => {
         case 'docx': {
             // Map 'slides' from content generator to 'sections' for the Word engine
             if (processedData.slides && !processedData.sections) {
-                processedData.sections = processedData.slides.map(s => {
+                const imageService = require("../imageService");
+                const usedImageUrls = new Set();
+
+                processedData.sections = await Promise.all(processedData.slides.map(async (s, index) => {
                     const rawTextSources = s.paragraphs || s.bullets || s.content || s.text || [];
                     const textArray = Array.isArray(rawTextSources) ? rawTextSources : [rawTextSources];
                     const blocks = textArray.filter(b => typeof b === 'string' && b.trim().length > 0).map(b => ({ type: 'paragraph', text: b }));
@@ -51,13 +54,50 @@ const renderOutput = async (processedData, format) => {
                         });
                     }
 
-                    // Inject a real image block if the slide has a hydrated image_url
-                    const imageUrl = s.image_url;
+                    // Resolve image: search real web first (Unsplash, Wikimedia, Bing, Openverse)
+                    // Then precise AI fallback if nothing found
+                    let imgQuery = s.image_query || s.imageQuery || null;
+                    let imageUrl = s.image_url || null;
+
+                    // If image_url was a pollinations URL, extract query so we can search real web sources first
+                    if (imageUrl && imageUrl.includes('pollinations.ai/prompt/')) {
+                        try {
+                            const rawPrompt = decodeURIComponent(imageUrl.split('/prompt/')[1]?.split('?')[0] || '');
+                            if (!imgQuery && rawPrompt) imgQuery = rawPrompt;
+                            imageUrl = null;
+                        } catch (e) {}
+                    }
+
+                    let resolvedImage = null;
                     if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
+                        resolvedImage = { url: imageUrl, caption: imgQuery || s.title || '' };
+                    } else if (imgQuery) {
+                        try {
+                            const result = await imageService.getIntelligentImage(imgQuery, {
+                                usedUrlsSet: usedImageUrls,
+                                sectionTitle: s.title,
+                                topic: processedData.topic,
+                                slideIndex: index
+                            });
+                            if (result && result.url) {
+                                resolvedImage = {
+                                    url: result.url,
+                                    caption: `${s.title || imgQuery} (${result.provider || 'Visual'})`,
+                                    provider: result.provider
+                                };
+                            }
+                        } catch (imgErr) {
+                            console.warn(`[RenderingEngine] Image resolution failed for "${imgQuery}":`, imgErr.message);
+                        }
+                    }
+
+                    if (resolvedImage && resolvedImage.url) {
+                        s.image_url = resolvedImage.url;
+                        s.image_caption = resolvedImage.caption || s.title || '';
                         blocks.push({
                             type: 'image',
-                            url: imageUrl,
-                            caption: s.image_query || s.title || '',
+                            url: resolvedImage.url,
+                            caption: resolvedImage.caption || s.title || '',
                             width: 500,
                             height: 300
                         });
@@ -67,20 +107,31 @@ const renderOutput = async (processedData, format) => {
                         heading: s.title,
                         level: 1,
                         blocks,
-                        image_url: imageUrl || null
+                        image_url: resolvedImage ? resolvedImage.url : null,
+                        image_query: imgQuery
                     };
-                });
+                }));
             }
+            const docTitle = processedData.title 
+                || processedData.topic 
+                || (processedData.intent && processedData.intent.topic) 
+                || "Executive Report";
+            processedData.title = docTitle;
+
             const wordResult = await cloudExportService.generateBuffer({
-                name: processedData.topic || "Report",
+                name: docTitle,
+                title: docTitle,
                 type: 'docx',
                 rawStructure: processedData
             }, 'docx');
             return {
+                title: docTitle,
                 type: 'docx',
                 buffer: wordResult.buffer,
                 fileName: wordResult.fileName,
-                mimeType: wordResult.mimeType
+                mimeType: wordResult.mimeType,
+                sections: processedData.sections,
+                slides: processedData.slides
             };
         }
         case 'excel':
