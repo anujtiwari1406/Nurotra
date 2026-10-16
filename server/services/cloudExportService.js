@@ -316,12 +316,25 @@ const rescueToFormat = (docData, ext) => {
         if (rescued.intent.galgotias_metadata) rescued.galgotias_metadata = rescued.intent.galgotias_metadata;
     }
 
+    // [CRITICAL FIX]: Guarantee high-precision title resolution matching topic
+    if (!rescued.title || /^(new document|document|report|untitled document)$/i.test(String(rescued.title).trim())) {
+        const candidate = docData.title 
+            || rescued.topic 
+            || rescued.intent?.topic 
+            || docData.topic
+            || (docData.name ? String(docData.name).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/^[_-]+|[_-]+$/g, '').trim() : null);
+
+        if (candidate && !/^(new document|document|report|untitled document)$/i.test(String(candidate).trim())) {
+            rescued.title = candidate;
+        }
+    }
+
     if (ext === '.docx') {
         // [CRITICAL FIX] If we have hydrated slides (which contain image_urls), 
         // we MUST map them to sections to ensure images are included in the buffer.
         // Previously, this skipped if 'sections' already existed, which resulted in 
         // image-less documents during communication fallbacks.
-        if (rescued.slides && (Array.isArray(rescued.slides) && rescued.slides.length > 0)) {
+        if ((!rescued.sections || rescued.sections.length === 0) && rescued.slides && (Array.isArray(rescued.slides) && rescued.slides.length > 0)) {
             rescued.sections = rescued.slides.map(s => {
                 const rawTextSources = s.paragraphs || s.bullets || s.bullet_points || s.content || s.text || [];
                 const textArray = Array.isArray(rawTextSources) ? rawTextSources : [rawTextSources];
@@ -329,11 +342,13 @@ const rescueToFormat = (docData, ext) => {
                 
                 // Use the hydrated Unsplash image_url if available
                 const imageUrl = s.image_url || null;
+                const imageQuery = s.image_query || s.imageQuery || null;
+
                 if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
                     blocks.push({
                         type: 'image',
                         url: imageUrl,
-                        caption: s.image_query || s.title || '',
+                        caption: imageQuery || s.title || '',
                         width: 500,
                         height: 300
                     });
@@ -352,8 +367,22 @@ const rescueToFormat = (docData, ext) => {
                     heading: s.title || s.heading || "Section",
                     level: 1,
                     blocks,
-                    image_url: imageUrl
+                    image_url: imageUrl,
+                    image_query: imageQuery
                 };
+            });
+        } else if (rescued.sections && Array.isArray(rescued.sections) && rescued.slides && Array.isArray(rescued.slides)) {
+            // Synchronize image metadata from slides if sections exist but lack image metadata
+            rescued.sections.forEach((sec, idx) => {
+                const s = rescued.slides[idx];
+                if (s) {
+                    if (!sec.image_query && (s.image_query || s.imageQuery)) {
+                        sec.image_query = s.image_query || s.imageQuery;
+                    }
+                    if (!sec.image_url && s.image_url) {
+                        sec.image_url = s.image_url;
+                    }
+                }
             });
         }
 
@@ -494,9 +523,20 @@ const generateWordBuffer = async (data) => {
     };
 
     const tStyle = titleStyle || {};
+
+    // [CRITICAL FIX]: Guarantee high-precision title matching the topic (never "New Document")
+    let resolvedTitle = title;
+    if (!resolvedTitle || /^(new document|document|report|untitled document)$/i.test(String(resolvedTitle).trim())) {
+        resolvedTitle = data.topic 
+            || data.intent?.topic 
+            || (data.name ? String(data.name).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[_-]/g, ' ').trim() : null)
+            || (sections && sections[0] && sections[0].heading ? String(sections[0].heading).replace(/^introduction\s+(to\s+)?/i, '').split(':')[0].trim() : null)
+            || "Executive Report";
+    }
+
     docChildren.push(new Paragraph({
         children: [new TextRun({
-            text: String(title || "New Document"),
+            text: String(resolvedTitle),
             bold: tStyle.bold !== false,
             font: tStyle.font || "Calibri",
             size: tStyle.fontSize || 32,
@@ -506,7 +546,67 @@ const generateWordBuffer = async (data) => {
         spacing: { after: 300 }
     }));
 
+    const imageService = require("./imageService");
+    const usedImageUrls = new Set();
+    let totalImages = 0;
+
     if (sections && Array.isArray(sections)) {
+        // Collect existing image URLs to avoid duplicates
+        sections.forEach(sec => {
+            if (sec.blocks && Array.isArray(sec.blocks)) {
+                sec.blocks.forEach(b => {
+                    if (b.type === 'image' && b.url && !b.url.includes('example.com')) {
+                        usedImageUrls.add(b.url);
+                        totalImages++;
+                    }
+                });
+            } else if (!sec.blocks) {
+                sec.blocks = [];
+            }
+        });
+
+        // Ensure key sections have authentic images (Unsplash/Wikimedia first, AI fallback)
+        for (let i = 0; i < sections.length; i++) {
+            const sec = sections[i];
+            if (!sec.blocks) sec.blocks = [];
+            const hasImageBlock = sec.blocks.some(b => b.type === 'image' && b.url && !b.url.includes('example.com'));
+            
+            // If section doesn't have an image block yet, check if it should have one
+            if (!hasImageBlock) {
+                const queryCandidate = sec.image_query 
+                    || sec.imageQuery
+                    || (sec.image_url && sec.image_url.includes('pollinations.ai/prompt/') ? decodeURIComponent(sec.image_url.split('/prompt/')[1]?.split('?')[0] || '') : null)
+                    || (totalImages < 3 && i <= 3 && sec.heading && !/^(conclusion|summary|references|appendix)/i.test(sec.heading) ? `${sec.heading} ${data.topic || resolvedTitle || ''}` : null);
+
+                if (queryCandidate) {
+                    try {
+                        const cleanQuery = queryCandidate.replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim();
+                        const result = await imageService.getIntelligentImage(cleanQuery, {
+                            usedUrlsSet: usedImageUrls,
+                            sectionTitle: sec.heading,
+                            topic: data.topic || resolvedTitle,
+                            slideIndex: i
+                        });
+
+                        if (result && result.url) {
+                            usedImageUrls.add(result.url);
+                            sec.image_url = result.url;
+                            sec.blocks.push({
+                                type: 'image',
+                                url: result.url,
+                                caption: `${sec.heading || cleanQuery} (${result.provider || 'Visual'})`,
+                                width: 500,
+                                height: 300
+                            });
+                            totalImages++;
+                        }
+                    } catch (err) {
+                        console.warn(`[CloudExport] Failed auto-hydrating image for section "${sec.heading}":`, err.message);
+                    }
+                }
+            }
+        }
+
         for (const sec of sections) {
             if (sec.heading) {
                 docChildren.push(new Paragraph({
@@ -642,11 +742,30 @@ const generateWordBuffer = async (data) => {
                                 break;
                             }
                             case 'image': {
-                                const imgUrl = block.url || sec.image_url || data.image_url;
+                                let imgUrl = block.url || sec.image_url || data.image_url;
                                 const isExampleUrl = imgUrl && (imgUrl.includes('example.com') || imgUrl.includes('placeholder') || imgUrl.includes('localhost') || imgUrl.includes('nurotra.com'));
 
                                 if (imgUrl && !isExampleUrl) {
-                                    const imgResult = await fetchImageAsBuffer(imgUrl);
+                                    let imgResult = await fetchImageAsBuffer(imgUrl);
+
+                                    // If primary fetch failed (timeout, 402, dead link), attempt real web search fallback
+                                    if ((!imgResult || !imgResult.buffer) && (block.caption || sec.heading || sec.image_query)) {
+                                        try {
+                                            const fallbackQuery = sec.image_query || block.caption || sec.heading;
+                                            console.warn(`[CloudExport] Primary image fetch failed for ${imgUrl}, trying intelligent fallback for "${fallbackQuery}"...`);
+                                            const fallbackResult = await imageService.getIntelligentImage(fallbackQuery, {
+                                                usedUrlsSet: usedImageUrls,
+                                                sectionTitle: sec.heading,
+                                                topic: data.topic || resolvedTitle
+                                            });
+                                            if (fallbackResult && fallbackResult.url) {
+                                                imgResult = await fetchImageAsBuffer(fallbackResult.url);
+                                            }
+                                        } catch (fallbackErr) {
+                                            console.warn(`[CloudExport] Fallback image fetch failed:`, fallbackErr.message);
+                                        }
+                                    }
+
                                     if (imgResult && imgResult.buffer) {
                                         docChildren.push(new Paragraph({ 
                                             children: [
@@ -671,7 +790,6 @@ const generateWordBuffer = async (data) => {
                                         sectionHasImage = true;
                                     } else {
                                         console.warn(`[CloudExport] Skipping image due to fetch failure: ${imgUrl}`);
-                                        docChildren.push(new Paragraph({ children: [new TextRun({ text: `🖼️ [Image Unavailable: ${block.caption || 'Visual Asset'}]`, color: "999999", italics: true, size: 18 })], alignment: AlignmentType.CENTER }));
                                     }
                                 }
                                 break;
@@ -680,27 +798,39 @@ const generateWordBuffer = async (data) => {
                     } catch (e) { console.warn("Skip block", e.message); }
                 }
 
-                // SAFETY NET: If this section has an image_url but no image block was rendered,
-                // inject it now. This catches cases where upstream mapping missed the image block.
-                if (!sectionHasImage && sec.image_url && !sec.image_url.includes('loremflickr') && !sec.image_url.includes('example.com')) {
+                // SAFETY NET: If this section has an image_url or image_query but no image block was rendered,
+                // inject it now. This guarantees that sections needing visuals always embed them.
+                if (!sectionHasImage && (sec.image_url || sec.image_query)) {
                     try {
-                        const imgResult = await fetchImageAsBuffer(sec.image_url);
-                        if (imgResult && imgResult.buffer) {
-                            docChildren.push(new Paragraph({ 
-                                children: [
-                                    new ImageRun({ 
-                                        data: imgResult.buffer, 
-                                        transformation: { width: 500, height: 300 } 
-                                    })
-                                ], 
-                                alignment: AlignmentType.CENTER,
-                                spacing: { before: 200, after: 200 }
-                            }));
-                            docChildren.push(new Paragraph({ 
-                                children: [new TextRun({ text: sec.heading || '', italics: true, size: 18, color: "666666" })], 
-                                alignment: AlignmentType.CENTER, 
-                                spacing: { after: 200 } 
-                            }));
+                        let finalUrl = sec.image_url;
+                        if (!finalUrl || finalUrl.includes('example.com') || finalUrl.includes('loremflickr')) {
+                            const res = await imageService.getIntelligentImage(sec.image_query || sec.heading, {
+                                usedUrlsSet: usedImageUrls,
+                                sectionTitle: sec.heading,
+                                topic: data.topic || resolvedTitle
+                            });
+                            if (res && res.url) finalUrl = res.url;
+                        }
+
+                        if (finalUrl) {
+                            const imgResult = await fetchImageAsBuffer(finalUrl);
+                            if (imgResult && imgResult.buffer) {
+                                docChildren.push(new Paragraph({ 
+                                    children: [
+                                        new ImageRun({ 
+                                            data: imgResult.buffer, 
+                                            transformation: { width: 500, height: 300 } 
+                                        })
+                                    ], 
+                                    alignment: AlignmentType.CENTER,
+                                    spacing: { before: 200, after: 200 }
+                                }));
+                                docChildren.push(new Paragraph({ 
+                                    children: [new TextRun({ text: sec.heading || '', italics: true, size: 18, color: "666666" })], 
+                                    alignment: AlignmentType.CENTER, 
+                                    spacing: { after: 200 } 
+                                }));
+                            }
                         }
                     } catch (e) { console.warn("[WordGen] Safety net image failed:", e.message); }
                 }
@@ -1793,8 +1923,15 @@ const generatePDFBuffer = async (data) => {
             }
 
             // Title
-            if (title) {
-                doc.fontSize(24).font('Helvetica-Bold').fillColor('#2d3436').text(title, { align: 'center' });
+            let resolvedTitle = title;
+            if (!resolvedTitle || /^(new document|document|report|untitled document)$/i.test(String(resolvedTitle).trim())) {
+                resolvedTitle = data.topic 
+                    || data.intent?.topic 
+                    || (data.name ? String(data.name).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[_-]/g, ' ').trim() : null)
+                    || (sections && sections[0] && sections[0].heading ? String(sections[0].heading).replace(/^introduction\s+(to\s+)?/i, '').split(':')[0].trim() : null);
+            }
+            if (resolvedTitle) {
+                doc.fontSize(24).font('Helvetica-Bold').fillColor('#2d3436').text(String(resolvedTitle), { align: 'center' });
                 doc.moveDown(2);
             }
 
@@ -1949,8 +2086,9 @@ const generateBuffer = async (docData, formatOverride) => {
     };
 
     const mimeType = mimeMap[ext] || 'application/octet-stream';
-    const baseName = String(docData.name || "Document").replace(/[<>:"/\\|?*]/g, '_').trim();
-    const fileName = `${baseName}${ext}`;
+    let cleanBase = String(docData.name || docData.title || "Document").replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[<>:"/\\|?*]/g, '_').trim();
+    if (!cleanBase) cleanBase = "Document";
+    const fileName = `${cleanBase}${ext}`;
 
     // Handle Dashboard specialized export
     if (type === 'dashboard') {
@@ -1991,36 +2129,39 @@ const getS3Client = () => {
     });
 };
 
-const exportAndUpload = async (docName, type, rawStructure) => {
+const exportAndUpload = async (docName, type, rawStructure, preGeneratedBuffer = null) => {
     const s3Client = getS3Client();
     if (!s3Client) {
         console.warn('[CloudExport] R2 credentials not provided, falling back to on-the-fly generation');
         return null; // Return null so the system knows to fallback to old behavior
     }
 
-    let buffer;
-    
     if (type === 'doc' || type === 'word') type = 'docx';
     else if (type === 'ppt') type = 'pptx';
     else if (type === 'excel') type = 'xlsx';
     if (!['docx', 'pptx', 'xlsx', 'pdf'].includes(type)) type = 'docx';
 
-    const ext = `.${type}`;
-    const docData = { rawStructure, name: docName, type };
+    let buffer = preGeneratedBuffer;
     
-    const structure = rescueToFormat(docData, ext);
-    normalizeContent(structure);
+    if (!buffer) {
+        const ext = `.${type}`;
+        const docData = { rawStructure, name: docName, type };
+        
+        const structure = rescueToFormat(docData, ext);
+        normalizeContent(structure);
 
-    // Bubble up intent manually if it exists for direct generator calls
-    const intentData = rawStructure.intent || {};
-    structure.client_context = structure.client_context || intentData.client_context || rawStructure.client_context;
-    structure.galgotias_metadata = structure.galgotias_metadata || intentData.galgotias_metadata || rawStructure.galgotias_metadata;
+        // Bubble up intent manually if it exists for direct generator calls
+        const intentData = (rawStructure && rawStructure.intent) || {};
+        structure.client_context = structure.client_context || intentData.client_context || rawStructure?.client_context;
+        structure.galgotias_metadata = structure.galgotias_metadata || intentData.galgotias_metadata || rawStructure?.galgotias_metadata;
 
-    if (ext === '.xlsx') buffer = await generateExcelBuffer(structure);
-    else if (ext === '.pptx') buffer = await generatePPTBuffer(structure);
-    else buffer = await generateWordBuffer(structure);
+        if (ext === '.xlsx') buffer = await generateExcelBuffer(structure);
+        else if (ext === '.pptx') buffer = await generatePPTBuffer(structure);
+        else buffer = await generateWordBuffer(structure);
+    }
 
-    const key = `workspace/${Date.now()}-${docName.replace(/[^a-zA-Z0-9]/g, '_')}.${type}`;
+    const cleanDocName = String(docName || "Document").replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[^a-zA-Z0-9]/g, '_');
+    const key = `workspace/${Date.now()}-${cleanDocName}.${type}`;
     const bucket = process.env.R2_BUCKET_NAME || 'nurotra-workspace';
     
     const command = new PutObjectCommand({

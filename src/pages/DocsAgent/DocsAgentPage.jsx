@@ -710,7 +710,7 @@ const DocsAgentPage = () => {
                     } else {
                         // *** CREATE NEW (Standard Doc types) ***
                         savedDoc = await docsAgentService.createDocument({
-                            name: data.fileName || data.title || 'New Document',
+                            name: data.fileName || data.title || intentData.topic || 'Report',
                             type: type,
                             content: content,
                             rawStructure: data,

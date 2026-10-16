@@ -144,6 +144,19 @@ const rescueToFormat = (docData, targetExt) => {
         if (rescued.intent.galgotias_metadata) rescued.galgotias_metadata = rescued.intent.galgotias_metadata;
     }
 
+    // [CRITICAL FIX]: Guarantee high-precision title resolution matching topic
+    if (!rescued.title || /^(new document|document|report|untitled document)$/i.test(String(rescued.title).trim())) {
+        const candidate = docData.title 
+            || rescued.topic 
+            || rescued.intent?.topic 
+            || docData.topic
+            || (docData.name ? String(docData.name).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/^[_-]+|[_-]+$/g, '').trim() : null);
+
+        if (candidate && !/^(new document|document|report|untitled document)$/i.test(String(candidate).trim())) {
+            rescued.title = candidate;
+        }
+    }
+
     return rescued;
 };
 
@@ -166,9 +179,19 @@ const saveWord = async (data, fullPath, safeWriteBuffer) => {
     const { title, sections, header, footer } = data;
     const docChildren = [];
 
+    // [CRITICAL FIX]: Guarantee high-precision title matching the topic (never "New Document")
+    let resolvedTitle = title;
+    if (!resolvedTitle || /^(new document|document|report|untitled document)$/i.test(String(resolvedTitle).trim())) {
+        resolvedTitle = data.topic 
+            || data.intent?.topic 
+            || (data.name ? String(data.name).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[_-]/g, ' ').trim() : null)
+            || (sections && sections[0] && sections[0].heading ? String(sections[0].heading).replace(/^introduction\s+(to\s+)?/i, '').split(':')[0].trim() : null)
+            || "Executive Report";
+    }
+
     // Title
     docChildren.push(new Paragraph({
-        text: String(title || "New Document"),
+        text: String(resolvedTitle),
         heading: HeadingLevel.TITLE,
         alignment: AlignmentType.CENTER,
         spacing: { after: 300 }

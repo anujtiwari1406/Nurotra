@@ -122,6 +122,14 @@ const downloadFile = async (req, res) => {
             }
         }
 
+        if (wsFile && wsFile.fileData && wsFile.fileData.length > 0 && (!format || wsFile.fileType === format)) {
+            console.log(`[Download] Serving stored fileData for ${wsFile.fileName} (${wsFile.fileData.length} bytes)`);
+            res.setHeader('Content-Type', mimeMap[wsFile.fileType] || 'application/octet-stream');
+            const encName = encodeURIComponent(wsFile.fileName);
+            res.setHeader('Content-Disposition', `attachment; filename="${encName}"; filename*=UTF-8''${encName}`);
+            return res.send(wsFile.fileData);
+        }
+
         // Generate on-the-fly (Fallback / Format conversion)
         // Map PBI to xlsx so cloudExportService generates proper Excel for Power BI
         const formatToUse = format === 'pbi' ? 'xlsx' : (format || (doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx'));
@@ -137,7 +145,7 @@ const downloadFile = async (req, res) => {
 
         // Upload new generated file to S3 in the background to avoid blocking the download
         if (!format || format === (doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx')) {
-            cloudExportService.exportAndUpload(doc.name, ext.replace('.', ''), doc.rawStructure)
+            cloudExportService.exportAndUpload(doc.name, ext.replace('.', ''), doc.rawStructure, finalBuffer)
                 .then(async (s3Key) => {
                     if (s3Key) {
                         const s3Url = process.env.R2_ENDPOINT ? `${process.env.R2_ENDPOINT}/${process.env.R2_BUCKET_NAME || 'nurotra-workspace'}/${s3Key}` : '';

@@ -162,11 +162,24 @@
 .gap-8 { gap: 2rem; }
 .mt-4 { margin-top: 1rem; }
 .mt-8 { margin-top: 2rem; }
+.mt-12 { margin-top: 3rem; }
 .mt-16 { margin-top: 4rem; }
 .mb-2 { margin-bottom: 0.5rem; }
 .mb-4 { margin-bottom: 1rem; }
 .mb-8 { margin-bottom: 2rem; }
+.mb-10 { margin-bottom: 2.5rem; }
+.mb-12 { margin-bottom: 3rem; }
+.mb-16 { margin-bottom: 4rem; }
+.mb-20 { margin-bottom: 5rem; }
 .w-full { width: 100%; }
+
+.product-ui {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
+}
+.product-ui:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 36px rgba(0,0,0,0.07);
+}
 
 .status-dot {
   width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px;
@@ -178,17 +191,20 @@
 .story-line {
   border-left: 2px solid var(--nuro-deep-blue);
   padding-left: 1.5rem;
-  margin-left: 0.5rem;
+  margin-left: 0;
   position: relative;
+  width: fit-content;
+  max-width: 100%;
 }
 .story-node {
   position: absolute;
   left: -7px;
-  top: 0;
+  top: 4px;
   width: 12px;
   height: 12px;
   border-radius: 50%;
   background: var(--nuro-deep-blue);
   border: 2px solid var(--nuro-cream);
+  box-sizing: border-box;
 }
   

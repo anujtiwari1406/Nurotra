@@ -20,16 +20,36 @@ export default function Login() {
   useEffect(() => {
     let token = searchParams.get("token");
     let errorParam = searchParams.get("error");
+    let detailsParam = searchParams.get("details");
 
     if (!token && !errorParam && window.location.hash.includes("?")) {
       const hashQuery = window.location.hash.split("?")[1];
       const params = new URLSearchParams(hashQuery);
       token = params.get("token");
       errorParam = params.get("error");
+      detailsParam = params.get("details");
     }
 
     if (errorParam) {
-      setError(errorParam === 'EmailExists' ? "Account already exists with this email." : errorParam === 'SessionExpired' ? "Your session has expired. Please log in again." : "Authentication Error.");
+      let msg = "Authentication Error.";
+      if (errorParam === 'EmailExists') {
+        msg = "Account already exists with this email.";
+      } else if (errorParam === 'SessionExpired') {
+        msg = "Your session has expired. Please log in again.";
+      } else if (errorParam === 'ACCESS_DENIED') {
+        msg = "Access Denied: This email account is blacklisted or restricted from logging in.";
+      } else if (errorParam === 'AuthFailed' || errorParam === 'access_denied') {
+        msg = "Google sign-in was cancelled or authentication failed. Please try again.";
+      } else if (errorParam === 'NoEmailProvided') {
+        msg = "No email address found for this Google account. Please use an account with an email address.";
+      } else if (errorParam === 'ServerErr') {
+        msg = detailsParam ? `Server Error: ${decodeURIComponent(detailsParam)}` : "Server error during authentication. Please check server logs.";
+      } else if (errorParam === 'TokenError') {
+        msg = "Failed to generate authentication token. Please try again.";
+      } else {
+        msg = `Authentication Error (${errorParam}).`;
+      }
+      setError(msg);
       setSearchParams({}, { replace: true });
     }
 
