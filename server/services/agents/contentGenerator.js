@@ -57,7 +57,7 @@ const getSystemPrompt = (intentData, sourceContent) => {
         2. MAXIMUM DEPTH: Each section MUST contain at least 3-4 SUBSTANTIVE paragraphs (75-100 words per paragraph).
         3. GOLDEN RATIO (CRITICAL): You MUST balance the report with Tables and Images to make it professional.
            - Whenever there is data, statistics, or comparisons to be made, you MUST include a "table" object containing "headers" (array of strings) and "rows" (array of arrays of strings). Do this for at least 1-2 sections.
-           - To make the report visually engaging and credible, you MUST include an "image_query" for at least 1-2 sections that benefit from visual aid (e.g. technical diagrams, real-world setups, processes). Provide a clean, highly specific 2-4 word search keyword (e.g. "Cloud Computing Architecture", "Supply Chain Logistics", "Neural Network Flowchart"). Do NOT output synthetic AI URLs.
+           - To make the report visually engaging, credible, and rich, you MUST include an "image_query" for section 1 (the overview) and at least 2-3 additional key sections. Provide a clean, highly specific 2-4 word search keyword (e.g. "Indian Parliament Architecture", "Lok Sabha Hall New Delhi", "Constitution Hall India"). Do NOT output synthetic AI URLs.
         
         Output Strictly JSON containing a "title" string and a "slides" array:
         - "title": A precise, descriptive, executive-grade document title matching the topic (e.g., "Majnu ka Tila: Cultural Heritage & Urban Ecology" or "Comprehensive Assessment of Majnu ka Tila"). Never use generic titles like "New Document" or "Report".
@@ -65,7 +65,7 @@ const getSystemPrompt = (intentData, sourceContent) => {
           - "title": string (descriptive section heading)
           - "paragraphs": array of strings (minimum 3-4 paragraphs)
           - "table": object with "headers" and "rows" (ONLY if applicable, otherwise omit)
-          - "image_query": string (ONLY if applicable, 2-4 word search query for real web search, otherwise omit)
+          - "image_query": string (A clean, specific 2-4 word search query for Unsplash/web image search. MUST be provided for section 1 and 2-3 major sections)
           - "image_url": string (ONLY if an exact verified image URL was provided in SOURCE MATERIAL, otherwise omit)
         `;
     }

@@ -181,8 +181,8 @@ const fetchFromUnsplash = async (query, usedUrlsSet = new Set()) => {
  */
 const generatePreciseAIImage = (cleanQuery, options = {}) => {
     const seed = Math.floor(Math.random() * 100000) + ((options.slideIndex || 0) * 31415);
-    const contextTopic = options.topic ? `related to ${options.topic}` : "";
-    const prompt = `Professional high-resolution authentic photography of ${cleanQuery} ${contextTopic}, realistic corporate and academic editorial photo, clean modern composition, natural cinematic lighting, 8k, highly detailed, sharp focus, no text, no words, no letters, no watermark, no distorted objects, no artificial look`;
+    const shortTopic = options.topic ? options.topic.split(' ').slice(0, 3).join(' ') : "";
+    const prompt = `${cleanQuery} ${shortTopic} professional editorial photography, sharp focus, realistic`.trim();
     const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1200&height=675&nologo=true&seed=${seed}`;
 
     return {

@@ -117,8 +117,7 @@ CRITICAL RULES:
             const response = await openai.chat.completions.create({
                 model: "gpt-4o-mini",
                 messages: [{ role: "user", content: prompt }],
-                temperature: 0.3,
-                timeout: 30000
+                temperature: 0.3
             });
 
             let draftText = response.choices[0].message.content.trim();

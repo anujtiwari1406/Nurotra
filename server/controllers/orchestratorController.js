@@ -125,8 +125,12 @@ const executeTask = async (req, res) => {
     res.setHeader('Connection', 'keep-alive');
 
     const sendUpdate = (phase, content, isThought = false, extra = {}) => {
-        res.write(`data: ${JSON.stringify({ phase, content, isThought, data: extra })}\n\n`);
-        if (res.flush) res.flush();
+        try {
+            res.write(`data: ${JSON.stringify({ phase, content, isThought, data: extra })}\n\n`);
+            if (res.flush) res.flush();
+        } catch (writeErr) {
+            console.error(`[Orchestrator] sendUpdate write error on phase ${phase}:`, writeErr.message);
+        }
     };
 
     try {
@@ -958,18 +962,41 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     // Success conclusion
     await executionStateService.concludeExecution(executionId, attemptId, 'COMPLETED');
 
-    const finalSummary = await orchestratorService.synthesizeFinalResult(missionPrompt, sharedContext.outputs);
-    if (userId && finalSummary) {
-        await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
-        // Clear any partial_intent — mission is resolved
-        await orchestratorChatController.clearPartialIntent(activeChatId);
+    let finalSummary = "Mission accomplished. All specialized tasks were completed successfully.";
+    try {
+        finalSummary = await orchestratorService.synthesizeFinalResult(missionPrompt, sharedContext.outputs);
+    } catch (synthErr) {
+        console.error("[Orchestrator] Final summary synthesis failed:", synthErr.message);
     }
 
-    await emitEndSessionDebrief(userId, sendUpdate);
+    if (userId && finalSummary) {
+        try {
+            await orchestratorChatController.saveMessage(activeChatId, null, finalSummary);
+            await orchestratorChatController.clearPartialIntent(activeChatId);
+        } catch (saveErr) {
+            console.error("[Orchestrator] Save final message failed:", saveErr.message);
+        }
+    }
+
+    try {
+        await emitEndSessionDebrief(userId, sendUpdate);
+    } catch (debriefErr) {
+        console.error("[Orchestrator] Debrief failed:", debriefErr.message);
+    }
+
+    // Clean deliverables to ensure lightweight, valid JSON
+    const cleanDeliverables = (deliverables || []).map(d => ({
+        id: String(d.id || d._id || ''),
+        name: d.name || 'Generated Deliverable',
+        type: d.type || 'Document'
+    }));
+
+    // Ensure any open execution card in the UI is finalized
+    sendUpdate('execution', 'Orchestration:Completed', false, { complete: true, step: 1 });
+
     sendUpdate('complete', finalSummary, true, { 
-        outputs: sharedContext.outputs,
         chatId: activeChatId,
-        deliverables: deliverables
+        deliverables: cleanDeliverables
     });
 };
 

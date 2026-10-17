@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { CheckCircle, Edit, X, FileText, File, Download, RefreshCw, Copy, Zap, ChevronDown, AlertTriangle } from 'lucide-react';
 import EntryPoint from './EntryPoint';
 import DynamicGraph from './DynamicGraph';
@@ -364,15 +365,24 @@ const LiveExecution = ({
                                     />
                                 ) : currentDoc.content ? (
                                     <div className="preview-container">
-                                        {/* Visual Add-ons */}
-                                        {currentDoc.rawStructure?.image_url && (
-                                            <div className="preview-image-container mb-6">
+                                        {/* Cover Visual if not already in markdown content */}
+                                        {(currentDoc.rawStructure?.image_url || currentDoc.rawStructure?.imageUrl || currentDoc.imageUrl || currentDoc.url) &&
+                                         !currentDoc.content?.includes(currentDoc.rawStructure?.image_url || currentDoc.rawStructure?.imageUrl || currentDoc.imageUrl || currentDoc.url) && (
+                                            <div className="preview-image-container mb-6" style={{ textAlign: 'center' }}>
                                                 <img
-                                                    src={currentDoc.rawStructure.image_url}
-                                                    alt="Generated Visual"
-                                                    className="rounded-lg shadow-lg max-w-full h-auto border border-gray-800"
+                                                    src={currentDoc.rawStructure?.image_url || currentDoc.rawStructure?.imageUrl || currentDoc.imageUrl || currentDoc.url}
+                                                    alt={currentDoc.rawStructure?.title || currentDoc.name || "Document Visual"}
+                                                    className="rounded-lg shadow-lg max-w-full h-auto border border-gray-800 mx-auto"
+                                                    style={{ maxHeight: '420px', width: '100%', objectFit: 'cover', borderRadius: '8px' }}
+                                                    onError={(e) => {
+                                                        if (e.currentTarget.parentElement) {
+                                                            e.currentTarget.parentElement.style.display = 'none';
+                                                        }
+                                                    }}
                                                 />
-                                                <p className="text-xs text-gray-500 mt-2 italic text-center">AI Generated Image</p>
+                                                <p className="text-xs text-gray-500 mt-2 italic text-center">
+                                                    {currentDoc.rawStructure?.visuals?.[0]?.caption || currentDoc.rawStructure?.image_caption || currentDoc.rawStructure?.title || "Document Visual"}
+                                                </p>
                                             </div>
                                         )}
 
@@ -380,7 +390,51 @@ const LiveExecution = ({
                                             <DynamicGraph config={currentDoc.rawStructure.graph_config} />
                                         )}
 
-                                        <pre className="preview-text">{currentDoc.content}</pre>
+                                        <div className="markdown-body text-gray-200 leading-relaxed font-sans space-y-4 text-left">
+                                            <ReactMarkdown
+                                                components={{
+                                                    h1: ({ node, ...props }) => <h1 className="text-3xl font-extrabold text-white tracking-tight border-b border-gray-800 pb-3 mb-6 mt-2" {...props} />,
+                                                    h2: ({ node, ...props }) => <h2 className="text-2xl font-bold text-white tracking-tight mt-8 mb-4 border-b border-gray-800/60 pb-2" {...props} />,
+                                                    h3: ({ node, ...props }) => <h3 className="text-xl font-semibold text-blue-400 mt-6 mb-3" {...props} />,
+                                                    p: ({ node, ...props }) => <p className="text-gray-300 text-base leading-relaxed mb-4" {...props} />,
+                                                    ul: ({ node, ...props }) => <ul className="list-disc list-inside space-y-2 mb-4 text-gray-300 ml-2" {...props} />,
+                                                    ol: ({ node, ...props }) => <ol className="list-decimal list-inside space-y-2 mb-4 text-gray-300 ml-2" {...props} />,
+                                                    li: ({ node, ...props }) => <li className="text-gray-300" {...props} />,
+                                                    img: ({ node, ...props }) => (
+                                                        <div className="my-6 text-center">
+                                                            <img
+                                                                className="rounded-lg shadow-lg max-w-full h-auto border border-gray-800 mx-auto"
+                                                                style={{ maxHeight: '420px', width: '100%', objectFit: 'cover', borderRadius: '8px' }}
+                                                                onError={(e) => {
+                                                                    if (e.currentTarget.parentElement) {
+                                                                        e.currentTarget.parentElement.style.display = 'none';
+                                                                    }
+                                                                }}
+                                                                {...props}
+                                                            />
+                                                            {props.alt && (
+                                                                <p className="text-xs text-gray-500 mt-2 italic text-center">{props.alt}</p>
+                                                            )}
+                                                        </div>
+                                                    ),
+                                                    table: ({ node, ...props }) => (
+                                                        <div className="overflow-x-auto my-6 border border-gray-800 rounded-lg">
+                                                            <table className="min-w-full divide-y divide-gray-800 text-sm text-left" {...props} />
+                                                        </div>
+                                                    ),
+                                                    th: ({ node, ...props }) => <th className="bg-gray-900/80 px-4 py-3 text-xs font-semibold text-gray-300 uppercase tracking-wider" {...props} />,
+                                                    td: ({ node, ...props }) => <td className="px-4 py-3 border-t border-gray-800 text-gray-300" {...props} />,
+                                                    blockquote: ({ node, ...props }) => <blockquote className="border-l-4 border-blue-500/50 pl-4 py-1 italic text-gray-400 my-4 bg-gray-900/30 rounded-r" {...props} />,
+                                                    code: ({ node, inline, ...props }) => inline ? (
+                                                        <code className="bg-gray-800 px-1.5 py-0.5 rounded text-sm text-blue-300 font-mono" {...props} />
+                                                    ) : (
+                                                        <pre className="bg-gray-950 p-4 rounded-lg border border-gray-800 text-sm text-gray-300 font-mono overflow-x-auto my-4 text-left" {...props} />
+                                                    )
+                                                }}
+                                            >
+                                                {currentDoc.content}
+                                            </ReactMarkdown>
+                                        </div>
                                     </div>
                                 ) : (
                                     <div className="empty-canvas">

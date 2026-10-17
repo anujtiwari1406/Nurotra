@@ -39,6 +39,7 @@ const renderOutput = async (processedData, format) => {
             if (processedData.slides && !processedData.sections) {
                 const imageService = require("../imageService");
                 const usedImageUrls = new Set();
+                const allResolvedVisuals = [];
 
                 processedData.sections = await Promise.all(processedData.slides.map(async (s, index) => {
                     const rawTextSources = s.paragraphs || s.bullets || s.content || s.text || [];
@@ -68,9 +69,18 @@ const renderOutput = async (processedData, format) => {
                         } catch (e) {}
                     }
 
+                    // Automatic visual coverage: Ensure Cover (index 0) and key content sections get an image query if LLM omitted it
+                    if (!imgQuery && !imageUrl) {
+                        if (index === 0) {
+                            imgQuery = `${processedData.topic || processedData.title || ''}`.trim() || 'Overview';
+                        } else if (index === 2 || index === 4 || (index < 5 && allResolvedVisuals.length < 2)) {
+                            imgQuery = `${processedData.topic || ''} ${s.title || ''}`.trim();
+                        }
+                    }
+
                     let resolvedImage = null;
                     if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
-                        resolvedImage = { url: imageUrl, caption: imgQuery || s.title || '' };
+                        resolvedImage = { url: imageUrl, caption: imgQuery || s.title || '', provider: 'Web Asset' };
                     } else if (imgQuery) {
                         try {
                             const result = await imageService.getIntelligentImage(imgQuery, {
@@ -94,6 +104,9 @@ const renderOutput = async (processedData, format) => {
                     if (resolvedImage && resolvedImage.url) {
                         s.image_url = resolvedImage.url;
                         s.image_caption = resolvedImage.caption || s.title || '';
+                        s.image_provider = resolvedImage.provider || 'Web Visual';
+                        s.visual = resolvedImage;
+                        allResolvedVisuals.push(resolvedImage);
                         blocks.push({
                             type: 'image',
                             url: resolvedImage.url,
@@ -105,12 +118,20 @@ const renderOutput = async (processedData, format) => {
 
                     return {
                         heading: s.title,
+                        title: s.title,
                         level: 1,
                         blocks,
                         image_url: resolvedImage ? resolvedImage.url : null,
-                        image_query: imgQuery
+                        image_caption: resolvedImage ? resolvedImage.caption : null,
+                        image_query: imgQuery,
+                        visual: resolvedImage
                     };
                 }));
+
+                // Attach primary visuals to processedData
+                processedData.image_url = allResolvedVisuals[0]?.url || null;
+                processedData.imageUrl = allResolvedVisuals[0]?.url || null;
+                processedData.visuals = allResolvedVisuals;
             }
             const docTitle = processedData.title 
                 || processedData.topic 
@@ -131,7 +152,10 @@ const renderOutput = async (processedData, format) => {
                 fileName: wordResult.fileName,
                 mimeType: wordResult.mimeType,
                 sections: processedData.sections,
-                slides: processedData.slides
+                slides: processedData.slides,
+                image_url: processedData.image_url || null,
+                imageUrl: processedData.imageUrl || null,
+                visuals: processedData.visuals || []
             };
         }
         case 'excel':
