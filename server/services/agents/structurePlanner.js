@@ -98,8 +98,6 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
     `;
 
   try {
-    const fs = require('fs');
-    fs.writeFileSync('c:/Users/HP/Desktop/Nurotra/debug_prompt_structurePlanner.txt', systemPrompt + '\\n\\n\\n' + extendedPrompt);
     let text = await aiService.generateWithFallback(extendedPrompt, systemPrompt, [], multimediaContext);
 
 

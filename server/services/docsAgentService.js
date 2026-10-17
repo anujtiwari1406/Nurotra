@@ -356,14 +356,6 @@ const docsAgentService = {
             const structure = await structurePlanner.generateStructure(activePrompt, intentData, classification, sourceContent, multimediaContext, temporalContext, oldSectionsArray);
             log("[DocsAgent] Structure Planned", { sectionCount: structure?.sections?.length });
             
-            // [DEBUG MODE] Dump the structure planner output
-            try {
-                fs.writeFileSync(path.join(__dirname, '..', '..', 'debug_structurePlanner.json'), JSON.stringify(structure, null, 2));
-                console.log("[DEBUG] Successfully wrote debug_structurePlanner.json");
-            } catch (err) {
-                console.error("[DEBUG] Failed to write debug_structurePlanner.json", err);
-            }
-
             let content;
             let hydratedSlides;
             let finalOutput;
@@ -379,14 +371,6 @@ const docsAgentService = {
                 
                 content = await contentGenerator.generateContent(promptWithQA, intentData, structure, sourceContent, multimediaContext);
                 log(`[DocsAgent] Content Generated (Attempt ${qaAttempts + 1})`, { slidesCount: content?.slides?.length });
-
-                // [DEBUG MODE] Dump the content generator output
-                try {
-                    fs.writeFileSync(path.join(__dirname, '..', '..', `debug_contentGenerator_attempt_${qaAttempts + 1}.json`), JSON.stringify(content, null, 2));
-                    console.log(`[DEBUG] Successfully wrote debug_contentGenerator_attempt_${qaAttempts + 1}.json`);
-                } catch (err) {
-                    console.error(`[DEBUG] Failed to write debug_contentGenerator_attempt_${qaAttempts + 1}.json`, err);
-                }
 
                 const hasSlides = content?.slides && Array.isArray(content.slides) && content.slides.length > 0;
                 const hasSheets = content?.sheets && Array.isArray(content.sheets) && content.sheets.length > 0;
@@ -734,8 +718,23 @@ const docsAgentService = {
                             image_url: fallbackImage?.url || null,
                             imageUrl: fallbackImage?.url || null,
                             sections: [
-                                { heading: "Executive Summary", level: 1, content: `This executive briefing provides a synthesized analysis for ${cleanTitle}.` },
-                                { heading: "Strategic Objectives", level: 1, content: activePrompt }
+                                { 
+                                    heading: "Executive Summary", 
+                                    level: 1, 
+                                    content: `This executive briefing provides a synthesized analysis for ${cleanTitle}, structured in accordance with enterprise intelligence standards.\n\nKey Operational Insights:\n- Domain Focus: Structured briefing on core concepts, governance, and architecture relevant to ${cleanTitle}.\n- Strategic Value: Delivered through automated multi-agent synthesis to provide immediate actionable visibility.\n- Next Steps: Review and proceed with formal stakeholder dissemination.`,
+                                    blocks: [
+                                        { type: 'paragraph', text: `This executive briefing provides a synthesized analysis for ${cleanTitle}, structured in accordance with enterprise intelligence standards.` },
+                                        { type: 'paragraph', text: `Key Operational Insights:\n- Domain Focus: Structured briefing on core concepts, governance, and architecture relevant to ${cleanTitle}.\n- Strategic Value: Delivered through automated multi-agent synthesis to provide immediate actionable visibility.\n- Next Steps: Review and proceed with formal stakeholder dissemination.` }
+                                    ]
+                                },
+                                { 
+                                    heading: "Strategic Objectives", 
+                                    level: 1, 
+                                    content: activePrompt,
+                                    blocks: [
+                                        { type: 'paragraph', text: activePrompt }
+                                    ]
+                                }
                             ]
                         },
                         url: fallbackImage?.url || null,
