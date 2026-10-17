@@ -269,7 +269,7 @@ exports.callbackGoogleAgent = async (req, res) => {
 exports.authSlack = async (req, res) => {
     try {
         const userId = req.user._id;
-        const backendUrl = getBackendUrl();
+        const backendUrl = getBackendUrl(req);
         const redirectUri = `${backendUrl}/api/integrations/slack/callback`;
 
         const slackAuthUrl = new URL("https://slack.com/oauth/v2/authorize");
@@ -279,7 +279,7 @@ exports.authSlack = async (req, res) => {
         slackAuthUrl.searchParams.set("redirect_uri", redirectUri);
         slackAuthUrl.searchParams.set("state", userId.toString());
 
-        console.log(`[SlackAuth] Redirecting user ${userId} to Slack OAuth...`);
+        console.log(`[SlackAuth] Redirecting user ${userId} to Slack OAuth with callback: ${redirectUri}...`);
         res.json({ url: slackAuthUrl.toString() });
     } catch (error) {
         console.error("Slack Auth Error:", error);
@@ -297,7 +297,7 @@ exports.callbackSlack = async (req, res) => {
     if (slackError) {
         console.error(`[SlackCallback] Slack denied access: ${slackError}`);
         const clientUrl = getClientUrl();
-        return res.redirect(`${clientUrl}/dashboard?slack_error=${slackError}`);
+        return res.redirect(`${clientUrl}/?slack_error=${slackError}`);
     }
 
     if (!code || !userId) {
@@ -306,7 +306,7 @@ exports.callbackSlack = async (req, res) => {
 
     try {
         const axios = require("axios");
-        const backendUrl = getBackendUrl();
+        const backendUrl = getBackendUrl(req);
         const redirectUri = `${backendUrl}/api/integrations/slack/callback`;
 
         // Exchange the temporary code for a persistent access token
@@ -343,9 +343,49 @@ exports.callbackSlack = async (req, res) => {
         });
 
         const clientUrl = getClientUrl();
-        res.redirect(`${clientUrl}/dashboard?slack_connected=true`);
+        res.redirect(`${clientUrl}/?slack_connected=true`);
     } catch (error) {
         console.error("[SlackCallback] Error:", error.message);
         res.status(500).send("Slack authentication failed. Please try again.");
     }
 };
+
+/**
+ * GET /api/integrations/slack/status
+ * Returns whether the current user has connected Slack
+ */
+exports.getSlackStatus = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).select("slackBotAccessToken slackUserId");
+        const isConnected = !!(user?.slackBotAccessToken || user?.slackUserId);
+        res.json({
+            success: true,
+            connected: isConnected,
+            isSlackConnected: isConnected,
+            slackUserId: user?.slackUserId || null
+        });
+    } catch (error) {
+        console.error("Slack Status Error:", error);
+        res.status(500).json({ success: false, connected: false });
+    }
+};
+
+/**
+ * POST /api/integrations/slack/disconnect
+ * Disconnects Slack integration for current user
+ */
+exports.disconnectSlack = async (req, res) => {
+    try {
+        await User.findByIdAndUpdate(req.user._id, {
+            $unset: {
+                slackBotAccessToken: 1,
+                slackUserAccessToken: 1,
+                slackUserId: 1
+            }
+        });
+        res.json({ success: true, message: "Slack disconnected successfully." });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+

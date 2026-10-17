@@ -34,22 +34,37 @@ export const SocketProvider = ({ children }) => {
             if (!tokenValue) return; // Don't connect without a token
 
             socket.current = io(SOCKET_URL, {
-                transports: ['websocket', 'polling'],
+                transports: ['polling', 'websocket'],
+                upgrade: true,
+                timeout: 45000,
                 reconnection: true,
+                reconnectionAttempts: Infinity,
+                reconnectionDelay: 1000,
+                reconnectionDelayMax: 5000,
                 auth: { token: tokenValue }
             });
 
             socket.current.on('connect', () => {
                 console.log("Socket Connected:", socket.current.id);
                 setMe(socket.current.id);
-                if (user) {
+                if (user?._id) {
+                    socket.current.emit("join-room", user._id);
+                }
+            });
+
+            socket.current.on('reconnect', () => {
+                console.log("[Socket] Reconnected to server.");
+                if (user?._id) {
                     socket.current.emit("join-room", user._id);
                 }
             });
 
             socket.current.on('connect_error', (err) => {
+                if (err.message === "timeout" || err.message === "xhr poll error") {
+                    console.warn("[Socket] Server connection pending (backend warming up)...");
+                    return;
+                }
                 console.error("Socket Connection Failed:", err.message);
-                if (err.message === "xhr poll error") return; // Ignore noise
             });
 
             socket.current.on('call-user', ({ from, name: callerName, signal, picture, context }) => {

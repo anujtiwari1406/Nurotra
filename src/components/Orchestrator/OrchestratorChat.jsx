@@ -729,6 +729,60 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   const incomingBuffer = useRef([]);
   const [isProcessingBuffer, setIsProcessingBuffer] = useState(false);
 
+  const [isSlackConnected, setIsSlackConnected] = useState(() => {
+    return !!(
+      user?.isSlackConnected ||
+      user?.slackConnected ||
+      user?.slackBotAccessToken ||
+      user?.slackUserId ||
+      user?.slackIntegration?.accessToken ||
+      localStorage.getItem('nurotra_slack_linked') === 'true'
+    );
+  });
+
+  useEffect(() => {
+    if (
+      user?.isSlackConnected ||
+      user?.slackConnected ||
+      user?.slackBotAccessToken ||
+      user?.slackUserId ||
+      user?.slackIntegration?.accessToken
+    ) {
+      setIsSlackConnected(true);
+      localStorage.setItem('nurotra_slack_linked', 'true');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('slack_connected') === 'true') {
+      setIsSlackConnected(true);
+      localStorage.setItem('nurotra_slack_linked', 'true');
+    }
+
+    const checkSlackStatus = async () => {
+      try {
+        let token = user?.token;
+        if (!token) {
+          const userDataStr = localStorage.getItem('nurotra_user');
+          if (userDataStr) token = JSON.parse(userDataStr)?.token;
+        }
+        if (!token) return;
+        const res = await axios.get(`${API_BASE_URL}/api/integrations/slack/status`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.data?.connected) {
+          setIsSlackConnected(true);
+          localStorage.setItem('nurotra_slack_linked', 'true');
+        }
+      } catch (err) {
+        // Silently catch
+      }
+    };
+
+    checkSlackStatus();
+  }, [user?.token]);
+
   const processDataChunk = (data) => {
     if (data.phase === 'mapping' && data.data) {
       // data.data can be an array of tasks OR an object keyed by agent name
@@ -1062,6 +1116,16 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       console.error("Gmail Auth Error", e);
       alert("Failed to start Gmail connection. Make sure backend is running.");
     }
+  };
+
+  const handleSlackClick = () => {
+    if (isSlackConnected) {
+      const shouldReconnect = window.confirm(
+        "✅ Slack is already connected and active!\n\nClick OK if you want to reconnect or link a different Slack workspace."
+      );
+      if (!shouldReconnect) return;
+    }
+    handleConnectSlack();
   };
 
   const handleConnectSlack = async () => {
@@ -1722,12 +1786,17 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     Connect Gmail
                   </button>
                 )}
-                {user?.slackIntegration?.accessToken ? (
-                  <button className="intent-btn" style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)', cursor: 'default' }}>
+                {(isSlackConnected || user?.slackIntegration?.accessToken || user?.isSlackConnected || user?.slackConnected || user?.slackBotAccessToken || user?.slackUserId) ? (
+                  <button 
+                    className="intent-btn" 
+                    onClick={handleSlackClick}
+                    title="Slack connected to workspace. Click to reconnect or switch workspace"
+                    style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)', cursor: 'pointer' }}
+                  >
                     Linked: Slack
                   </button>
                 ) : (
-                  <button className="intent-btn" onClick={handleConnectSlack} style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid currentColor' }} disabled={isLoading || isExecuting}>
+                  <button className="intent-btn" onClick={handleConnectSlack} style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid currentColor', cursor: 'pointer' }} disabled={isLoading || isExecuting}>
                     Connect Slack
                   </button>
                 )}

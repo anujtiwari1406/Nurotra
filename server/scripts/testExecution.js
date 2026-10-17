@@ -26,15 +26,17 @@ async function runTests() {
         await mongoose.connect(process.env.MONGO_URI);
         console.log("Connected to MongoDB.");
 
+        const testPassword = process.env.TEST_USER_PASSWORD || "testpassword";
         let user = await User.findOne();
         if (!user) {
-            user = await User.create({ name: "Test User", email: `test_${Date.now()}@example.com`, password: "password" });
+            user = await User.create({ name: "Test User", email: `test_${Date.now()}@example.com`, password: testPassword });
         }
         mockUserId = user._id;
         let user2 = await User.findOne({ _id: { $ne: mockUserId } });
         if (!user2) {
-            user2 = await User.create({ name: "Test User 2", email: `test2_${Date.now()}@example.com`, password: "password" });
+            user2 = await User.create({ name: "Test User 2", email: `test2_${Date.now()}@example.com`, password: testPassword });
         }
+
 
         const chat = await Chat.create({ userId: mockUserId, title: "Test Chat" });
         mockChatId = chat._id;
