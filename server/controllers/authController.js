@@ -255,6 +255,7 @@ const loginUser = async (req, res) => {
                 return res.status(403).json({ message: "Email not verified. Please verify your email.", isVerified: false });
             }
 
+            const isSlackConnected = !!(user.slackBotAccessToken || user.slackUserId);
             res.json({
                 _id: user._id,
                 name: user.name,
@@ -266,6 +267,10 @@ const loginUser = async (req, res) => {
                 successfulCollabs: user.successfulCollabs || 0,
                 gmailEmail: user.gmailEmail,
                 onboarding_completed: user.onboarding_completed,
+                isSlackConnected,
+                slackConnected: isSlackConnected,
+                slackUserId: user.slackUserId || null,
+                slackIntegration: user.slackBotAccessToken ? { connected: true, accessToken: user.slackBotAccessToken } : null,
                 token: generateToken(user._id),
             });
 
@@ -285,6 +290,7 @@ const loginUser = async (req, res) => {
 const getMe = async (req, res) => {
     try {
         const user = await User.findById(req.user._id);
+        const isSlackConnected = !!(user.slackBotAccessToken || user.slackUserId);
         res.status(200).json({
             _id: user._id,
             name: user.name,
@@ -296,6 +302,10 @@ const getMe = async (req, res) => {
             successfulCollabs: user.successfulCollabs || 0,
             gmailEmail: user.gmailEmail,
             onboarding_completed: user.onboarding_completed,
+            isSlackConnected,
+            slackConnected: isSlackConnected,
+            slackUserId: user.slackUserId || null,
+            slackIntegration: user.slackBotAccessToken ? { connected: true, accessToken: user.slackBotAccessToken } : null,
             token: req.headers.authorization.split(" ")[1] // Echo back token or just rely on client having it
         });
     } catch (error) {

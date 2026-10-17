@@ -55,9 +55,10 @@ const OrchestratorLayout = () => {
   useEffect(() => {
     fetchHistory();
     
-    // Check if returning from Google OAuth to refresh user context
+    // Check if returning from Google or Slack OAuth to refresh user context
     const searchParams = new URLSearchParams(window.location.search);
-    if (searchParams.get('gmail_connected') === 'true' && user?.token && loginWithToken) {
+    const hasOAuthSuccess = searchParams.get('gmail_connected') === 'true' || searchParams.get('slack_connected') === 'true';
+    if (hasOAuthSuccess && user?.token && loginWithToken) {
       loginWithToken(user.token).then(() => {
         // Clean up URL without reloading
         window.history.replaceState({}, document.title, window.location.pathname);

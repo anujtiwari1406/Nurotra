@@ -65,10 +65,25 @@ const finalOrigins = [...new Set(allowedOrigins.filter(Boolean))];
 
 const io = require('socket.io')(server, {
     cors: {
-        origin: allowedOrigins,
+        origin: (origin, callback) => {
+            if (!origin || origin === 'null') return callback(null, true);
+            if (
+                finalOrigins.indexOf(origin) !== -1 || 
+                finalOrigins.some(o => origin && origin.startsWith(o)) || 
+                origin.includes('.vercel.app') ||
+                origin.includes('nurotra') ||
+                origin.startsWith('chrome-extension://')
+            ) {
+                return callback(null, true);
+            }
+            callback(new Error('Not allowed by CORS for Socket.IO'));
+        },
         methods: ["GET", "POST"],
         credentials: true
-    }
+    },
+    transports: ['polling', 'websocket'],
+    pingTimeout: 60000,
+    pingInterval: 25000
 });
 
 // Attach Socket Handler & expose io on app

@@ -62,10 +62,19 @@ const SyncMonitor = () => {
         // Socket Integration with Auth Handshake
         const socketUrl = API_BASE_URL;
         
-        const token = localStorage.getItem('token');
+        let token = localStorage.getItem('token');
+        if (!token) {
+            try {
+                const storedUser = localStorage.getItem('nurotra_user');
+                if (storedUser) token = JSON.parse(storedUser)?.token;
+            } catch (e) {}
+        }
+
         const socket = io(socketUrl, {
             withCredentials: true,
-            transports: ['websocket', 'polling'],
+            transports: ['polling', 'websocket'],
+            upgrade: true,
+            timeout: 45000,
             auth: { token }
         });
         socket.on('sync_activity', (newLog) => {
@@ -77,7 +86,9 @@ const SyncMonitor = () => {
             }));
         });
 
-        return () => socketInstance.disconnect();
+        return () => {
+            if (socket) socket.disconnect();
+        };
     }, []);
 
     return (
