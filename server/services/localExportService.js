@@ -228,6 +228,21 @@ const saveWord = async (data, fullPath, safeWriteBuffer) => {
     }
 
     if (sections) {
+        sections.forEach(sec => {
+            if (sec.content) {
+                const hasTextBlocks = Array.isArray(sec.blocks) && sec.blocks.some(b => ['paragraph', 'styled_paragraph', 'table'].includes(b.type));
+                if (!hasTextBlocks) {
+                    const textParagraphs = String(sec.content)
+                        .split('\n')
+                        .map(p => p.trim())
+                        .filter(Boolean)
+                        .map(p => ({ type: 'paragraph', text: p }));
+                    if (textParagraphs.length > 0) {
+                        sec.blocks = [...(sec.blocks || []), ...textParagraphs];
+                    }
+                }
+            }
+        });
         for (const sec of sections) {
             if (sec.heading) {
                 docChildren.push(new Paragraph({
@@ -282,10 +297,15 @@ const saveWord = async (data, fullPath, safeWriteBuffer) => {
                         }
                     } catch (e) { console.warn("Skip block", e.message); }
                 }
-            } else if (sec.content) {
-                String(sec.content).split('\n').filter(p => p.trim()).forEach(p => {
-                    docChildren.push(new Paragraph({ text: String(p), spacing: { after: 120 } }));
-                });
+            }
+            // [CRITICAL FIX]: Safety net if sec.content exists and no text block was rendered
+            if (sec.content) {
+                const hasRenderedText = Array.isArray(sec.blocks) && sec.blocks.some(b => ['paragraph', 'styled_paragraph', 'table'].includes(b.type));
+                if (!hasRenderedText) {
+                    String(sec.content).split('\n').filter(p => p.trim()).forEach(p => {
+                        docChildren.push(new Paragraph({ text: String(p), spacing: { after: 120 } }));
+                    });
+                }
             }
         }
     }

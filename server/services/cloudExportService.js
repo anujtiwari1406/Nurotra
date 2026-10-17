@@ -551,6 +551,32 @@ const generateWordBuffer = async (data) => {
     let totalImages = 0;
 
     if (sections && Array.isArray(sections)) {
+        // [CRITICAL FIX]: Ensure text from sec.content is never dropped or overshadowed by blocks/images
+        sections.forEach(sec => {
+            if (sec.content) {
+                const hasTextBlocks = Array.isArray(sec.blocks) && sec.blocks.some(b => 
+                    ['paragraph', 'styled_paragraph', 'bullet_list', 'numbered_list', 'callout', 'table', 'quote'].includes(b.type)
+                );
+                if (!hasTextBlocks) {
+                    const textParagraphs = String(sec.content)
+                        .split('\n')
+                        .map(p => p.trim())
+                        .filter(Boolean)
+                        .map(p => ({ type: 'paragraph', text: p }));
+                    
+                    if (textParagraphs.length > 0) {
+                        if (!sec.blocks || !Array.isArray(sec.blocks)) {
+                            sec.blocks = textParagraphs;
+                        } else {
+                            const imageBlocks = sec.blocks.filter(b => b.type === 'image');
+                            const otherBlocks = sec.blocks.filter(b => b.type !== 'image');
+                            sec.blocks = [...otherBlocks, ...textParagraphs, ...imageBlocks];
+                        }
+                    }
+                }
+            }
+        });
+
         // Collect existing image URLs to avoid duplicates
         sections.forEach(sec => {
             if (sec.blocks && Array.isArray(sec.blocks)) {
@@ -834,10 +860,17 @@ const generateWordBuffer = async (data) => {
                         }
                     } catch (e) { console.warn("[WordGen] Safety net image failed:", e.message); }
                 }
-            } else if (sec.content) {
-                String(sec.content).split('\n').filter(p => p.trim()).forEach(p => {
-                    docChildren.push(new Paragraph({ children: parseTextWithPlaceholders(p), spacing: { after: 120 } }));
-                });
+            }
+            // [CRITICAL FIX]: Safety net if sec.content exists and no text block was rendered
+            if (sec.content) {
+                const hasRenderedText = Array.isArray(sec.blocks) && sec.blocks.some(b => 
+                    ['paragraph', 'styled_paragraph', 'bullet_list', 'numbered_list', 'callout', 'table', 'quote'].includes(b.type)
+                );
+                if (!hasRenderedText) {
+                    String(sec.content).split('\n').filter(p => p.trim()).forEach(p => {
+                        docChildren.push(new Paragraph({ children: parseTextWithPlaceholders(p), spacing: { after: 120 } }));
+                    });
+                }
             }
         }
     }
@@ -2033,9 +2066,15 @@ const generatePDFBuffer = async (data) => {
                             }
                             doc.moveDown();
                         }
-                    } else if (sec.content) {
-                        doc.fontSize(12).font('Helvetica').fillColor('#333').text(String(sec.content), { align: 'justify' });
-                        doc.moveDown();
+                    }
+                    if (sec.content) {
+                        const hasRenderedText = Array.isArray(sec.blocks) && sec.blocks.some(b => 
+                            ['paragraph', 'styled_paragraph', 'bullet', 'numbered', 'table', 'formula_table'].includes(b.type)
+                        );
+                        if (!hasRenderedText) {
+                            doc.fontSize(12).font('Helvetica').fillColor('#333').text(String(sec.content), { align: 'justify' });
+                            doc.moveDown();
+                        }
                     }
                 }
             }
