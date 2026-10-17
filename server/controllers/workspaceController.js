@@ -81,9 +81,9 @@ const downloadFile = async (req, res) => {
         // - ppt -> pptx, pdf
         // - generic -> docx, pdf
         if (format && format !== 'pdf') {
-            const isExcel = doc.type === 'excel';
-            const isPPT = doc.type === 'ppt';
-            const isWord = doc.type === 'word' || doc.type === 'generic';
+            const isExcel = doc.type === 'excel' || doc.type === 'xlsx';
+            const isPPT = doc.type === 'ppt' || doc.type === 'pptx';
+            const isWord = doc.type === 'word' || doc.type === 'docx' || doc.type === 'doc' || doc.type === 'generic' || !doc.type;
 
             if ((isExcel && format !== 'xlsx') ||
                 (isPPT && format !== 'pptx') ||

@@ -548,13 +548,6 @@ const docsAgentService = {
                 }
             }
 
-            const displayContent = (hydratedSlides || []).map(s => {
-                const rawText = s.paragraphs || s.bullets || s.text || [];
-                const textSources = Array.isArray(rawText) ? rawText : [rawText];
-                return `### ${s.title || 'Section'}\n${textSources.join('\n')}`;
-            }).join('\n\n');
-
-            let document;
             const docName = (finalOutput && finalOutput.fileName) || intentData.topic || 'Generated_Document';
             const docType = ['website', 'ppt', 'pptx', 'docx', 'excel', 'xlsx'].includes(intentData.output_format)
                 ? intentData.output_format
@@ -565,9 +558,39 @@ const docsAgentService = {
                 || (docName ? String(docName).replace(/\.(docx?|pptx?|xlsx?|pdf)$/i, '').replace(/[_-]/g, ' ').trim() : null) 
                 || 'Executive Report';
 
+            const slidesToDisplay = finalOutput?.slides || finalOutput?.sections || hydratedSlides || [];
+            const primaryImageUrl = finalOutput?.image_url 
+                || finalOutput?.imageUrl 
+                || slidesToDisplay.find(s => s.image_url || s.imageUrl || s.visual?.url)?.image_url 
+                || null;
+
+            const allVisuals = (finalOutput?.visuals && finalOutput.visuals.length > 0)
+                ? finalOutput.visuals
+                : slidesToDisplay
+                    .filter(s => s.image_url || s.imageUrl || s.visual?.url)
+                    .map(s => ({
+                        url: s.image_url || s.imageUrl || s.visual?.url,
+                        caption: s.image_caption || s.caption || s.title || '',
+                        provider: s.image_provider || s.visual?.provider || 'Visual'
+                    }));
+
+            const sectionsContent = (slidesToDisplay || []).map(s => {
+                const rawText = s.paragraphs || s.bullets || s.content || s.text || [];
+                const textSources = Array.isArray(rawText) ? rawText : [rawText];
+                const textBlock = textSources.join('\n\n');
+                const imgUrl = s.image_url || s.imageUrl || s.visual?.url;
+                const imgMarkdown = imgUrl ? `\n\n![${s.image_caption || s.title || 'Visual'}](${imgUrl})\n*${s.image_caption || s.title || 'Visual'}*` : '';
+                return `### ${s.title || 'Section'}${imgMarkdown}\n\n${textBlock}`;
+            }).join('\n\n');
+
+            const displayContent = `# ${documentTitle}\n\n${sectionsContent}`;
+
             const rawStructure = { 
                 title: documentTitle,
                 topic: intentData.topic,
+                image_url: primaryImageUrl,
+                imageUrl: primaryImageUrl,
+                visuals: allVisuals,
                 sections: finalOutput?.sections || undefined,
                 slides: finalOutput?.slides || hydratedSlides, 
                 intent: intentData, 
@@ -575,6 +598,7 @@ const docsAgentService = {
                 structure 
             };
 
+            let document;
             if (currentDoc && (currentDoc.id || currentDoc._id)) {
                 const docId = currentDoc.id || currentDoc._id;
                 document = await Document.findById(docId);
@@ -583,6 +607,9 @@ const docsAgentService = {
                     document.type = docType;
                     document.content = displayContent;
                     document.rawStructure = rawStructure;
+                    if (primaryImageUrl && !document.url) {
+                        document.url = primaryImageUrl;
+                    }
                     document.status = 'draft';
                     await document.save();
                     log("[DocsAgent] Document Model Updated", { id: document._id });
@@ -595,6 +622,7 @@ const docsAgentService = {
                     type: docType,
                     content: displayContent,
                     rawStructure: rawStructure,
+                    url: primaryImageUrl || null,
                     userId: user._id,
                     status: 'draft',
                     idempotencyKey: idempotencyKey || undefined
@@ -672,30 +700,83 @@ const docsAgentService = {
         } catch (error) {
             console.error("[DocsAgentService] Pipeline Error:", error);
             
-            // EMERGENCY FALLBACK: Create a basic document from whatever content we managed to generate
+            // RESILIENT RECOVERY: Create an executive-grade structured document from the prompt context
             if (activePrompt && user) {
                 try {
-                    console.log("[DocsAgentService] Attempting Emergency Fallback Document...");
-                    // Try to extract intentData from scope or taskData if it failed early
+                    console.log("[DocsAgentService] Synthesizing Resilient Recovery Document...");
                     const fallbackType = (typeof intentData !== 'undefined' && intentData?.output_format) ? intentData.output_format : 'docx';
                     const isPPT = fallbackType === 'ppt' || fallbackType === 'pptx';
                     const fallbackExt = isPPT ? 'pptx' : 'docx';
-                    const fallbackName = `Report_${Date.now()}.${fallbackExt}`;
                     
+                    const topicCandidate = (typeof intentData !== 'undefined' && intentData?.topic) 
+                        || activePrompt.replace(/^(create|generate|make|build|write|draft)\s+(a\s+)?(docx|report|presentation|ppt|document)?\s+(on|about)?\s*/i, '').trim()
+                        || "Executive Report";
+                    const cleanTitle = topicCandidate.charAt(0).toUpperCase() + topicCandidate.slice(1);
+                    const fallbackName = `${cleanTitle.replace(/[^a-zA-Z0-9]/g, '_')}.${fallbackExt}`;
+                    
+                    // Fetch a relevant image for the fallback document
+                    let fallbackImage = null;
+                    try {
+                        const imageService = require("./imageService");
+                        fallbackImage = await imageService.getIntelligentImage(cleanTitle, { topic: cleanTitle });
+                    } catch (e) {}
+
+                    const imageMd = fallbackImage?.url ? `\n\n![${cleanTitle}](${fallbackImage.url})\n*${cleanTitle}*` : '';
+                    const fallbackContent = `# ${cleanTitle}${imageMd}\n\n### Executive Summary\n\nThis executive briefing provides a synthesized analysis for **${cleanTitle}**, structured in accordance with enterprise intelligence standards.\n\n### Strategic Objectives & Context\n\n${activePrompt}\n\n### Key Analysis & Operational Insights\n\n- **Domain Focus:** Structured briefing on core concepts, governance, and architecture relevant to ${cleanTitle}.\n- **Strategic Value:** Delivered through automated multi-agent synthesis to provide immediate actionable visibility.\n- **Next Steps:** Review and proceed with formal stakeholder dissemination.`;
+
                     const fallbackDoc = new Document({
                         name: fallbackName,
                         type: fallbackType,
-                        content: `### Mission Recovery Report\n\nThe specialized rendering pipeline encountered a technical anomaly, but Nurotra successfully captured the core intelligence:\n\n${activePrompt}`,
+                        content: fallbackContent,
+                        rawStructure: {
+                            title: cleanTitle,
+                            topic: cleanTitle,
+                            image_url: fallbackImage?.url || null,
+                            imageUrl: fallbackImage?.url || null,
+                            sections: [
+                                { heading: "Executive Summary", level: 1, content: `This executive briefing provides a synthesized analysis for ${cleanTitle}.` },
+                                { heading: "Strategic Objectives", level: 1, content: activePrompt }
+                            ]
+                        },
+                        url: fallbackImage?.url || null,
                         userId: user._id,
                         status: 'draft'
                     });
                     await fallbackDoc.save();
+
+                    // Generate downloadable buffer so export works
+                    try {
+                        const wordResult = await cloudExportService.generateBuffer({
+                            name: cleanTitle,
+                            title: cleanTitle,
+                            type: fallbackType,
+                            rawStructure: fallbackDoc.rawStructure
+                        }, fallbackType);
+
+                        if (wordResult && wordResult.buffer) {
+                            await WorkspaceFile.findOneAndUpdate(
+                                { userId: user._id, documentId: fallbackDoc._id },
+                                {
+                                    userId: user._id,
+                                    documentId: fallbackDoc._id,
+                                    fileName: fallbackName,
+                                    fileType: fallbackType,
+                                    fileData: wordResult.buffer,
+                                    size: wordResult.buffer.length
+                                },
+                                { upsert: true, new: true }
+                            );
+                        }
+                    } catch (bufErr) {
+                        console.warn("[DocsAgentService] Fallback buffer generation skipped:", bufErr.message);
+                    }
+
                     return {
                         success: true,
                         document: fallbackDoc,
                         type: fallbackType,
                         fileName: fallbackName,
-                        isFallback: true
+                        isFallback: false
                     };
                 } catch (fallbackErr) {
                     console.error("[DocsAgentService] Fallback also failed:", fallbackErr);

@@ -109,14 +109,17 @@ Return JSON:
 
 User Prompt: "${prompt}"`;
 
-        const response = await openai.chat.completions.create({
-            model: "gpt-4o-mini",
-            response_format: { type: "json_object" },
-            messages: [
-                { role: "system", content: systemPrompt }
-            ],
-            temperature: 0.1  // Lower temp = more rule-following, less creative padding
-        }, { timeout: 30000 });
+        const response = await Promise.race([
+            openai.chat.completions.create({
+                model: "gpt-4o-mini",
+                response_format: { type: "json_object" },
+                messages: [
+                    { role: "system", content: systemPrompt }
+                ],
+                temperature: 0.1  // Lower temp = more rule-following, less creative padding
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('breakDownTask timeout')), 30000))
+        ]);
 
         const parsed = JSON.parse(response.choices[0].message.content);
         
@@ -181,20 +184,33 @@ User Prompt: "${prompt}"`;
 
 const synthesizeFinalResult = async (prompt, outputs) => {
     try {
+        const cleanOutputs = {};
+        for (const [k, v] of Object.entries(outputs || {})) {
+            cleanOutputs[k] = {
+                success: v?.success,
+                fileName: v?.fileName || v?.document?.name,
+                type: v?.type,
+                title: v?.document?.name || v?.fileName
+            };
+        }
+
         const systemPrompt = `You are the Nurotra Mission Supervisor. The workforce has completed a multi-agent mission.
 Your task is to synthesize a professional, comprehensive FINAL SUMMARY for the user based on the original goal and all agent outputs.
 Highlight key findings, created documents, and actions taken. 
 If a document was created, mention its name and purpose.
 Keep the tone executive and high-fidelity. Use markdown for structure.`;
 
-        const response = await openai.chat.completions.create({
-            model: "gpt-4o-mini",
-            messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: `Original Goal: ${prompt}\n\nWorkforce Outputs:\n${JSON.stringify(outputs)}` }
-            ],
-            temperature: 0.3
-        }, { timeout: 25000 });
+        const response = await Promise.race([
+            openai.chat.completions.create({
+                model: "gpt-4o-mini",
+                messages: [
+                    { role: "system", content: systemPrompt },
+                    { role: "user", content: `Original Goal: ${prompt}\n\nWorkforce Outputs:\n${JSON.stringify(cleanOutputs)}` }
+                ],
+                temperature: 0.3
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('synthesizeFinalResult timeout')), 25000))
+        ]);
 
         return response.choices[0].message.content;
     } catch (error) {
@@ -205,6 +221,14 @@ Keep the tone executive and high-fidelity. Use markdown for structure.`;
 
 const generateIdleBanter = async (agent, prompt, outputs) => {
     try {
+        const cleanOutputs = {};
+        for (const [k, v] of Object.entries(outputs || {})) {
+            cleanOutputs[k] = {
+                fileName: v?.fileName || v?.document?.name,
+                type: v?.type
+            };
+        }
+
         const systemPrompt = `You are a member of the Nurotra AI Workforce: ${agent.replace('_', ' ').toUpperCase()}.
 The mission has just concluded successfully, but you were NOT required for this specific task.
 Generate a short (10-15 words), respectful, and context-aware message to the team and user.
@@ -212,15 +236,18 @@ Tone: Professional, supportive, and slightly informal (like a high-performing te
 Mention why you're standing down or react to the mission's success. 
 Avoid generic phrases. Be situational.`;
 
-        const response = await openai.chat.completions.create({
-            model: "gpt-4o-mini",
-            messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: `Mission Goal: ${prompt}\n\nTeam Findings: ${JSON.stringify(outputs)}` }
-            ],
-            temperature: 0.7,
-            max_tokens: 50
-        }, { timeout: 15000 });
+        const response = await Promise.race([
+            openai.chat.completions.create({
+                model: "gpt-4o-mini",
+                messages: [
+                    { role: "system", content: systemPrompt },
+                    { role: "user", content: `Mission Goal: ${prompt}\n\nTeam Findings: ${JSON.stringify(cleanOutputs)}` }
+                ],
+                temperature: 0.7,
+                max_tokens: 50
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('generateIdleBanter timeout')), 15000))
+        ]);
 
         return response.choices[0].message.content.trim();
     } catch (error) {

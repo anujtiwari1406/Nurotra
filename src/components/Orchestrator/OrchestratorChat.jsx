@@ -867,25 +867,38 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       }]);
     }
     else if (data.phase === 'subtask_complete') {
-      setStream(prev => [...prev, {
-        type: 'subtask_complete',
-        content: data.content
-      }]);
+      setStream(prev => {
+        const updated = prev.map(item => 
+          item.type === 'execution_card' && !item.isComplete
+            ? { ...item, isComplete: true, status: 'Finalized' }
+            : item
+        );
+        return [...updated, {
+          type: 'subtask_complete',
+          content: data.content
+        }];
+      });
     }
     else if (data.phase === 'complete') {
       setIsExecuting(false);
-      if (data.data?.isChat) {
-        setStream(prev => [...prev, { type: 'orchestrator', content: data.content }]);
-      } else {
-        setStream(prev => [...prev, { 
+      setStream(prev => {
+        const updated = prev.map(item => 
+          item.type === 'execution_card' && !item.isComplete
+            ? { ...item, isComplete: true, status: 'Finalized' }
+            : item
+        );
+        if (data.data?.isChat) {
+          return [...updated, { type: 'orchestrator', content: data.content }];
+        }
+        return [...updated, { 
           type: 'completion', 
           content: 'Mission Successful', 
           summary: data.content,
           isScheduled: data.data?.isScheduled,
           deliverables: data.data?.deliverables || [],
           result: { message: data.content }
-        }]);
-      }
+        }];
+      });
     }
   };
   // Multi-agent results array — each entry: { agent, task, result }
@@ -1201,6 +1214,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       const decoder = new TextDecoder('utf-8');
       setIsLoading(false);
 
+      let sseBuffer = '';
       let streamDone = false;
       while (!streamDone) {
         const { done, value } = await reader.read();
@@ -1209,24 +1223,32 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           break;
         }
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n\n');
+        sseBuffer += decoder.decode(value, { stream: true });
+        const parts = sseBuffer.split('\n\n');
+        // Keep the last incomplete fragment in sseBuffer
+        sseBuffer = parts.pop() || '';
 
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.substring(6));
-              incomingBuffer.current.push(data);
+        for (const part of parts) {
+          const lines = part.split('\n');
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(trimmed.substring(6));
+                incomingBuffer.current.push(data);
 
-              if (data.phase === 'complete' || data.phase === 'error') {
-                streamDone = true;
-                if (data.phase === 'complete' && data.data?.chatId && !activeChatId) {
-                  isNewlyCreatedChat.current = true;
-                  setActiveChatId(data.data.chatId);
-                  if (onChatCreated) onChatCreated();
+                if (data.phase === 'complete' || data.phase === 'error') {
+                  streamDone = true;
+                  if (data.phase === 'complete' && data.data?.chatId && !activeChatId) {
+                    isNewlyCreatedChat.current = true;
+                    setActiveChatId(data.data.chatId);
+                    if (onChatCreated) onChatCreated();
+                  }
                 }
+              } catch (e) {
+                console.warn('[SSE] Chunk parse error (skipping malformed segment):', e.message);
               }
-            } catch (e) { /* ignore parse errors */ }
+            }
           }
         }
       }

@@ -9,6 +9,7 @@ const {
 } = require("docx");
 const https = require("https");
 const http = require("http");
+const axios = require("axios");
 const pptxgen = require("pptxgenjs");
 const ExcelJS = require('exceljs');
 const fs = require('fs');
@@ -160,16 +161,25 @@ const rescueToFormat = (docData, targetExt) => {
     return rescued;
 };
 
-const fetchImageBuffer = (url) => new Promise((resolve) => {
-    if (!url) return resolve(null);
-    const client = url.startsWith('https') ? https : http;
-    client.get(url, (res) => {
-        const chunks = [];
-        res.on('data', chunk => chunks.push(chunk));
-        res.on('end', () => resolve(Buffer.concat(chunks)));
-        res.on('error', () => resolve(null));
-    }).on('error', () => resolve(null));
-});
+const fetchImageBuffer = async (url) => {
+    if (!url) return null;
+    try {
+        if (url.startsWith('data:')) {
+            const base64Data = url.split(',')[1];
+            return base64Data ? Buffer.from(base64Data, 'base64') : null;
+        }
+        const response = await axios.get(url, {
+            responseType: 'arraybuffer',
+            timeout: 8000,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Nurotra/1.0'
+            }
+        });
+        return Buffer.from(response.data);
+    } catch (e) {
+        return null;
+    }
+};
 
 // ==========================================
 // CORE SAVING LOGIC
@@ -197,8 +207,28 @@ const saveWord = async (data, fullPath, safeWriteBuffer) => {
         spacing: { after: 300 }
     }));
 
+    // Cover Visual (if present)
+    const coverImageUrl = data.image_url || data.imageUrl || (data.visuals && data.visuals[0]?.url);
+    if (coverImageUrl) {
+        try {
+            const imgBuffer = await fetchImageBuffer(coverImageUrl);
+            if (imgBuffer) {
+                docChildren.push(new Paragraph({
+                    children: [new ImageRun({
+                        data: imgBuffer,
+                        transformation: { width: 550, height: 320 }
+                    })],
+                    alignment: AlignmentType.CENTER,
+                    spacing: { after: 240 }
+                }));
+            }
+        } catch (e) {
+            console.warn("[LocalExport] Cover image embed skipped:", e.message);
+        }
+    }
+
     if (sections) {
-        sections.forEach(sec => {
+        for (const sec of sections) {
             if (sec.heading) {
                 docChildren.push(new Paragraph({
                     text: String(sec.heading),
@@ -207,13 +237,32 @@ const saveWord = async (data, fullPath, safeWriteBuffer) => {
                 }));
             }
             if (sec.blocks && Array.isArray(sec.blocks)) {
-                sec.blocks.forEach(block => {
+                for (const block of sec.blocks) {
                     try {
                         if (block.type === 'paragraph') {
                             docChildren.push(new Paragraph({
                                 children: parseTextWithPlaceholders(String(block.text || "")),
                                 spacing: { after: 120 }
                             }));
+                        } else if (block.type === 'image' && block.url) {
+                            const imgBuf = await fetchImageBuffer(block.url);
+                            if (imgBuf) {
+                                docChildren.push(new Paragraph({
+                                    children: [new ImageRun({
+                                        data: imgBuf,
+                                        transformation: { width: block.width || 500, height: block.height || 300 }
+                                    })],
+                                    alignment: AlignmentType.CENTER,
+                                    spacing: { before: 180, after: 120 }
+                                }));
+                                if (block.caption) {
+                                    docChildren.push(new Paragraph({
+                                        children: [new TextRun({ text: block.caption, italics: true, size: 18, color: "666666" })],
+                                        alignment: AlignmentType.CENTER,
+                                        spacing: { after: 180 }
+                                    }));
+                                }
+                            }
                         } else if (block.type === 'table' && block.headers && block.rows) {
                             const tableBorder = { style: BorderStyle.SINGLE, size: 1, color: "999999" };
                             const borders = { top: tableBorder, bottom: tableBorder, left: tableBorder, right: tableBorder };
@@ -232,13 +281,13 @@ const saveWord = async (data, fullPath, safeWriteBuffer) => {
                             docChildren.push(new Table({ rows: [headerRow, ...dataRows], width: { size: 100, type: WidthType.PERCENTAGE } }));
                         }
                     } catch (e) { console.warn("Skip block", e.message); }
-                });
+                }
             } else if (sec.content) {
                 String(sec.content).split('\n').filter(p => p.trim()).forEach(p => {
                     docChildren.push(new Paragraph({ text: String(p), spacing: { after: 120 } }));
                 });
             }
-        });
+        }
     }
 
     const doc = new Document({
@@ -507,6 +556,7 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                         }
                     });
                     break;
+                }
                 case 'PROCESS_FLOW':
                 case 'CONCEPT_MAP': {
                     addTitle(s.title);
