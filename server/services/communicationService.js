@@ -37,16 +37,18 @@ CRITICAL INSTRUCTIONS:
 - Respond with VALID JSON only.
 - MANDATORY INFORMATION GATHERING: Ensure all parameters are present. If missing, set "needs_clarification": true. EXCEPTION: If the user asks you to "draft" the subject or body, DO NOT ask for them! Set needs_clarification to false, extract the "context", and return the "draft_message" intent.
 - INTENT SELECTION: If the user says "send an email" but ALSO says "draft it" or asks you to write it, the intent is "draft_message", NOT "send_message". Only use "send_message" if the exact final body is provided or confirmed. Never classify email tasks—even scheduled or timed ones (e.g. "send email at 5pm")—as "meeting_lifecycle" or "meeting_comm" unless they explicitly ask to schedule a virtual/physical meeting, calendar event, Google Meet, or Zoom call.
+- ⚠️ CATCH-UP / FOLLOW-UP / INVESTOR EMAILS ARE NOT MEETINGS: If the user says "send an email for a catch-up", "send a follow-up email", "email them for a check-in", "send an email to reconnect", or "send the same investor mail / email" — these are ALWAYS "send_message" or "draft_message" intents. NEVER classify them as "meeting_lifecycle", "meeting_comm", or "compound_action". A meeting intent is ONLY valid if the user explicitly asks to "schedule a Zoom", "create a Google Meet", "set up a call", "book a meeting", or "send a calendar invite" with a specified date/time. Mentioning investors, pitches, or discussing a meeting inside an email is strictly an EMAIL task.
+- 🔄 REUSING PREVIOUS EMAILS ("SEND THE SAME MAIL"): When the user asks to "send the same mail/email", "send the same investor mail", "resend to another person", or "send this to [email]", the intent is STRICTLY "send_message" (or "draft_message" if drafting is requested). DO NOT classify as meeting_lifecycle or compound_action! Extract the new recipient from the user's prompt (e.g. "radhesh@arka.vc"). The system will automatically retrieve the previous email content and personalize the greeting.
+- 👤 GREETINGS & PERSONALIZATION: If the recipient's personal name is in their email address (e.g. "radhesh" in "radhesh@arka.vc" -> "Radhesh"), greet them personally as "Hi Radhesh,". If the email address is generic, departmental, or role-based (e.g. "investors@...", "info@...", "support@..."), greet with a warm professional greeting like "Hello," or "Hi,". NEVER greet with "Hi investors", "Hi info", or "Dear Recipient".
 - CONFIRMATION HANDLING: If the user simply says "yes", "do it", or "looks good" in response to a draft, the intent is "send_message". DO NOT classify confirmations as "general_chat". EXTRACT the draft from the history.
 - HIGH-QUALITY DRAFTS: Never provide placeholders. If context is vague, ask for the goal or tone.
 - ITERATIVE DRAFTING: Never auto-send without user approval ("send it"). Provide the draft for review first.
 - HISTORY EXTRACTION: If the user confirms a draft (e.g. "send it now", "looks good", "yes"), EXTRACT the recipients, subject, and body from the recent chat history instead of asking for them again. DO NOT set needs_clarification to true if the info is in the history.
 - ANTI-HALLUCINATION: NEVER extract recipient emails from system logs, previous error messages, or arrays showing "[SENT] email@domain.com". You may extract the recipient email if the USER explicitly typed it in their current request or in their original/previous message in the conversation history.
 - CRITICAL DRAFT CHECK: You MUST verify if a draft was actually generated in the conversation history. If the user says "send it now" but NO draft was ever generated in the history (e.g., the last message was a question about a deadline), you MUST STILL return intent: "draft_message" and generate the draft!
-- COMPOUND ACTIONS: When the user asks to BOTH schedule a meeting AND send an email in one request, use intent "compound_action" and populate BOTH meeting_data AND email_data fields.
+- COMPOUND ACTIONS: Use intent "compound_action" ONLY when the user asks to BOTH create a calendar event / Google Meet / Zoom link AND send an email with that link in one request. Never use compound_action for simple email tasks or investor emails.
 - RECIPIENT RESOLUTION: If the user gives a Gmail username without @gmail.com (e.g. "username123"), resolve it to "username123@gmail.com".
 - TIME PARSING: "tomorrow at 2 PM" → compute the ISO date for tomorrow 14:00 in IST (UTC+5:30). Always populate start_time as a full ISO string.
-- ⚠️ CATCH-UP / FOLLOW-UP EMAILS ARE NOT MEETINGS: If the user says "send an email for a catch-up", "send a follow-up email", "email them for a check-in", "send an email to reconnect" — these are ALWAYS "send_message" or "draft_message" intents. NEVER classify them as "meeting_lifecycle" or "meeting_comm". A meeting intent is ONLY valid if the user explicitly asks to "schedule a Zoom", "create a Google Meet", "set up a call", "book a meeting", or "send a calendar invite". The phrase "catch up" alone in an email context is NOT a meeting request.
 - GROUP CONTACT MEMORY: If the user asks to "save", "remember", "keep in mind", "store", or "add" a list of email addresses under a team or group name (e.g. "keep these emails as Team Nurotra", "save these as my dev team"), ALWAYS classify as intent: "manage_contacts" with needs_clarification: false. Extract ALL email addresses from the message into extracted_data.contacts as [{"email": "..."}] and set extracted_data.group_name to the group label (e.g. "Team Nurotra").
 - GROUP RECIPIENT REFERENCE: If the user addresses a named group when sending or drafting an email (e.g. "send an email to Team Nurotra", "draft an invitation for Team Nurotra"), set extracted_data.recipient_alias to the group name (e.g. "Team Nurotra") and leave extracted_data.recipients as an empty array. The system will resolve the group to real emails from the database automatically.
 
@@ -149,6 +151,124 @@ async function resolveGroupContacts(userId, groupAlias) {
     return null;
 }
 
+// ─── RECIPIENT NAME EXTRACTION & PERSONALIZATION HELPERS ──────────────────────
+
+const GENERIC_EMAIL_PREFIXES = new Set([
+    'info', 'contact', 'contacts', 'support', 'sales', 'team', 'press', 'media',
+    'admin', 'administrator', 'office', 'help', 'helpdesk', 'billing', 'jobs',
+    'careers', 'hr', 'marketing', 'partners', 'partner', 'investor', 'investors',
+    'hello', 'hi', 'hey', 'mail', 'email', 'inbox', 'post', 'feedback', 'enquiry',
+    'enquiries', 'queries', 'query', 'general', 'service', 'services', 'operations',
+    'ops', 'finance', 'legal', 'security', 'compliance', 'noreply', 'no-reply',
+    'donotreply', 'do-not-reply', 'notifications', 'notification', 'alert', 'alerts',
+    'updates', 'news', 'newsletter', 'everyone', 'all', 'user', 'users', 'client',
+    'clients', 'customer', 'customers', 'member', 'members', 'dev', 'developer',
+    'developers', 'engineering', 'tech', 'founder', 'founders'
+]);
+
+/**
+ * Extracts a personal first name from an email address if available.
+ * If the email address is generic/departmental (e.g. investors@arka.vc, info@company.com),
+ * returns null so that a warm generic greeting ("Hello,") is used instead of "Hi investors".
+ *
+ * Examples:
+ *   "radhesh@arka.vc" -> "Radhesh"
+ *   "radhesh.kanumury@arka.vc" -> "Radhesh"
+ *   "john_doe@xyz.com" -> "John"
+ *   "investors@arka.vc" -> null
+ *   "info@company.com" -> null
+ */
+function extractRecipientNameFromEmail(email) {
+    if (!email || typeof email !== 'string') return null;
+    const cleanEmail = email.trim().toLowerCase();
+    const atIndex = cleanEmail.indexOf('@');
+    if (atIndex <= 0) return null;
+
+    let localPart = cleanEmail.substring(0, atIndex);
+    // Strip sub-address tags like user+tag@domain.com
+    localPart = localPart.split('+')[0];
+
+    // Strip trailing digits (e.g. radhesh123 -> radhesh, avant341 -> avant)
+    const withoutTrailingDigits = localPart.replace(/\d+$/, '');
+    if (withoutTrailingDigits.length >= 3) {
+        localPart = withoutTrailingDigits;
+    }
+
+    // Split on common delimiters (. _ -)
+    const tokens = localPart.split(/[._-]+/).filter(Boolean);
+    if (!tokens.length) return null;
+
+    const firstToken = tokens[0].toLowerCase();
+
+    // Check against generic/role-based prefixes
+    if (GENERIC_EMAIL_PREFIXES.has(firstToken) || GENERIC_EMAIL_PREFIXES.has(localPart)) {
+        return null;
+    }
+
+    // Must be a plausible alphabetic name (2 to 25 chars)
+    if (!/^[a-zA-Z]{2,25}$/.test(firstToken)) {
+        return null;
+    }
+
+    // Return in Title Case (e.g., "Radhesh")
+    return firstToken.charAt(0).toUpperCase() + firstToken.slice(1).toLowerCase();
+}
+
+/**
+ * Formats a clean, warm greeting.
+ * If name exists: "Hi <Name>,"
+ * If not: "Hello,"
+ */
+function formatGreeting(name) {
+    if (name && typeof name === 'string' && name.trim()) {
+        const cleanName = name.trim();
+        if (!GENERIC_EMAIL_PREFIXES.has(cleanName.toLowerCase())) {
+            const titleCase = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
+            return `Hi ${titleCase},`;
+        }
+    }
+    return `Hello,`;
+}
+
+/**
+ * Applies personalized greeting to an email body.
+ * If the body starts with an opening greeting (e.g. "Hi Investors,", "Dear Investor,", "Hi [Name],", "Hello,"),
+ * it cleanly replaces it with the recipient-specific greeting.
+ * If no greeting is found, it prepends it.
+ * Also replaces generic bracketed placeholders like [Name], [Recipient], [Investor Name].
+ */
+function applyPersonalizedGreeting(body, recipientName) {
+    if (!body || typeof body !== 'string') return body || '';
+
+    const greeting = formatGreeting(recipientName);
+
+    // Regex matching standard opening salutations on the first line(s)
+    const greetingRegex = /^\s*(?:(?:Hi|Hello|Dear|Hey|Greetings|Warm regards to|Good morning|Good afternoon|Good day|To)\b[^\n,]*[,!]?)(?:\r?\n)+/i;
+
+    let updatedBody = body;
+    if (greetingRegex.test(updatedBody)) {
+        updatedBody = updatedBody.replace(greetingRegex, `${greeting}\n\n`);
+    } else {
+        updatedBody = `${greeting}\n\n${updatedBody.trimStart()}`;
+    }
+
+    // Replace bracketed placeholders anywhere in the email body
+    const nameReplacement = (recipientName && !GENERIC_EMAIL_PREFIXES.has(recipientName.toLowerCase()))
+        ? (recipientName.charAt(0).toUpperCase() + recipientName.slice(1))
+        : "there";
+
+    updatedBody = updatedBody
+        .replace(/\[Recipient(?:'s)?\s*Name\]/gi, nameReplacement)
+        .replace(/\[Investor(?:'s)?\s*Name\]/gi, nameReplacement)
+        .replace(/\[Recipient\]/gi, nameReplacement)
+        .replace(/\[Investor\]/gi, nameReplacement)
+        .replace(/\[Name\]/gi, nameReplacement)
+        .replace(/\{name\}/gi, nameReplacement)
+        .replace(/\{recipient\}/gi, nameReplacement);
+
+    return updatedBody;
+}
+
 /**
  * ODE Phase 1: Destination Discovery
  * Searches for a recipient based on an alias (e.g., "Boss", "Sarah").
@@ -184,9 +304,10 @@ async function resolveRecipient(userId, alias) {
         contact = await Contact.findOne({ userId, email: lowerAlias });
         if (contact) return contact;
         
-        // If it's a raw email but not in contacts, return a virtual contact object
+        // If it's a raw email but not in contacts, return a virtual contact object with resolved name
+        const resolvedName = extractRecipientNameFromEmail(lowerAlias) || lowerAlias.split('@')[0];
         return {
-            name: lowerAlias.split('@')[0],
+            name: resolvedName,
             email: lowerAlias,
             relationshipRole: 'Recipient',
             isVirtual: true
@@ -201,8 +322,9 @@ async function resolveRecipient(userId, alias) {
         if (contact) return contact;
         
         console.log(`[CommService] Resolving bare username "${lowerAlias}" as Gmail: [REDACTED]`);
+        const resolvedName = extractRecipientNameFromEmail(inferredEmail) || lowerAlias;
         return {
-            name: lowerAlias,
+            name: resolvedName,
             email: inferredEmail,
             relationshipRole: 'Recipient',
             isVirtual: true
@@ -291,6 +413,7 @@ async function dispatchOutput(userId, deliveryData) {
     const User = require("../models/User");
     const userDoc = await User.findById(userId);
     let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+    const senderName = userName; // [FIX] Ensure senderName is always defined
     
     // Check if user explicitly provided name in the context/prompt
     const nameMatch = context.match(/my name is ([a-zA-Z\s]+)/i) || context.match(/sign off as ([a-zA-Z\s]+)/i);
@@ -309,14 +432,20 @@ async function dispatchOutput(userId, deliveryData) {
         };
     }
 
+    const recipientEmail = (targetEmails && targetEmails.length > 0) ? targetEmails[0] : contact?.email;
+    const recipientName = (contact?.name && !GENERIC_EMAIL_PREFIXES.has(contact.name.toLowerCase())) 
+        ? contact.name 
+        : extractRecipientNameFromEmail(recipientEmail);
+    const greeting = formatGreeting(recipientName);
+
     // AI Drafting for the "Last Mile"
-    const draftPrompt = `Draft a professional, concise email to ${contact.name} (${contact.relationshipRole || 'Recipient'}).
+    const draftPrompt = `Draft a professional, concise email to ${recipientName || contact.name} (${contact.relationshipRole || 'Recipient'}).
     The user (${userName}) has just completed this task: "${context}".
     
-    Please include this direct link to the finalized output: ${authenticatedLink}
-    
-    Write ONLY the body of the email. Keep it professional, helpful, and direct.
-    End the email with the user's name: ${userName}`;
+    - Open with greeting: "${greeting}". NEVER address the email to "Nurotra" or write generic titles like "Hi Investors", "Hi Info", or "Dear Recipient"!
+    - Include this direct link to the finalized output: ${authenticatedLink}
+    - Write ONLY the body of the email. Keep it professional, helpful, and direct.
+    - End the email with the user's name: ${userName}`;
 
     const response = await openai.chat.completions.create({
         model: "gpt-4o-mini",
@@ -341,6 +470,9 @@ async function dispatchOutput(userId, deliveryData) {
         body = body.replace(/\[Name\]/gi, userName);
         body = body.replace(/\[Sender'?s? Name\]/gi, userName);
     }
+
+    // Apply personalized greeting (e.g., "Hi Radhesh," if person's name in email, else "Hello,")
+    body = applyPersonalizedGreeting(body, recipientName);
 
     // Ensure the link is actually in the body if it was omitted entirely
     if (authenticatedLink && !body.includes(authenticatedLink)) {
@@ -415,13 +547,41 @@ async function executeSendMessage(userId, data) {
 
     for (const recipient of recipients) {
         try {
+            // 1. Resolve Contact and Recipient Name
+            let contact = await Contact.findOne({ userId, email: recipient });
+            const extractedName = extractRecipientNameFromEmail(recipient);
+
+            let recipientName = null;
+            if (contact?.name && !GENERIC_EMAIL_PREFIXES.has(contact.name.toLowerCase()) && contact.name !== recipient.split("@")[0]) {
+                recipientName = contact.name;
+            } else if (extractedName) {
+                recipientName = extractedName;
+            }
+
+            if (!contact) {
+                contact = await Contact.create({
+                    userId,
+                    name: recipientName || recipient.split("@")[0],
+                    email: recipient,
+                    platform
+                });
+            } else if (recipientName && (!contact.name || contact.name === recipient.split("@")[0] || GENERIC_EMAIL_PREFIXES.has(contact.name.toLowerCase()))) {
+                contact.name = recipientName;
+                await contact.save();
+            }
+
+            // 2. Personalize greeting:
+            // If name is found in email (e.g. radhesh@arka.vc -> Radhesh): "Hi Radhesh,"
+            // If not found or generic (e.g. investors@arka.vc, info@...): "Hello," (never "Hi investors")
+            const personalizedBody = applyPersonalizedGreeting(body, recipientName);
+
             if (platform) {
                 // Send dynamically via Factory (Email, WhatsApp, etc)
                 const adapter = CommunicationFactory.getService(platform);
                 const adapterResult = await adapter.sendMessage(userId, {
                     recipients: [recipient],
                     subject: subject || "Message from Nurotra",
-                    body,
+                    body: personalizedBody,
                     attachments
                 });
 
@@ -429,17 +589,6 @@ async function executeSendMessage(userId, data) {
                     const specificError = adapterResult.results?.[0]?.error || "Adapter failed to send message.";
                     throw new Error(specificError);
                 }
-            }
-
-            // Find or create contact
-            let contact = await Contact.findOne({ userId, email: recipient });
-            if (!contact) {
-                contact = await Contact.create({
-                    userId,
-                    name: recipient.split("@")[0],
-                    email: recipient,
-                    platform
-                });
             }
 
             const nextFollowUp = new Date();
@@ -451,9 +600,9 @@ async function executeSendMessage(userId, data) {
                 direction: "sent",
                 platform,
                 subject: subject || "",
-                body,
+                body: personalizedBody,
                 recipientEmail: recipient,
-                recipientName: contact.name,
+                recipientName: recipientName || contact.name,
                 status: "sent",
                 sentAt: new Date(),
                 followUp: {
@@ -471,7 +620,7 @@ async function executeSendMessage(userId, data) {
                 $set: { "metadata.lastContacted": new Date() }
             });
 
-            results.push({ recipient, status: "sent", messageId: msg._id });
+            results.push({ recipient, status: "sent", messageId: msg._id, recipientName });
 
         } catch (err) {
             console.error(`[CommService] Email to [REDACTED] failed:`, err.message);
@@ -607,6 +756,7 @@ async function draftContextual(userId, data, history = []) {
         const User = require("../models/User");
         const userDoc = await User.findById(userId);
         let userName = userDoc ? (userDoc.fullName || userDoc.name) : null;
+        const senderName = userName; // [FIX] Ensure senderName is always defined
 
         const safeHistory = Array.isArray(history) ? history : [];
         const historyText = safeHistory.length 
@@ -629,10 +779,14 @@ async function draftContextual(userId, data, history = []) {
             };
         }
 
+        const recipientEmail = (recipients && recipients.length > 0) ? recipients[0] : null;
+        const recipientName = extractRecipientNameFromEmail(recipientEmail);
+        const greetingExample = formatGreeting(recipientName);
+
         const draftPrompt = `You are drafting a professional email THAT THE USER (${userName}) WILL SEND TO THE RECIPIENT (${recipients.join(", ") || 'the recipient'}).
 
 CRITICAL RULES:
-- Address the recipient appropriately (e.g. "Dear Student/Colleague" or "Hi [Name]"). NEVER address the email to "Nurotra"!
+- Address the recipient with greeting: "${greetingExample}". NEVER address the email to "Nurotra" or use generic phrases like "Hi Investors" or "Hi Info"!
 - DO NOT include phrases like "I would appreciate your approval before sending" in the body text. You are writing the email FOR the recipient.
 - Clearly summarize the topic, presentation, or document being shared.
 - End the email with the user's name: ${userName}
@@ -661,6 +815,9 @@ Write ONLY the finalized email body. Keep it clear, professional, and well-struc
             finalDraft = finalDraft.replace(/\[Name\]/gi, userName);
             finalDraft = finalDraft.replace(/\[Sender'?s? Name\]/gi, userName);
         }
+
+        // Apply personalized greeting (e.g., "Hi Radhesh," if person's name in email, else "Hello,")
+        finalDraft = applyPersonalizedGreeting(finalDraft, recipientName);
 
         return {
             success: true,
@@ -1361,38 +1518,46 @@ async function processMessage(userId, prompt, history = [], context = null) {
     console.log(`[CommService] Intent: ${classification.intent}`);
 
     // ── [BUG FIX] POST-CLASSIFICATION GUARD ─────────────────────────────────────
-    // The LLM frequently misclassifies "send an email for a catch-up / follow-up"
-    // as "meeting_lifecycle" or "meeting_comm" because words like "catch up" sound
-    // like meeting-related requests. This causes DELIVERY FAILED because the
-    // meeting_lifecycle handler requires a start_time that was never provided.
-    // We also catch cases where the user says "yes send it" to a draft, but the LLM
-    // gets confused by the prior context.
-    if (classification.intent === 'meeting_lifecycle' || classification.intent === 'meeting_comm' || classification.intent === 'draft_message' || classification.intent === 'dispatch_output') {
+    // Prevent LLM from misclassifying email sending/follow-up/investor outreach
+    // as "meeting_lifecycle", "meeting_comm", or "compound_action".
+    // This previously caused "Delivery Failed: To schedule a meeting, I need to know who to invite..."
+    // because investor emails mentioning a pitch/meeting were routed to meeting handlers without a start_time.
+    const meetingIntents = ['meeting_lifecycle', 'meeting_comm', 'compound_action'];
+    const draftOrDispatchIntents = ['draft_message', 'dispatch_output'];
+
+    if (meetingIntents.includes(classification.intent) || draftOrDispatchIntents.includes(classification.intent)) {
         const lowerPrompt = prompt.toLowerCase();
         
-        const hasSendEmailSignal = /\b(send|write|compose|draft)\b.{0,30}\b(email|mail|message)\b/.test(lowerPrompt)
-            || /\b(email|mail)\b.{0,20}\b(to|him|her|them|about|for|regarding)\b/.test(lowerPrompt);
+        const isReferencingPreviousEmail = /\b(same|previous|last|prior)\b.{0,30}\b(email|mail|message)\b/.test(lowerPrompt)
+            || /\b(resend|forward|send\s+it\s+again|send\s+again|send\s+the\s+same)\b/.test(lowerPrompt);
+
+        const hasSendEmailSignal = isReferencingPreviousEmail
+            || /\b(send|write|compose|draft)\b.{0,30}\b(email|mail|message)\b/.test(lowerPrompt)
+            || /\b(email|mail)\b.{0,20}\b(to|him|her|them|about|for|regarding)\b/.test(lowerPrompt)
+            || /\b([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\b/.test(lowerPrompt);
             
         const isConfirmation = /^(yes|sure|send it|do it|proceed|go ahead|sent it|send|ok|yep|yeah)\b/.test(lowerPrompt.trim()) && history.length > 0;
         
-        const hasHardMeetingSignal = /\b(zoom|google meet|google\s*meet|schedule\s+a?\s*(call|meeting|meet)|set\s+up\s+a?\s*(call|meeting|meet)|video call|video conference|calendar invite)\b/.test(lowerPrompt);
+        // Hard meeting signal requires explicit video call / calendar invite intent
+        const hasHardMeetingSignal = /\b(zoom|google meet|google\s*meet|calendar invite)\b/.test(lowerPrompt)
+            || /\b(schedule|set up|book)\s+a?\s*(call|meeting|meet)\s+(for|at|on|tomorrow|today|\d)/.test(lowerPrompt);
         
         const historyHasDraft = history.some(h => (h.role !== 'user' || h.type === 'assistant') && h.content && h.content.includes("Here's your draft"));
 
         if ((hasSendEmailSignal || (isConfirmation && historyHasDraft)) && !hasHardMeetingSignal) {
             const data_check = classification.extracted_data || {};
             
-            // If the user confirms a draft ("yes send it"), they want to send.
-            const hasBody = (data_check.body && data_check.body.trim().length > 0) || isConfirmation;
+            // If user says "send the same email" or confirms a draft, they want to send immediately.
+            const hasBody = (data_check.body && data_check.body.trim().length > 0) || isConfirmation || isReferencingPreviousEmail;
             const overrideTo = hasBody ? 'send_message' : 'draft_message';
             
-            // Only override if we're actually fixing a misclassification or upgrading a draft to a send
             if (classification.intent !== overrideTo && !(classification.intent === 'dispatch_output' && overrideTo === 'send_message')) {
                 console.log(`[CommService] GUARD: Overriding misclassified intent "${classification.intent}" → "${overrideTo}".`);
                 classification.intent = overrideTo;
             }
             // Clear any stale meeting-specific fields to prevent downstream errors
             if (data_check.start_time && !data_check.body) delete data_check.start_time;
+            delete data_check.meeting_data;
         }
     }
     // ────────────────────────────────────────────────────────────────────────────
@@ -1431,6 +1596,68 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 if (doc) data.groundedContext += `[CONTEXT FROM ${res.title}]:\n${doc.content}\n\n`;
             }
         }
+    }
+
+    // ── FALLBACK EMAIL EXTRACTION FROM PROMPT ──
+    if (!data.recipients || data.recipients.length === 0) {
+        const emailRegex = /([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/gi;
+        const foundEmails = prompt.match(emailRegex);
+        if (foundEmails && foundEmails.length > 0) {
+            data.recipients = [foundEmails[0].toLowerCase().trim()];
+            console.log(`[CommService] Auto-extracted recipient email from prompt: ${data.recipients[0]}`);
+        }
+    }
+
+    // ── REUSE PREVIOUS EMAIL BODY IF USER ASKED TO "SEND THE SAME EMAIL" ──
+    const lowerPrompt = prompt.toLowerCase();
+    const isReferencingPrevious = /\b(same|previous|last|prior)\b.{0,30}\b(email|mail|message)\b/.test(lowerPrompt)
+        || /\b(resend|forward|send\s+it\s+again|send\s+again|send\s+the\s+same)\b/.test(lowerPrompt);
+
+    if (isReferencingPrevious || !data.body || data.body.trim().length < 5) {
+        // 1. Look up recent sent message from CommMessage
+        let prevMsg = null;
+        if (lowerPrompt.includes('investor')) {
+            prevMsg = await CommMessage.findOne({
+                userId,
+                direction: 'sent',
+                $or: [
+                    { subject: /investor/i },
+                    { body: /investor|pitch|round|seed|venture|fund|capital|deck|arka/i }
+                ]
+            }).sort({ sentAt: -1, createdAt: -1 }).lean();
+        }
+        if (!prevMsg) {
+            prevMsg = await CommMessage.findOne({
+                userId,
+                direction: 'sent',
+                status: 'sent'
+            }).sort({ sentAt: -1, createdAt: -1 }).lean();
+        }
+
+        if (prevMsg && prevMsg.body) {
+            console.log(`[CommService] Reusing previous email (Subject: "${prevMsg.subject}")`);
+            data.body = prevMsg.body;
+            if (!data.subject) data.subject = prevMsg.subject;
+            classification.needs_clarification = false;
+        } else {
+            // 2. Check history for previous email content or draft
+            const safeHistory = Array.isArray(history) ? history : [];
+            for (let i = safeHistory.length - 1; i >= 0; i--) {
+                const h = safeHistory[i];
+                const content = h.content || '';
+                const draftMatch = content.match(/📝 Here's your draft:\s*\n\n([\s\S]+?)(?:\n\nWould you like me to send|$)/);
+                if (draftMatch) {
+                    data.body = draftMatch[1].trim();
+                    classification.needs_clarification = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    // If we have recipients and a body for a send_message intent, clear needs_clarification
+    if (classification.intent === 'send_message' && data.recipients?.length > 0 && data.body) {
+        classification.needs_clarification = false;
     }
 
     // [CRITICAL OVERRIDE] If the orchestrator provided a DELIVERABLE CONTEXT (a generated file),
@@ -1750,5 +1977,8 @@ module.exports = {
     executeSendMessage,
     manageContacts,
     syncMeetingLifecycle,
-    postEventFollowUp
+    postEventFollowUp,
+    extractRecipientNameFromEmail,
+    formatGreeting,
+    applyPersonalizedGreeting
 };
