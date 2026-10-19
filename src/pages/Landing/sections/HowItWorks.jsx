@@ -23,7 +23,7 @@ export default function HowItWorks() {
          <div className="col-span-7">
             <div className="product-ui" style={{height: '100%', minHeight: '400px'}}>
                <div className="product-ui-header">EXECUTION PLAN</div>
-               <div className="product-ui-body font-mono text-sm">
+               <div className="product-ui-body text-sm">
                   <div style={{marginBottom: '1rem', color: 'var(--nuro-warm-gray)'}}>✓ Plan generated</div>
                   <div style={{marginBottom: '1rem', color: 'var(--nuro-deep-blue)'}}>→ Delegating document extraction to Docs Worker</div>
                   <div style={{marginBottom: '1rem', color: 'var(--nuro-warm-gray)'}}>○ Awaiting result to trigger Communication Worker</div>

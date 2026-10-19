@@ -1,5 +1,6 @@
 
 :root {
+  /* Color Palette Tokens */
   --nuro-cream: #F7F3EA;
   --nuro-warm-cream: #FFF9F0;
   --nuro-soft-blue: #9EBDDC;
@@ -9,5 +10,44 @@
   --nuro-warm-gray: #6B665F;
   --nuro-white: #FFFFFF;
   --nuro-dark-section: #171614;
+
+  /* Typography Stack — Inter as Single Primary Font */
+  --nuro-font-primary: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --nuro-font-sans: var(--nuro-font-primary);
+  --nuro-font-editorial: var(--nuro-font-primary);
+  --nuro-font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+
+  /* Typography Weight System */
+  --nuro-weight-regular: 400;
+  --nuro-weight-medium: 500;
+  --nuro-weight-semibold: 600;
+  --nuro-weight-bold: 700;
+
+  /* Typography Scale System (Responsive with clamp) */
+  --nuro-text-hero: clamp(2.5rem, 5.5vw, 3.75rem);       /* 40px - 60px */
+  --nuro-text-major: clamp(1.875rem, 3.8vw, 2.5rem);     /* 30px - 40px */
+  --nuro-text-section: clamp(1.5rem, 2.8vw, 2rem);       /* 24px - 32px */
+  --nuro-text-card: clamp(1.125rem, 1.8vw, 1.375rem);    /* 18px - 22px */
+  --nuro-text-body: 1rem;                                /* 16px */
+  --nuro-text-secondary: 0.9rem;                         /* 14.4px */
+  --nuro-text-label: 0.8125rem;                          /* 13px */
+  --nuro-text-caption: 0.75rem;                          /* 12px */
+
+  /* Line Heights */
+  --nuro-leading-hero: 1.1;
+  --nuro-leading-heading: 1.22;
+  --nuro-leading-snug: 1.35;
+  --nuro-leading-body: 1.6;
+
+  /* Letter Spacing */
+  --nuro-tracking-tight: -0.025em;
+  --nuro-tracking-snug: -0.015em;
+  --nuro-tracking-normal: 0;
+  --nuro-tracking-wide: 0.05em;
+
+  /* Shadows */
+  --nuro-shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.03);
+  --nuro-shadow-hover: 0 10px 40px rgba(0, 0, 0, 0.06);
+  --nuro-shadow-float: 0 12px 36px rgba(24, 72, 122, 0.08);
 }
   

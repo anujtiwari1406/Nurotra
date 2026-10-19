@@ -6,7 +6,7 @@ mermaid.initialize({
     startOnLoad: false,
     theme: 'default', // or 'dark', 'neutral', 'forest'
     securityLevel: 'loose',
-    fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 });
 
 const MermaidDiagram = ({ definition, id = 'mermaid-diagram' }) => {

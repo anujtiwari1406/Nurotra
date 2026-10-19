@@ -23,8 +23,8 @@ const typeWriterVariants = {
 };
 
 const charVariants = {
-  hidden: { opacity: 0, textShadow: '0 0 0px transparent' },
-  visible: { opacity: 1, textShadow: '0 0 12px #a855f7, 0 0 24px #3b82f6' },
+  hidden: { opacity: 0 },
+  visible: { opacity: 1 },
 };
 
 const OrchestratorLayout = () => {
@@ -85,22 +85,25 @@ const OrchestratorLayout = () => {
     closeSidebar();
   };
 
-  // Sync theme: Orchestrator is always dark, so set data-theme to dark
-  // This ensures login/profile pages opened from here also render in dark mode
+  // Theme aligned with landing page cream & deep blue palette
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    localStorage.setItem('theme', 'dark');
+    document.documentElement.setAttribute('data-theme', 'landing');
+    localStorage.setItem('theme', 'landing');
   }, []);
 
   return (
     <div className="orchestrator-shell">
       {/* Sidebar */}
       <div className={`orchestrator-sidebar ${isSidebarOpen ? 'open' : 'closed'}`}>
-        <button className="new-chat-btn" onClick={handleNewChat}>
-          <Plus size={18} />
+        <button className="new-chat-btn" onClick={handleNewChat} title="Start a new chat">
+          <Plus size={18} className="new-chat-icon" />
           <span>New chat</span>
         </button>
         
+        <div className="history-section-header">
+          <span>Recent chats</span>
+        </div>
+
         <div className="history-list">
           {chats.length === 0 ? (
             <div className="history-empty">No previous chats</div>
@@ -110,9 +113,10 @@ const OrchestratorLayout = () => {
                 key={chat._id} 
                 className={`history-item ${activeChatId === chat._id ? 'active' : ''}`}
                 onClick={() => handleSelectChat(chat._id)}
+                title={chat.chatName || "New Orchestration"}
               >
-                <MessageSquare size={14} style={{ display: 'inline', marginRight: '8px', opacity: 0.6 }} /> 
-                {chat.chatName || "New Orchestration"}
+                <MessageSquare size={16} className="history-item-icon" /> 
+                <span className="history-item-title">{chat.chatName || "New Orchestration"}</span>
               </div>
             ))
           )}
@@ -135,25 +139,27 @@ const OrchestratorLayout = () => {
             <button className="hamburger-btn" onClick={toggleSidebar} title="Open Menu" style={{ marginRight: 0 }}>
               <Menu size={24} />
             </button>
-            <motion.div
+            <div
                className="logo-container"
-               variants={typeWriterVariants}
-               initial="hidden"
-               animate="visible"
+               onClick={() => navigate('/')}
+               title="Go to Home"
                style={{
                  fontSize: '1.25rem',
-                 fontWeight: '900',
-                 letterSpacing: '2px',
-                 color: '#fff',
+                 fontWeight: 700,
+                 letterSpacing: '-0.02em',
+                 color: 'var(--nuro-black)',
                  display: 'flex',
-                 alignItems: 'center'
+                 alignItems: 'center',
+                 gap: '0.75rem',
+                 cursor: 'pointer',
+                 fontFamily: 'var(--nuro-font-primary)'
                }}
             >
-               <motion.img src={NurotraLogo} alt="Nurotra Logo" variants={charVariants} style={{ height: '32px', marginRight: '8px' }} />
-               {"NUROTRA".split('').map((char, index) => (
-                 <motion.span key={index} variants={charVariants}>{char}</motion.span>
-               ))}
-            </motion.div>
+               <div style={{ background: 'var(--nuro-black)', padding: '6px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                 <img src={NurotraLogo} alt="Nurotra Logo" style={{ height: '24px', width: 'auto', filter: 'brightness(0) invert(1)' }} />
+               </div>
+               <span className="hide-on-mobile" style={{ fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--nuro-black)' }}>NUROTRA</span>
+            </div>
           </div>
 
           {isSupported && (
@@ -167,20 +173,20 @@ const OrchestratorLayout = () => {
                 alignItems: 'center',
                 gap: '6px',
                 background: isSubscribed
-                  ? 'rgba(34, 197, 94, 0.15)'
+                  ? 'var(--nuro-pale-blue)'
                   : pushError === 'stale'
-                  ? 'rgba(234, 179, 8, 0.15)'
-                  : 'rgba(168, 85, 247, 0.15)',
+                  ? 'rgba(234, 179, 8, 0.12)'
+                  : 'var(--nuro-white)',
                 borderColor: isSubscribed
-                  ? 'rgba(34, 197, 94, 0.4)'
+                  ? 'var(--nuro-soft-blue)'
                   : pushError === 'stale'
-                  ? 'rgba(234, 179, 8, 0.4)'
-                  : 'rgba(168, 85, 247, 0.4)',
+                  ? 'rgba(234, 179, 8, 0.35)'
+                  : 'rgba(17, 17, 17, 0.12)',
                 color: isSubscribed
-                  ? '#4ade80'
+                  ? 'var(--nuro-deep-blue)'
                   : pushError === 'stale'
-                  ? '#fbbf24'
-                  : '#c084fc'
+                  ? '#b45309'
+                  : 'var(--nuro-black)'
               }}
             >
               {isSubscribed ? <BellRing size={16} /> : <Bell size={16} />}
@@ -201,9 +207,9 @@ const OrchestratorLayout = () => {
               className="operate-agents-btn"
               onClick={() => navigate('/admin/overview')}
               style={{
-                borderColor: 'rgba(234, 179, 8, 0.4)',
-                color: '#fbbf24',
-                background: 'rgba(234, 179, 8, 0.15)',
+                borderColor: 'rgba(180, 83, 9, 0.3)',
+                color: '#b45309',
+                background: 'rgba(180, 83, 9, 0.08)',
                 fontWeight: '600'
               }}
             >
@@ -228,15 +234,15 @@ const OrchestratorLayout = () => {
               width: '36px',
               height: '36px',
               borderRadius: '50%',
-              background: 'linear-gradient(135deg, #a855f7, #3b82f6)',
+              background: 'var(--nuro-deep-blue)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '0.85rem',
               fontWeight: '700',
-              color: 'white',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-              border: '2px solid rgba(255,255,255,0.1)'
+              color: 'var(--nuro-white)',
+              boxShadow: '0 2px 8px rgba(24, 72, 122, 0.25)',
+              border: '1px solid rgba(24, 72, 122, 0.2)'
             }}
           >
             {user?.name ? user.name.split(' ').map(n => n[0]).join('').toUpperCase() : 'AC'}

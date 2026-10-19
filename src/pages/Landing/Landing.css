@@ -4,13 +4,18 @@
 .nurotra-v3 {
   background-color: var(--nuro-cream);
   color: var(--nuro-black);
-  font-family: "Inter", "Geist", sans-serif;
+  font-family: var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   min-height: 100vh;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .editorial-font {
-  font-family: "Instrument Serif", "DM Serif Display", Georgia, serif;
+  font-family: var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-weight: var(--nuro-weight-semibold, 600);
+  letter-spacing: var(--nuro-tracking-tight, -0.025em);
+  line-height: var(--nuro-leading-hero, 1.15);
 }
 
 .section-padding {
@@ -25,28 +30,28 @@
 }
 
 .eyebrow {
-  font-size: 0.875rem;
+  font-size: var(--nuro-text-label, 0.8125rem);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--nuro-deep-blue);
   margin-bottom: 1rem;
-  font-weight: 600;
+  font-weight: var(--nuro-weight-semibold, 600);
 }
 
 .heading-huge {
-  font-size: clamp(3rem, 8vw, 5.5rem);
-  line-height: 1.1;
-  font-weight: 500;
-  letter-spacing: -0.03em;
+  font-size: var(--nuro-text-hero, clamp(2.5rem, 5.5vw, 4rem));
+  line-height: var(--nuro-leading-hero, 1.12);
+  font-weight: var(--nuro-weight-bold, 700);
+  letter-spacing: var(--nuro-tracking-tight, -0.03em);
   color: var(--nuro-black);
 }
 .dark-section .heading-huge { color: var(--nuro-cream); }
 
 .heading-large {
-  font-size: clamp(2.5rem, 5vw, 4rem);
-  line-height: 1.1;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-size: var(--nuro-text-major, clamp(1.875rem, 3.8vw, 2.75rem));
+  line-height: var(--nuro-leading-heading, 1.2);
+  font-weight: var(--nuro-weight-semibold, 600);
+  letter-spacing: var(--nuro-tracking-tight, -0.02em);
 }
 
 /* UI Cards */
@@ -78,8 +83,9 @@
   box-shadow: 0 10px 30px rgba(0,0,0,0.05);
   border: 1px solid rgba(0,0,0,0.08);
   overflow: hidden;
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 0.875rem;
+  font-family: var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: var(--nuro-text-secondary, 0.875rem);
+  line-height: var(--nuro-leading-body, 1.55);
   display: flex;
   flex-direction: column;
 }

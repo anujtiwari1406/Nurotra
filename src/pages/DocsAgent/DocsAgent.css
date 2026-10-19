@@ -730,7 +730,7 @@
     padding: 0.5rem;
 }
 
-.history-item {
+.history-overlay .history-item {
     padding: 0.75rem;
     border-radius: 8px;
     display: flex;
@@ -741,7 +741,7 @@
     flex-shrink: 0;
 }
 
-.history-item:hover {
+.history-overlay .history-item:hover {
     background: rgba(255, 255, 255, 0.05);
 }
 
@@ -1825,9 +1825,9 @@
     border: none;
     color: #ffffff;
     padding: 1.5rem;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.9rem;
-    line-height: 1.6;
+    font-family: var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    font-size: 0.95rem;
+    line-height: 1.65;
     resize: none;
     outline: none;
     overflow-y: auto;
