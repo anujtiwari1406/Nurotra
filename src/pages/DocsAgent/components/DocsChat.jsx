@@ -23,6 +23,7 @@ import {
 import { docsAgentService } from '../../../services/docsAgentService';
 import { generateWordDoc, generateExcelSheet, generatePresentation } from '../../../services/generatorService';
 import ThinkingIndicator from './ThinkingIndicator';
+import useSpeechRecognition from '../../../hooks/useSpeechRecognition';
 
 const DocsChat = ({
     initialTrigger,
@@ -47,7 +48,6 @@ const DocsChat = ({
     onAnalysisResult
 }) => {
     const [prompt, setPrompt] = useState('');
-    const [isListening, setIsListening] = useState(false);
     const [isThinking, setIsThinking] = useState(false);
     const [isAnalysing, setIsAnalysing] = useState(false);
     const [isAutoTyping, setIsAutoTyping] = useState(false);
@@ -59,9 +59,6 @@ const DocsChat = ({
     const [showResourcePicker, setShowResourcePicker] = useState(false);
     const [linkInput, setLinkInput] = useState('');
     const resourceFileInputRef = useRef(null);
-    const recognitionRef = useRef(null);
-    const silenceTimerRef = useRef(null);
-    const transcriptAccumulatorRef = useRef('');
     const [strategyMessages, setStrategyMessages] = useState([
         {
             id: 1,
@@ -457,88 +454,29 @@ const DocsChat = ({
         }
     };
 
-    const toggleVoice = () => {
-        if (isListening) {
-            stopVoiceCapture();
-            return;
-        }
-
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
+    const {
+        isListening,
+        toggleListening: toggleVoice,
+        stopListening: stopVoiceCapture
+    } = useSpeechRecognition({
+        silenceTimeout: 10000,
+        onResult: ({ transcript: text }) => {
+            setPrompt(text);
+        },
+        onEnd: (finalOutput) => {
+            if (finalOutput) {
+                handleVoiceProcess(finalOutput);
+            }
+        },
+        onError: ({ message }) => {
             setStrategyMessages(prev => [...prev, {
                 id: Date.now(),
                 type: 'error',
-                text: '❌ Speech recognition is not supported in this browser.',
+                text: `❌ ${message}`,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }]);
-            return;
         }
-
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = 'en-US';
-        transcriptAccumulatorRef.current = '';
-
-        recognition.onstart = () => {
-            setIsListening(true);
-            setPrompt('');
-        };
-
-        recognition.onresult = (event) => {
-            let interimTranscript = '';
-            let finalTranscript = '';
-
-            for (let i = event.resultIndex; i < event.results.length; ++i) {
-                if (event.results[i].isFinal) {
-                    finalTranscript += event.results[i][0].transcript;
-                } else {
-                    interimTranscript += event.results[i][0].transcript;
-                }
-            }
-
-            if (finalTranscript) {
-                transcriptAccumulatorRef.current += finalTranscript + ' ';
-            }
-
-            setPrompt(transcriptAccumulatorRef.current + interimTranscript);
-
-            // Silence Detection: If user stops for 2 seconds, auto-stop and process
-            if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-            silenceTimerRef.current = setTimeout(() => {
-                stopVoiceCapture();
-            }, 10000);
-        };
-
-        recognition.onerror = (event) => {
-            console.error('Speech recognition error:', event.error);
-            if (event.error !== 'no-speech') {
-                setIsListening(false);
-                setPrompt('');
-            }
-        };
-
-        recognition.onend = () => {
-            // Note: Don't set isListening false here if we want to handle internal stops vs manual
-        };
-
-        recognitionRef.current = recognition;
-        recognition.start();
-    };
-
-    const stopVoiceCapture = () => {
-        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-        if (recognitionRef.current) {
-            recognitionRef.current.stop();
-            recognitionRef.current = null;
-        }
-        setIsListening(false);
-
-        const finalOutput = transcriptAccumulatorRef.current.trim();
-        if (finalOutput) {
-            handleVoiceProcess(finalOutput);
-        }
-    };
+    });
 
     const handleVoiceProcess = async (transcript) => {
         setIsStructuring(true);

@@ -98,7 +98,6 @@ export default function WorkflowCategories() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   height: '100%',
-                  fontFamily: 'ui-monospace, SFMono-Regular, "Roboto Mono", Menlo, monospace',
                   fontSize: '0.875rem'
                 }}
               >

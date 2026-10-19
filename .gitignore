@@ -30,3 +30,6 @@ server/user_session/
 
 # Debug files
 debug_*.json
+
+# Graphify Cache & Outputs
+graphify-out/

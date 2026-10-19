@@ -339,13 +339,13 @@
 }
 
 /* History List */
-.history-list {
+.execution-history .history-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.history-item {
+.execution-history .history-item {
   background: rgba(14, 18, 30, 0.4);
   border: 1px solid rgba(255, 255, 255, 0.02);
   padding: 18px 24px;

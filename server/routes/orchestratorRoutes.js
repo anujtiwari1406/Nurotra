@@ -140,4 +140,61 @@ router.delete('/chat/:id', protect, orchestratorChatController.deleteChat);
 // Main execution endpoint (Server-Sent Events) — accepts text + optional file uploads
 router.post('/execute', protect, upload.array('files', 10), orchestratorController.executeTask);
 
+// Audio transcription endpoint (Fallback for browsers where Web Speech API is blocked or offline)
+router.post('/transcribe', upload.single('audio'), async (req, res) => {
+    try {
+        if (!req.file || !req.file.buffer) {
+            return res.status(400).json({ error: 'No audio file provided' });
+        }
+
+        const mime = req.file.mimetype || 'audio/webm';
+        const ext = mime.includes('mp4') ? 'mp4' : (mime.includes('wav') ? 'wav' : (mime.includes('ogg') ? 'ogg' : 'webm'));
+
+        // Strategy 1: OpenAI Whisper
+        if (process.env.OPENAI_API_KEY) {
+            try {
+                const audioFile = await OpenAI.toFile(req.file.buffer, `voice_input.${ext}`, { type: mime });
+                const transcription = await openai.audio.transcriptions.create({
+                    file: audioFile,
+                    model: 'whisper-1'
+                });
+                if (transcription?.text) {
+                    return res.json({ text: transcription.text.trim() });
+                }
+            } catch (whisperErr) {
+                console.warn('[Orchestrator Transcribe] Whisper attempt failed, trying Gemini:', whisperErr.message);
+            }
+        }
+
+        // Strategy 2: Google Gemini Multimodal Audio Transcription
+        if (process.env.GEMINI_API_KEY) {
+            try {
+                const { GoogleGenerativeAI } = require('@google/generative-ai');
+                const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+                const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+                const result = await model.generateContent([
+                    {
+                        inlineData: {
+                            mimeType: mime.split(';')[0],
+                            data: req.file.buffer.toString('base64')
+                        }
+                    },
+                    { text: 'Transcribe the spoken audio verbatim into text. Do not add any conversational commentary, explanations, or quotes. Output ONLY the transcribed words.' }
+                ]);
+                const transcribed = result?.response?.text()?.trim();
+                if (transcribed) {
+                    return res.json({ text: transcribed });
+                }
+            } catch (geminiErr) {
+                console.warn('[Orchestrator Transcribe] Gemini audio attempt failed:', geminiErr.message);
+            }
+        }
+
+        res.status(500).json({ error: 'Audio transcription failed. Ensure OPENAI_API_KEY or GEMINI_API_KEY is configured.' });
+    } catch (error) {
+        console.error('[Orchestrator Transcribe Critical Error]:', error);
+        res.status(500).json({ error: error.message || 'Audio transcription failed' });
+    }
+});
+
 module.exports = router;

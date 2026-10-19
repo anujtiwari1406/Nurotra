@@ -15,7 +15,7 @@ export default function LandingFooter() {
         background: 'var(--nuro-warm-cream)',
         padding: '5rem 2rem 2.5rem',
         color: 'var(--nuro-warm-gray)',
-        fontFamily: '"Inter", sans-serif',
+        fontFamily: 'var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)',
       }}
     >
       <div style={{ maxWidth: '1280px', margin: '0 auto' }}>
@@ -93,7 +93,8 @@ export default function LandingFooter() {
               border: '1px solid rgba(24, 72, 122, 0.12)',
               padding: '0.35rem 0.85rem',
               borderRadius: '20px',
-              fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+              fontFamily: 'inherit',
+              fontWeight: 500,
             }}
           >
             <span
@@ -131,7 +132,7 @@ export default function LandingFooter() {
                 textTransform: 'uppercase',
                 color: 'var(--nuro-black)',
                 marginBottom: '1rem',
-                fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+                fontFamily: 'inherit',
               }}
             >
               Product
@@ -175,7 +176,7 @@ export default function LandingFooter() {
                 textTransform: 'uppercase',
                 color: 'var(--nuro-black)',
                 marginBottom: '1rem',
-                fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+                fontFamily: 'inherit',
               }}
             >
               Platform
@@ -219,7 +220,7 @@ export default function LandingFooter() {
                 textTransform: 'uppercase',
                 color: 'var(--nuro-black)',
                 marginBottom: '1rem',
-                fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+                fontFamily: 'inherit',
               }}
             >
               Trust

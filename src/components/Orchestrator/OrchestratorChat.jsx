@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Plus, Mic, ArrowUp, ArrowRight, Loader2, Bot, User, CheckCircle2, ChevronDown, ChevronUp, Sparkles, FileText, Globe, Clock, Send, MessageSquare } from 'lucide-react';
+import { Plus, Mic, MicOff, ArrowUp, ArrowRight, Loader2, Bot, User, CheckCircle2, ChevronDown, ChevronUp, Sparkles, FileText, Globe, Clock, Send, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import useSpeechRecognition from '../../hooks/useSpeechRecognition';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -73,12 +74,12 @@ const AgentExecutionBlock = ({ agent, action, status, subSteps = [], isComplete,
       className="execution-block"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      style={{ padding: '15px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
+      style={{ padding: '14px 0', borderBottom: '1px solid rgba(17, 17, 17, 0.08)' }}
     >
       <div className="block-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setIsExpanded(!isExpanded)}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ color: 'var(--accent-primary)', opacity: 0.8 }}>{getAgentIcon(agent)}</div>
-          <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'white', letterSpacing: '0.5px' }}>
+          <div style={{ color: 'var(--accent-primary)', opacity: 0.9 }}>{getAgentIcon(agent)}</div>
+          <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-main)', letterSpacing: '0.04em' }}>
             {(agent || 'orchestrator').toUpperCase().replace('_', ' ')}
           </div>
           <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>— {action || 'Executing Task'}</span>
@@ -90,7 +91,7 @@ const AgentExecutionBlock = ({ agent, action, status, subSteps = [], isComplete,
               LIVE
             </div>
           )}
-          {isComplete ? <CheckCircle2 size={16} color="var(--accent-primary)" /> : <Loader2 size={16} className="animate-spin text-blue-500" />}
+          {isComplete ? <CheckCircle2 size={16} color="var(--accent-primary)" /> : <Loader2 size={16} className="animate-spin" color="var(--accent-primary)" />}
         </div>
       </div>
 
@@ -105,29 +106,30 @@ const AgentExecutionBlock = ({ agent, action, status, subSteps = [], isComplete,
             {/* INTEGRATED LIVE ENVIRONMENT */}
             <div className="agent-terminal" style={{ 
               marginTop: '10px', 
-              background: 'rgba(255,255,255,0.02)', 
-              borderRadius: '8px', 
-              border: '1px solid rgba(255,255,255,0.03)',
-              padding: '12px',
-              fontFamily: 'monospace',
-              fontSize: '0.8rem'
+              background: 'var(--nuro-dark-section, #171614)', 
+              borderRadius: '10px', 
+              border: '1px solid rgba(0, 0, 0, 0.1)',
+              padding: '14px',
+              fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+              fontSize: '0.8rem',
+              color: 'var(--nuro-cream, #F7F3EA)'
             }}>
               {liveLogs.length > 0 ? (
                 liveLogs.map((log, i) => (
-                  <div key={i} style={{ color: log.type === 'error' ? '#ef4444' : 'rgba(255,255,255,0.5)', marginBottom: '3px' }}>
-                    <span style={{ opacity: 0.3 }}>&gt;</span>
+                  <div key={i} style={{ color: log.type === 'error' ? '#ef4444' : 'rgba(247, 243, 234, 0.85)', marginBottom: '4px' }}>
+                    <span style={{ opacity: 0.4, color: 'var(--nuro-soft-blue, #9EBDDC)' }}>&gt;</span>
                     <span style={{ marginLeft: '8px' }}>{log.message}</span>
                   </div>
                 ))
               ) : (
-                <div style={{ opacity: 0.3 }}>Establishing workspace uplink...</div>
+                <div style={{ opacity: 0.5, color: 'var(--nuro-cream, #F7F3EA)' }}>Establishing workspace uplink...</div>
               )}
             </div>
 
             <div style={{ marginTop: '12px' }}>
               {subSteps.map((step, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '3px 0', fontSize: '0.8rem', opacity: 0.6 }}>
-                  <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--accent-primary)' }} />
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0', fontSize: '0.8rem', color: 'var(--nuro-warm-gray, #6B665F)' }}>
+                  <div style={{ width: '5px', height: '5px', borderRadius: '50%', background: 'var(--accent-primary)' }} />
                   <span>{step}</span>
                 </div>
               ))}
@@ -195,10 +197,10 @@ const CountdownTimer = ({ targetDate }) => {
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-      <div style={{ padding: '6px 12px', background: 'rgba(168, 85, 247, 0.1)', border: '1px solid rgba(168, 85, 247, 0.3)', borderRadius: '8px', fontFamily: 'monospace', fontSize: '1.2rem', fontWeight: '800', color: '#a855f7', letterSpacing: '2px' }}>
+      <div style={{ padding: '6px 14px', background: 'var(--nuro-pale-blue, #E2ECF6)', border: '1px solid var(--nuro-soft-blue, #9EBDDC)', borderRadius: '10px', fontFamily: 'monospace', fontSize: '1.2rem', fontWeight: '800', color: 'var(--nuro-deep-blue, #18487A)', letterSpacing: '2px' }}>
         {timeLeft}
       </div>
-      <span style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Left to Execution</span>
+      <span style={{ fontSize: '0.72rem', color: 'var(--nuro-warm-gray, #6B665F)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: '600' }}>Time Left to Execution</span>
     </div>
   );
 };
@@ -220,8 +222,7 @@ const NurotraCalendarSnapshot = ({ scheduledAt, taskTitle, taskId, isHistory, is
       const { timeAgentService } = await import('../../services/apiService');
       const res = await timeAgentService.resumeTask(taskId);
       if (res.success && res.chatId) {
-        // We will just force a reload so the orchestrator jumps to the new chat
-        window.location.href = `/?chatId=${res.chatId}`; // A simple reload to reset state
+        window.location.href = `/?chatId=${res.chatId}`;
       }
     } catch (e) {
       console.error('Resume failed:', e);
@@ -239,35 +240,35 @@ const NurotraCalendarSnapshot = ({ scheduledAt, taskTitle, taskId, isHistory, is
         onClick={() => setSelectedDay(isSelected ? null : i)}
         className={`ta-day ${isTarget ? 'ta-day--selected' : ''}`} style={{ 
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative', 
-        border: isSelected ? '1px solid #a855f7' : (isTarget ? '1px solid #10e3b2' : '1px solid rgba(255,255,255,0.05)'), 
-        borderRadius: '12px', 
-        background: isSelected ? 'rgba(168, 85, 247, 0.1)' : (isTarget ? 'rgba(16, 227, 178, 0.05)' : 'rgba(0,0,0,0.2)'), 
+        border: isSelected ? '1px solid var(--nuro-deep-blue)' : (isTarget ? '1px solid var(--nuro-deep-blue)' : '1px solid rgba(17,17,17,0.08)'), 
+        borderRadius: '10px', 
+        background: isSelected ? 'var(--nuro-pale-blue)' : (isTarget ? 'var(--nuro-deep-blue)' : 'var(--nuro-warm-cream)'), 
         height: '100%', minHeight: '40px',
         cursor: 'pointer',
         transition: 'all 0.2s ease'
       }}>
-        <span className="ta-day__num" style={{ fontSize: '0.85rem', color: isSelected ? '#a855f7' : (isTarget ? '#10e3b2' : '#64748b'), fontWeight: (isTarget || isSelected) ? '700' : '500' }}>{String(i).padStart(2, '0')}</span>
+        <span className="ta-day__num" style={{ fontSize: '0.85rem', color: isSelected ? 'var(--nuro-deep-blue)' : (isTarget ? 'var(--nuro-white)' : 'var(--nuro-warm-gray)'), fontWeight: (isTarget || isSelected) ? '700' : '500' }}>{String(i).padStart(2, '0')}</span>
         {isTarget && (
-          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ position: 'absolute', bottom: '6px', width: '4px', height: '4px', borderRadius: '50%', background: '#10e3b2' }} />
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ position: 'absolute', bottom: '6px', width: '4px', height: '4px', borderRadius: '50%', background: 'var(--nuro-white)' }} />
         )}
       </div>
     );
   }
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="ta-snapshot" style={{ margin: '15px 0 15px 47px', padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="ta-snapshot" style={{ margin: '15px 0 15px 47px', padding: '18px', background: 'var(--nuro-white)', border: '1px solid rgba(17,17,17,0.08)', borderRadius: '16px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '16px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <Clock size={16} color="#a855f7" />
-            <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#a855f7', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Agent Scheduled</span>
+            <Clock size={16} color="var(--nuro-deep-blue)" />
+            <span style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--nuro-deep-blue)', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Agent Scheduled</span>
           </div>
-          <div style={{ fontSize: '1.05rem', fontWeight: '600', color: 'white' }}>{taskTitle || 'Mission Task'}</div>
+          <div style={{ fontSize: '1.05rem', fontWeight: '600', color: 'var(--nuro-black)' }}>{taskTitle || 'Mission Task'}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: '0.75rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '2px' }}>Execution Date</div>
-          <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#10e3b2' }}>{targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-          <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>{targetDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--nuro-warm-gray)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '2px' }}>Execution Date</div>
+          <div style={{ fontSize: '0.95rem', fontWeight: '700', color: 'var(--nuro-deep-blue)' }}>{targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--nuro-warm-gray)' }}>{targetDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
         </div>
       </div>
       
@@ -282,15 +283,15 @@ const NurotraCalendarSnapshot = ({ scheduledAt, taskTitle, taskId, isHistory, is
       </div>
 
       {(isHistory && isWarning) && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px', padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px', padding: '10px 14px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '8px' }}>
           <div style={{ color: '#ef4444' }}>⚠️</div>
-          <div style={{ fontSize: '0.8rem', color: '#fca5a5' }}>This task failed to execute because it requires missing context.</div>
+          <div style={{ fontSize: '0.8rem', color: '#b91c1c' }}>This task failed to execute because it requires missing context.</div>
         </div>
       )}
       
       {/* Resume Button logic (for manually triggered restarts on old tasks) */}
       {(isHistory && taskId) && (
-        <button onClick={handleResume} disabled={isResuming} style={{ marginTop: '16px', width: '100%', padding: '10px', background: 'rgba(168, 85, 247, 0.15)', border: '1px solid rgba(168, 85, 247, 0.3)', borderRadius: '8px', color: '#d8b4fe', fontSize: '0.85rem', fontWeight: '600', cursor: isResuming ? 'wait' : 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', transition: 'all 0.2s' }}>
+        <button onClick={handleResume} disabled={isResuming} style={{ marginTop: '16px', width: '100%', padding: '10px', background: 'var(--nuro-black)', border: 'none', borderRadius: '8px', color: 'var(--nuro-white)', fontSize: '0.85rem', fontWeight: '600', cursor: isResuming ? 'wait' : 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', transition: 'all 0.2s' }}>
           {isResuming ? <Loader2 size={16} className="animate-spin" /> : <Clock size={16} />}
           {isResuming ? 'Waking Agent...' : 'Force Manual Execution'}
         </button>
@@ -304,14 +305,14 @@ const NurotraCalendarSnapshot = ({ scheduledAt, taskTitle, taskId, isHistory, is
 // ─────────────────────────────────────────────────────────────────────────────
 const NurotraTimelineSnapshot = ({ tasks, requiresInput }) => {
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="ta-snapshot" style={{ margin: '15px 0 15px 47px', padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="ta-snapshot" style={{ margin: '15px 0 15px 47px', padding: '18px', background: 'var(--nuro-white)', border: '1px solid rgba(17,17,17,0.08)', borderRadius: '16px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-        <Clock size={18} color="#3b82f6" />
-        <span style={{ fontSize: '0.95rem', fontWeight: '700', color: '#60a5fa', textTransform: 'uppercase', letterSpacing: '1px' }}>Daily Schedule Generated</span>
+        <Clock size={18} color="var(--nuro-deep-blue)" />
+        <span style={{ fontSize: '0.95rem', fontWeight: '700', color: 'var(--nuro-deep-blue)', textTransform: 'uppercase', letterSpacing: '1px' }}>Daily Schedule Generated</span>
       </div>
       
       {requiresInput && (
-        <div style={{ padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', marginBottom: '16px', fontSize: '0.85rem', color: '#fca5a5' }}>
+        <div style={{ padding: '10px 14px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '8px', marginBottom: '16px', fontSize: '0.85rem', color: '#b91c1c' }}>
           ⚠️ One or more tasks require your clarification before execution.
         </div>
       )}
@@ -325,29 +326,30 @@ const NurotraTimelineSnapshot = ({ tasks, requiresInput }) => {
           return (
             <div key={idx} style={{ 
               display: 'flex', alignItems: 'flex-start', gap: '12px', 
-              padding: '12px', background: 'rgba(0,0,0,0.2)', 
-              border: isVague ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(255,255,255,0.05)', 
+              padding: '12px', background: 'var(--nuro-warm-cream)', 
+              border: isVague ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(17,17,17,0.06)', 
               borderRadius: '8px' 
             }}>
               <div style={{ 
                 minWidth: '60px', textAlign: 'center', 
-                padding: '6px 8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px' 
+                padding: '6px 8px', background: 'var(--nuro-white)', borderRadius: '6px',
+                border: '1px solid rgba(17,17,17,0.06)'
               }}>
-                <div style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '2px' }}>Time</div>
-                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: 'white' }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--nuro-warm-gray)', textTransform: 'uppercase', marginBottom: '2px' }}>Time</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: 'var(--nuro-black)' }}>
                   {tDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                 </div>
               </div>
               
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.7rem', color: isVague ? '#ef4444' : '#10e3b2', fontWeight: '800', letterSpacing: '0.5px', marginBottom: '2px' }}>
+                <div style={{ fontSize: '0.72rem', color: isVague ? '#ef4444' : 'var(--nuro-deep-blue)', fontWeight: '800', letterSpacing: '0.5px', marginBottom: '2px' }}>
                   {agentLabel}
                 </div>
-                <div style={{ fontSize: '0.85rem', color: '#e2e8f0', lineHeight: 1.4 }}>
+                <div style={{ fontSize: '0.88rem', color: 'var(--nuro-black)', lineHeight: 1.45 }}>
                   {task.rawPrompt}
                 </div>
                 {isVague && (
-                  <div style={{ marginTop: '8px', fontSize: '0.75rem', color: '#fca5a5', fontStyle: 'italic' }}>
+                  <div style={{ marginTop: '8px', fontSize: '0.75rem', color: '#b91c1c', fontStyle: 'italic' }}>
                     Missing Info: {task.clarificationPrompt}
                   </div>
                 )}
@@ -370,55 +372,56 @@ const NurotraCalendar = ({ scheduledAt, tasks }) => {
 
   return (
     <div style={{
-      background: 'rgba(255, 255, 255, 0.03)',
+      background: 'var(--nuro-white)',
       borderRadius: '16px',
-      padding: '16px',
-      border: '1px solid rgba(255, 255, 255, 0.08)',
+      padding: '18px',
+      border: '1px solid rgba(17, 17, 17, 0.08)',
+      boxShadow: '0 4px 16px rgba(0, 0, 0, 0.03)',
       marginTop: '12px'
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
         <div style={{
-          background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-          width: '45px',
-          height: '45px',
+          background: 'var(--nuro-deep-blue)',
+          width: '46px',
+          height: '46px',
           borderRadius: '12px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#fff',
-          boxShadow: '0 4px 12px rgba(168, 85, 247, 0.3)'
+          color: 'var(--nuro-white)',
+          boxShadow: '0 4px 12px rgba(24, 72, 122, 0.25)'
         }}>
-          <span style={{ fontSize: '0.65rem', fontWeight: '800', textTransform: 'uppercase', opacity: 0.8 }}>{date.toLocaleString([], { month: 'short' })}</span>
+          <span style={{ fontSize: '0.65rem', fontWeight: '800', textTransform: 'uppercase', opacity: 0.85 }}>{date.toLocaleString([], { month: 'short' })}</span>
           <span style={{ fontSize: '1.1rem', fontWeight: '900', lineHeight: 1 }}>{date.getDate()}</span>
         </div>
         <div>
-          <div style={{ color: '#fff', fontWeight: '700', fontSize: '0.95rem' }}>{day}</div>
-          <div style={{ color: '#94a3b8', fontSize: '0.75rem' }}>Nurotra Orchestration Pipeline</div>
+          <div style={{ color: 'var(--nuro-black)', fontWeight: '700', fontSize: '0.95rem' }}>{day}</div>
+          <div style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.75rem' }}>Nurotra Orchestration Pipeline</div>
         </div>
       </div>
 
-      <div style={{ borderLeft: '2px dashed rgba(255,255,255,0.1)', marginLeft: '22px', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div style={{ borderLeft: '2px dashed rgba(24, 72, 122, 0.2)', marginLeft: '22px', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ position: 'relative' }}>
-          <div style={{ position: 'absolute', left: '-27px', top: '0', width: '12px', height: '12px', borderRadius: '50%', background: '#10e3b2', border: '3px solid #1a1a1a' }}></div>
-          <div style={{ color: '#10e3b2', fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', marginBottom: '4px' }}>Now: Intent Mapping</div>
-          <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>Phase 1 complete. Intent resolved.</div>
+          <div style={{ position: 'absolute', left: '-27px', top: '0', width: '12px', height: '12px', borderRadius: '50%', background: 'var(--nuro-deep-blue)', border: '2px solid var(--nuro-cream)' }}></div>
+          <div style={{ color: 'var(--nuro-deep-blue)', fontSize: '0.72rem', fontWeight: '800', textTransform: 'uppercase', marginBottom: '4px' }}>Now: Intent Mapping</div>
+          <div style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.8rem' }}>Phase 1 complete. Intent resolved.</div>
         </div>
 
         <div style={{ position: 'relative' }}>
-          <div style={{ position: 'absolute', left: '-27px', top: '0', width: '12px', height: '12px', borderRadius: '50%', background: '#6366f1', border: '3px solid #1a1a1a' }}></div>
-          <div style={{ color: '#6366f1', fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', marginBottom: '4px' }}>Today {time}: Deployment</div>
-          <div style={{ background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '8px', padding: '10px' }}>
+          <div style={{ position: 'absolute', left: '-27px', top: '0', width: '12px', height: '12px', borderRadius: '50%', background: 'var(--nuro-soft-blue)', border: '2px solid var(--nuro-cream)' }}></div>
+          <div style={{ color: 'var(--nuro-deep-blue)', fontSize: '0.72rem', fontWeight: '800', textTransform: 'uppercase', marginBottom: '4px' }}>Today {time}: Deployment</div>
+          <div style={{ background: 'var(--nuro-warm-cream)', border: '1px solid rgba(17, 17, 17, 0.06)', borderRadius: '8px', padding: '10px' }}>
              {tasks && tasks.length > 0 ? (
                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                  {tasks.map((t, i) => (
-                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: '#cbd5e1' }}>
-                     <span style={{ opacity: 0.5 }}>•</span> {t.action}
+                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: 'var(--nuro-black)' }}>
+                     <span style={{ opacity: 0.5, color: 'var(--nuro-deep-blue)' }}>•</span> {t.action}
                    </div>
                  ))}
                </div>
              ) : (
-               <div style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>Autonomous Workforce Execution</div>
+               <div style={{ color: 'var(--nuro-black)', fontSize: '0.75rem' }}>Autonomous Workforce Execution</div>
              )}
           </div>
         </div>
@@ -431,26 +434,27 @@ const NurotraCalendar = ({ scheduledAt, tasks }) => {
 // AgentResultCard — renders the correct deliverable card per agent type
 // ─────────────────────────────────────────────────────────────────────────────
 const AGENT_META = {
-  docs_agent:          { label: 'Docs Agent',          color: '#10e3b2', emoji: '📄' },
-  action_agent:        { label: 'Action Agent',         color: '#a78bfa', emoji: '⚡' },
-  time_agent:          { label: 'Time Agent',           color: '#60a5fa', emoji: '🕐' },
-  communication_agent: { label: 'Communication Agent',  color: '#f59e0b', emoji: '💬' },
+  docs_agent:          { label: 'Docs Agent',          color: 'var(--nuro-deep-blue, #18487A)', emoji: '📄' },
+  action_agent:        { label: 'Action Agent',         color: '#0284c7', emoji: '⚡' },
+  time_agent:          { label: 'Time Agent',           color: 'var(--nuro-deep-blue, #18487A)', emoji: '🕐' },
+  communication_agent: { label: 'Communication Agent',  color: '#b45309', emoji: '💬' },
 };
 
 const cardBase = {
   padding: '20px',
-  borderRadius: '12px',
+  borderRadius: '14px',
   display: 'flex',
   flexDirection: 'column',
   gap: '12px',
-  background: 'rgba(255,255,255,0.03)',
-  border: '1px solid rgba(255,255,255,0.08)',
+  background: 'var(--nuro-white, #FFFFFF)',
+  border: '1px solid rgba(17, 17, 17, 0.08)',
+  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.03)',
 };
 
 const AgentResultCard = ({ entry }) => {
   const { agent, task, result } = entry;
   const { user } = useAuth(); // Needed to send token in download request
-  const meta = AGENT_META[agent] || { label: agent, color: '#9ca3af', emoji: '🤖' };
+  const meta = AGENT_META[agent] || { label: agent, color: 'var(--nuro-warm-gray, #6B665F)', emoji: '🤖' };
 
   const headerStyle = {
     fontSize: '0.82rem',
@@ -492,12 +496,12 @@ const AgentResultCard = ({ entry }) => {
   if (result?.needs_clarification || result?.intent === 'CLARIFICATION') {
     const question = result.message || result.question || 'Please clarify your request.';
     return (
-      <motion.div style={{ ...cardBase, border: '1px solid rgba(250,204,21,0.3)' }}
+      <motion.div style={{ ...cardBase, border: '1px solid rgba(217, 119, 6, 0.3)' }}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <div style={{ ...headerStyle, color: '#facc15' }}>
+        <div style={{ ...headerStyle, color: '#b45309' }}>
           {meta.emoji} {meta.label} — Clarification Needed
         </div>
-        <p style={{ color: '#f3f4f6', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{question}</p>
+        <p style={{ color: 'var(--nuro-black)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{question}</p>
       </motion.div>
     );
   }
@@ -510,12 +514,12 @@ const AgentResultCard = ({ entry }) => {
     return (
       <motion.div style={cardBase} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
         <div style={headerStyle}>{meta.emoji} {meta.label} — Document Generated</div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.05)', padding: '10px 14px', borderRadius: '8px' }}>
-          <span style={{ color: '#f3f4f6', fontSize: '0.9rem' }}>{docName}</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24, 72, 122, 0.12)', padding: '12px 16px', borderRadius: '12px' }}>
+          <span style={{ color: 'var(--nuro-black)', fontSize: '0.92rem', fontWeight: '500' }}>{docName}</span>
           {docId && (
             <button
               onClick={() => handleDownload(docId, docName)}
-              style={{ background: '#10e3b2', color: '#000', padding: '6px 18px', borderRadius: '6px', fontSize: '0.82rem', fontWeight: '700', border: 'none', cursor: 'pointer' }}
+              style={{ background: 'var(--nuro-black)', color: '#ffffff', padding: '8px 18px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '600', border: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
             >
               Download
             </button>
@@ -531,23 +535,23 @@ const AgentResultCard = ({ entry }) => {
     const actions = workflow?.actions || [];
     const intent = result?.intent || 'WORKFLOW_EXECUTION';
     return (
-      <motion.div style={{ ...cardBase, border: '1px solid rgba(167,139,250,0.25)' }}
+      <motion.div style={{ ...cardBase, border: '1px solid rgba(24, 72, 122, 0.16)' }}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
         <div style={headerStyle}>{meta.emoji} {meta.label} — {workflow?.title || intent}</div>
         {actions.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {actions.map((action, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'rgba(167,139,250,0.06)', padding: '8px 12px', borderRadius: '8px' }}>
-                <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(167,139,250,0.2)', color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: '700', flexShrink: 0 }}>
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24, 72, 122, 0.08)', padding: '8px 12px', borderRadius: '8px' }}>
+                <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: 'var(--nuro-pale-blue)', color: 'var(--nuro-deep-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: '700', flexShrink: 0 }}>
                   {i + 1}
                 </span>
-                <span style={{ color: '#e5e7eb', fontSize: '0.88rem' }}>{action.label}</span>
+                <span style={{ color: 'var(--nuro-black)', fontSize: '0.88rem' }}>{action.label}</span>
               </div>
             ))}
           </div>
         )}
         {result?.message && (
-          <p style={{ color: '#9ca3af', margin: 0, fontSize: '0.82rem', whiteSpace: 'pre-wrap' }}>{result.message}</p>
+          <p style={{ color: 'var(--nuro-warm-gray)', margin: 0, fontSize: '0.85rem', whiteSpace: 'pre-wrap', marginTop: '6px' }}>{result.message}</p>
         )}
       </motion.div>
     );
@@ -560,14 +564,14 @@ const AgentResultCard = ({ entry }) => {
     const isScheduled = !!timeData.scheduledAt;
 
     return (
-      <motion.div style={{ ...cardBase, border: isScheduled ? '1px solid rgba(168, 85, 247, 0.3)' : '1px solid rgba(96,165,250,0.25)' }}
+      <motion.div style={{ ...cardBase, border: '1px solid rgba(24, 72, 122, 0.18)' }}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
         
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={headerStyle}>{meta.emoji} {meta.label} — {isScheduled ? 'Mission Scheduled' : 'Schedule Generated'}</div>
           {isScheduled && (
-            <div style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', padding: '4px 12px', borderRadius: '20px', fontSize: '0.7rem', fontWeight: '800', border: '1px solid rgba(16, 227, 178, 0.3)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10e3b2' }}></span>
+            <div style={{ background: 'var(--nuro-pale-blue)', color: 'var(--nuro-deep-blue)', padding: '4px 12px', borderRadius: '20px', fontSize: '0.72rem', fontWeight: '700', border: '1px solid rgba(24, 72, 122, 0.2)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--nuro-deep-blue)' }}></span>
               NUROTRA CALENDAR SYNCED
             </div>
           )}
@@ -581,11 +585,11 @@ const AgentResultCard = ({ entry }) => {
         )}
 
         {result?.message && (
-          <p style={{ color: '#f3f4f6', margin: 0, lineHeight: 1.6, fontSize: '0.9rem', marginTop: '12px' }}>{result.message}</p>
+          <p style={{ color: 'var(--nuro-black)', margin: 0, lineHeight: 1.6, fontSize: '0.9rem', marginTop: '12px' }}>{result.message}</p>
         )}
         
         {isScheduled && (
-          <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontStyle: 'italic', marginTop: '12px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '12px' }}>
+          <div style={{ fontSize: '0.75rem', color: 'var(--nuro-warm-gray)', fontStyle: 'italic', marginTop: '12px', borderTop: '1px solid rgba(24, 72, 122, 0.1)', paddingTop: '12px' }}>
             Mission parked in Temporal Vault. Execution triggers automatically at {new Date(timeData.scheduledAt).toLocaleTimeString()} to ensure delivery by deadline.
           </div>
         )}
@@ -608,15 +612,15 @@ const AgentResultCard = ({ entry }) => {
     const [draftOpen, setDraftOpen] = React.useState(false);
 
     const PLATFORM_META = {
-      email:    { label: 'Gmail',     color: '#ea4335', bg: 'rgba(234,67,53,0.12)',   icon: '✉️' },
-      whatsapp: { label: 'WhatsApp',  color: '#25d366', bg: 'rgba(37,211,102,0.12)',  icon: '💬' },
-      sms:      { label: 'SMS',       color: '#a78bfa', bg: 'rgba(167,139,250,0.12)', icon: '📱' },
-      teams:    { label: 'Teams',     color: '#6264a7', bg: 'rgba(98,100,167,0.12)',  icon: '🟦' },
+      email:    { label: 'Gmail',     color: '#ea4335', bg: 'rgba(234,67,53,0.08)',   icon: '✉️' },
+      whatsapp: { label: 'WhatsApp',  color: '#15803d', bg: 'rgba(21,128,61,0.08)',  icon: '💬' },
+      sms:      { label: 'SMS',       color: 'var(--nuro-deep-blue)', bg: 'var(--nuro-pale-blue)', icon: '📱' },
+      teams:    { label: 'Teams',     color: '#4f46e5', bg: 'rgba(79,70,229,0.08)',  icon: '🟦' },
     };
     const pm = PLATFORM_META[platform] || PLATFORM_META.email;
 
     return (
-      <motion.div style={{ ...cardBase, border: `1px solid rgba(245,158,11,0.25)` }}
+      <motion.div style={{ ...cardBase, border: `1px solid rgba(24, 72, 122, 0.16)` }}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
 
         {/* Header */}
@@ -629,20 +633,20 @@ const AgentResultCard = ({ entry }) => {
         </div>
 
         {/* Status Row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: isSent ? 'rgba(16,227,178,0.06)' : 'rgba(239,68,68,0.06)', border: `1px solid ${isSent ? 'rgba(16,227,178,0.2)' : 'rgba(239,68,68,0.2)'}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: isSent ? 'var(--nuro-pale-blue)' : 'rgba(220,38,38,0.06)', border: `1px solid ${isSent ? 'rgba(24,72,122,0.18)' : 'rgba(220,38,38,0.2)'}` }}>
           <span style={{ fontSize: '1.1rem' }}>{isSent ? '✅' : '❌'}</span>
-          <span style={{ color: isSent ? '#10e3b2' : '#ef4444', fontWeight: '700', fontSize: '0.85rem' }}>
+          <span style={{ color: isSent ? 'var(--nuro-deep-blue)' : '#dc2626', fontWeight: '700', fontSize: '0.85rem' }}>
             {isSent ? 'Delivered Successfully' : 'Delivery Failed'}
           </span>
-          {statusMsg && <span style={{ color: '#9ca3af', fontSize: '0.78rem', marginLeft: 'auto' }}>{statusMsg}</span>}
+          {statusMsg && <span style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.78rem', marginLeft: 'auto' }}>{statusMsg}</span>}
         </div>
 
         {/* Recipients */}
         {recipients.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ color: '#6b7280', fontSize: '0.78rem', fontWeight: '600' }}>TO:</span>
+            <span style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.78rem', fontWeight: '600' }}>TO:</span>
             {recipients.map((r, i) => (
-              <span key={i} style={{ fontSize: '0.78rem', background: 'rgba(245,158,11,0.1)', color: '#f59e0b', padding: '3px 10px', borderRadius: '20px', border: '1px solid rgba(245,158,11,0.2)' }}>
+              <span key={i} style={{ fontSize: '0.78rem', background: 'var(--nuro-warm-cream)', color: 'var(--nuro-deep-blue)', padding: '3px 10px', borderRadius: '20px', border: '1px solid rgba(24,72,122,0.15)', fontWeight: '600' }}>
                 {r}
               </span>
             ))}
@@ -651,11 +655,11 @@ const AgentResultCard = ({ entry }) => {
 
         {/* Meeting Link */}
         {meetingUrl && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: 'rgba(96,165,250,0.06)', border: '1px solid rgba(96,165,250,0.2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24,72,122,0.12)' }}>
             <span>📅</span>
-            <span style={{ color: '#93c5fd', fontSize: '0.85rem', fontWeight: '600' }}>Meeting Link:</span>
+            <span style={{ color: 'var(--nuro-deep-blue)', fontSize: '0.85rem', fontWeight: '600' }}>Meeting Link:</span>
             <a href={meetingUrl} target="_blank" rel="noreferrer"
-               style={{ color: '#60a5fa', fontSize: '0.82rem', textDecoration: 'underline', wordBreak: 'break-all' }}>
+               style={{ color: 'var(--nuro-deep-blue)', fontSize: '0.82rem', textDecoration: 'underline', wordBreak: 'break-all', fontWeight: '600' }}>
               {meetingUrl}
             </a>
           </div>
@@ -664,10 +668,10 @@ const AgentResultCard = ({ entry }) => {
         {/* Campaign Stats */}
         {campaignStats && (
           <div style={{ display: 'flex', gap: '12px' }}>
-            {[['Sent', campaignStats.sent, '#10e3b2'], ['Failed', campaignStats.failed, '#ef4444'], ['Opens', campaignStats.opens || 0, '#f59e0b']].map(([label, val, color]) => (
-              <div key={label} style={{ flex: 1, textAlign: 'center', padding: '8px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+            {[['Sent', campaignStats.sent, 'var(--nuro-deep-blue)'], ['Failed', campaignStats.failed, '#dc2626'], ['Opens', campaignStats.opens || 0, '#b45309']].map(([label, val, color]) => (
+              <div key={label} style={{ flex: 1, textAlign: 'center', padding: '8px', borderRadius: '8px', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24,72,122,0.1)' }}>
                 <div style={{ fontSize: '1.1rem', fontWeight: '800', color }}>{val ?? 0}</div>
-                <div style={{ fontSize: '0.68rem', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--nuro-warm-gray)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
               </div>
             ))}
           </div>
@@ -678,15 +682,15 @@ const AgentResultCard = ({ entry }) => {
           <div>
             <button
               onClick={() => setDraftOpen(o => !o)}
-              style={{ background: 'none', border: 'none', color: '#f59e0b', fontSize: '0.78rem', cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}
+              style={{ background: 'none', border: 'none', color: 'var(--nuro-deep-blue)', fontSize: '0.78rem', cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}
             >
               {draftOpen ? '▲' : '▼'} {draftOpen ? 'Hide Draft' : 'View Draft'}
             </button>
             {draftOpen && (
-              <div style={{ position: 'relative', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '12px', marginTop: '6px' }}>
-                <p style={{ color: '#d1d5db', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '0.85rem' }}>{draft}</p>
+              <div style={{ position: 'relative', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24,72,122,0.12)', borderRadius: '8px', padding: '12px', marginTop: '6px' }}>
+                <p style={{ color: 'var(--nuro-black)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '0.85rem' }}>{draft}</p>
                 <button onClick={() => navigator.clipboard.writeText(draft)}
-                  style={{ position: 'absolute', top: '8px', right: '8px', color: '#f59e0b', fontSize: '0.7rem', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer' }}
+                  style={{ position: 'absolute', top: '8px', right: '8px', color: 'var(--nuro-deep-blue)', fontSize: '0.7rem', background: 'var(--nuro-pale-blue)', border: '1px solid rgba(24,72,122,0.2)', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: '600' }}
                 >Copy</button>
               </div>
             )}
@@ -728,6 +732,42 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   
   const incomingBuffer = useRef([]);
   const [isProcessingBuffer, setIsProcessingBuffer] = useState(false);
+
+  const promptPrefixRef = useRef('');
+  const [speechWarning, setSpeechWarning] = useState('');
+
+  const {
+    isListening,
+    isTranscribing,
+    isSupported: isSpeechSupported,
+    toggleListening,
+    stopListening
+  } = useSpeechRecognition({
+    continuous: true,
+    interimResults: true,
+    silenceTimeout: 6000,
+    onResult: ({ transcript: recognizedText }) => {
+      const prefix = promptPrefixRef.current;
+      if (prefix) {
+        setPrompt(`${prefix} ${recognizedText}`);
+      } else {
+        setPrompt(recognizedText);
+      }
+    },
+    onError: ({ message }) => {
+      setSpeechWarning(message);
+      setTimeout(() => setSpeechWarning(''), 6000);
+    }
+  });
+
+  const handleVoiceToggle = () => {
+    if (isLoading || isExecuting) return;
+    if (!isListening) {
+      promptPrefixRef.current = prompt.trim();
+      setSpeechWarning('');
+    }
+    toggleListening();
+  };
 
   const [isSlackConnected, setIsSlackConnected] = useState(() => {
     return !!(
@@ -1341,6 +1381,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
 
   const handleSend = () => {
+    if (isListening) stopListening();
     const p = prompt.trim();
     // Allow sending with just attachments (no text required)
     if ((!p && attachments.length < 1) || isLoading || isExecuting) return;
@@ -1348,27 +1389,28 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   };
 
   const handleSendWithPrompt = (p) => {
+    if (isListening) stopListening();
     if (!p.trim() || isLoading || isExecuting) return;
     executePrompt(p);
   };
 
   return (
-    <div className="orchestrator-chat-area interacted" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--orchestra-bg)', color: 'white' }}>
+    <div className="orchestrator-chat-area interacted" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--orchestra-bg)', color: 'var(--nuro-black)' }}>
       
       {/* Unified Stream Area */}
       <div className="chat-history-scroll-area unified-orchestra-stream" ref={scrollRef} style={{ flexGrow: 1, overflowY: 'auto' }}>
         
         {stream.length === 0 && !isLoading && (
-           <div className="orchestrator-empty-state" style={{ margin: 'auto', textAlign: 'left', maxWidth: '1000px', width: '100%', padding: '40px 0' }}>
+           <div className="orchestrator-empty-state" style={{ margin: 'auto', textAlign: 'left', maxWidth: '840px', width: '100%', padding: '40px 20px' }}>
               <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.6 }}>
-                <h1 className="hero-greeting" style={{ fontSize: '2.5rem', fontWeight: '400', marginBottom: '10px', color: 'white', textAlign: 'center' }}>
+                <h1 className="hero-greeting" style={{ fontSize: 'var(--nuro-text-section, 2rem)', fontWeight: 'var(--nuro-weight-medium, 500)', marginBottom: '8px', color: 'var(--nuro-black)', textAlign: 'center' }}>
                   Hey {user?.name ? user.name.split(' ')[0] : 'there'},
                 </h1>
-                <h2 className="hero-sub" style={{ fontSize: '3.5rem', fontWeight: '800', marginBottom: '80px', letterSpacing: '-1.5px', background: 'linear-gradient(to right, #a855f7, #3b82f6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', textAlign: 'center' }}>
+                <h2 className="hero-sub" style={{ fontSize: 'var(--nuro-text-hero, clamp(2.25rem, 5vw, 3.25rem))', fontWeight: 'var(--nuro-weight-bold, 700)', marginBottom: '40px', letterSpacing: '-0.025em', color: 'var(--nuro-deep-blue)', textAlign: 'center' }}>
                   Ready to Lock In!
                 </h2>
                 
-                <ul className="feature-roadmap" style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <ul className="feature-roadmap" style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   {[
                     { label: "Generate a report and research analysis on the Bhagavad Gita.", prompt: "Generate a report and research analysis on the Bhagavad Gita." },
                     { label: "Create a ppt on image attached lecture plan and send it to example.gmail.com", prompt: "Create a ppt on image attached lecture plan and send it to example.gmail.com" },
@@ -1379,17 +1421,17 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                       key={i} 
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.6 + i * 0.15, duration: 0.4 }}
-                      whileHover={{ scale: 1.03, x: 10, color: '#fff', textShadow: '0 0 10px rgba(255,255,255,0.5)' }}
+                      transition={{ delay: 0.4 + i * 0.1, duration: 0.4 }}
+                      whileHover={{ y: -2, boxShadow: '0 8px 24px rgba(24, 72, 122, 0.08)', borderColor: 'rgba(24, 72, 122, 0.3)' }}
                       onClick={() => {
                         setPrompt(feature.prompt);
                         textareaRef.current?.focus();
                       }}
-                      style={{ display: 'flex', alignItems: 'center', gap: '15px', color: 'rgba(255,255,255,0.7)', fontSize: '1.1rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--nuro-white)', border: '1px solid rgba(24, 72, 122, 0.12)', borderRadius: '14px', padding: '16px 20px', color: 'var(--nuro-black)', fontSize: '0.96rem', cursor: 'pointer', transition: 'all 0.2s ease', boxShadow: '0 4px 16px rgba(17, 17, 17, 0.03)' }}
                       className="feature-item-link"
                     >
-                      <span style={{ color: '#a855f7', fontWeight: 'bold' }}>→</span>
-                      {feature.label}
+                      <span style={{ color: 'var(--nuro-deep-blue)', fontWeight: 'bold', fontSize: '1.1rem' }}>→</span>
+                      <span>{feature.label}</span>
                     </motion.li>
                   ))}
                 </ul>
@@ -1405,9 +1447,9 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: item.content ? '8px' : '0' }}>
                   {item.attachments.map((att, aIdx) => (
                     att.url ? (
-                      <img key={aIdx} src={att.url} alt={att.name} style={{ maxWidth: '120px', maxHeight: '120px', borderRadius: '8px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.1)' }} />
+                      <img key={aIdx} src={att.url} alt={att.name} style={{ maxWidth: '120px', maxHeight: '120px', borderRadius: '8px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.2)' }} />
                     ) : (
-                      <div key={aIdx} style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.08)', borderRadius: '8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <div key={aIdx} style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.15)', borderRadius: '8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <FileText size={14} /> {att.name}
                       </div>
                     )
@@ -1420,10 +1462,10 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           
           if (item.type === 'orchestrator') return (
             <div key={index} className="stream-msg orchestrator" style={{ display: 'flex', gap: '15px' }}>
-              <div className="msg-icon" style={{ minWidth: '32px', height: '32px', borderRadius: '50%', background: 'rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Bot size={18} color="var(--accent-primary)" />
+              <div className="msg-icon" style={{ minWidth: '32px', height: '32px', borderRadius: '50%', background: 'var(--nuro-pale-blue)', border: '1px solid rgba(24, 72, 122, 0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Bot size={18} color="var(--nuro-deep-blue)" />
               </div>
-              <div className="msg-text" style={{ paddingTop: '5px' }}>
+              <div className="msg-text" style={{ paddingTop: '5px', color: 'var(--nuro-black)' }}>
                 <ReactMarkdown>{item.content}</ReactMarkdown>
               </div>
             </div>
@@ -1457,27 +1499,28 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                key={index} 
                initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} 
                style={{ 
-                 background: 'rgba(16, 227, 178, 0.05)', 
-                 border: '1px solid rgba(16, 227, 178, 0.3)', 
-                 borderRadius: '12px', padding: '16px', margin: '16px 0', marginLeft: '47px' 
+                 background: 'var(--nuro-white)', 
+                 border: '1px solid rgba(24, 72, 122, 0.16)', 
+                 borderRadius: '16px', padding: '18px 20px', margin: '16px 0', marginLeft: '47px',
+                 boxShadow: '0 6px 20px rgba(17, 17, 17, 0.04)'
                }}
              >
                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                 <Clock size={16} color="#10e3b2" />
-                 <span style={{ fontSize: '0.85rem', color: '#10e3b2', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Agent Debrief</span>
+                 <Clock size={16} color="var(--nuro-deep-blue)" />
+                 <span style={{ fontSize: '0.85rem', color: 'var(--nuro-deep-blue)', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Agent Debrief</span>
                </div>
-               <div style={{ fontSize: '0.9rem', color: '#f3f4f6', marginBottom: '12px' }}>
+               <div style={{ fontSize: '0.9rem', color: 'var(--nuro-black)', marginBottom: '12px' }}>
                  Session complete. Here is the status of your active workflows:
                </div>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                  {item.data?.tasks?.map((t, i) => (
-                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
-                     <span style={{ color: '#e2e8f0', fontSize: '0.85rem', fontWeight: '500' }}>{t.title}</span>
-                     <span style={{ color: t.status === 'in-progress' ? '#a855f7' : '#94a3b8', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase' }}>{t.status}</span>
+                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'var(--nuro-warm-cream)', borderRadius: '8px', border: '1px solid rgba(24, 72, 122, 0.08)' }}>
+                     <span style={{ color: 'var(--nuro-black)', fontSize: '0.85rem', fontWeight: '500' }}>{t.title}</span>
+                     <span style={{ color: t.status === 'in-progress' ? 'var(--nuro-deep-blue)' : 'var(--nuro-warm-gray)', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase' }}>{t.status}</span>
                    </div>
                  ))}
                  {(!item.data?.tasks || item.data?.tasks.length === 0) && (
-                    <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontStyle: 'italic' }}>No active workflows. All clear.</span>
+                    <span style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.85rem', fontStyle: 'italic' }}>No active workflows. All clear.</span>
                  )}
                </div>
              </motion.div>
@@ -1492,7 +1535,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               orchestrator: Bot
             }[item.agent] || Bot;
 
-            const agentColor = item.agent === 'docs_agent' ? '#3b82f6' : (item.agent === 'action_agent' ? '#10e3b2' : (item.agent === 'time_agent' ? '#a855f7' : '#ec4899'));
+            const agentColor = item.agent === 'docs_agent' ? 'var(--nuro-deep-blue)' : (item.agent === 'action_agent' ? '#047857' : (item.agent === 'time_agent' ? '#b45309' : '#0284c7'));
 
             return (
               <motion.div 
@@ -1520,12 +1563,13 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                   </div>
                 </div>
                 <div style={{ 
-                  background: 'rgba(255,255,255,0.03)', 
-                  padding: '4px 12px', 
+                  background: 'var(--nuro-white)', 
+                  padding: '5px 14px', 
                   borderRadius: '12px', 
                   fontSize: '0.85rem', 
-                  color: 'rgba(255,255,255,0.8)',
-                  border: '1px solid rgba(255,255,255,0.05)'
+                  color: 'var(--nuro-black)',
+                  border: '1px solid rgba(24, 72, 122, 0.1)',
+                  boxShadow: '0 2px 8px rgba(17, 17, 17, 0.03)'
                 }}>
                   {item.content}
                 </div>
@@ -1575,37 +1619,37 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           );
           
           if (item.type === 'subtask_complete') return (
-            <motion.div key={index} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} style={{ marginLeft: '47px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981', fontSize: '0.85rem', fontWeight: '600', background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '10px', padding: '8px 14px', width: 'fit-content' }}>
+            <motion.div key={index} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} style={{ marginLeft: '47px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--nuro-deep-blue)', fontSize: '0.85rem', fontWeight: '600', background: 'var(--nuro-pale-blue)', border: '1px solid rgba(24, 72, 122, 0.2)', borderRadius: '10px', padding: '8px 14px', width: 'fit-content' }}>
               <span>{item.content || 'Step completed'}</span>
             </motion.div>
           );
 
           if (item.type === 'completion') {
             const isClarification = item.summary?.includes('Awaiting clarification');
-            const blockColor = isClarification ? '#f59e0b' : '#10b981';
+            const blockColor = isClarification ? '#b45309' : 'var(--nuro-deep-blue)';
             const blockTitle = isClarification ? 'Clarification Needed' : (item.isScheduled ? 'Mission Scheduled' : 'Mission Accomplished');
             const blockDesc = isClarification ? 'Mission parameters are underspecified. Awaiting your input to proceed.' : 'The requested task workflow has been finalized and verified by the Nurotra Workforce.';
             
             return (
-            <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} style={{ textAlign: 'left', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '20px', padding: '28px 32px', marginBottom: '24px', backdropFilter: 'blur(12px)' }}>
-              <div className="completion-title" style={{ textAlign: 'left', margin: 0, fontSize: '1.35rem', fontWeight: '800', color: blockColor, letterSpacing: '-0.5px' }}>
+            <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} style={{ textAlign: 'left', background: 'var(--nuro-white)', border: '1px solid rgba(24, 72, 122, 0.18)', borderRadius: '20px', padding: '28px 32px', marginBottom: '24px', boxShadow: '0 12px 36px rgba(17, 17, 17, 0.05)' }}>
+              <div className="completion-title" style={{ textAlign: 'left', margin: 0, fontSize: 'var(--nuro-text-card, 1.35rem)', fontWeight: 'var(--nuro-weight-semibold, 600)', color: blockColor, letterSpacing: '-0.015em' }}>
                 {blockTitle}
               </div>
-              <p style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '6px', marginBottom: '20px' }}>{blockDesc}</p>
+              <p style={{ textAlign: 'left', color: 'var(--nuro-warm-gray)', fontSize: '0.9rem', marginTop: '6px', marginBottom: '20px' }}>{blockDesc}</p>
               
               {item.result?.message && (
                 <div style={{ 
                   textAlign: 'left',
-                  background: 'rgba(255, 255, 255, 0.02)', 
-                  border: '1px solid rgba(255, 255, 255, 0.06)', 
+                  background: 'var(--nuro-warm-cream)', 
+                  border: '1px solid rgba(24, 72, 122, 0.1)', 
                   borderRadius: '16px', 
                   padding: '24px',
                   marginBottom: '24px',
                   fontSize: '0.95rem',
                   lineHeight: '1.65',
-                  color: 'rgba(255, 255, 255, 0.95)'
+                  color: 'var(--nuro-black)'
                 }}>
-                  <div style={{ textAlign: 'left', fontSize: '0.75rem', fontWeight: '800', color: 'var(--accent-primary)', marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '1.5px' }}>Final Mission Summary</div>
+                  <div style={{ textAlign: 'left', fontSize: '0.75rem', fontWeight: '800', color: 'var(--nuro-deep-blue)', marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '1.5px' }}>Final Mission Summary</div>
                   <div style={{ textAlign: 'left' }}>
                     <ReactMarkdown>{item.result.message}</ReactMarkdown>
                   </div>
@@ -1634,58 +1678,58 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                       <motion.div 
                         key={dIdx}
                         className="deliverable-card"
-                        whileHover={{ y: -5, boxShadow: '0 20px 40px rgba(0,0,0,0.4)' }}
+                        whileHover={{ y: -4, boxShadow: '0 16px 32px rgba(24, 72, 122, 0.1)' }}
                         style={{ 
-                          background: 'rgba(255, 255, 255, 0.03)', 
-                          border: '1px solid rgba(255, 255, 255, 0.08)', 
-                          borderRadius: '24px', 
-                          padding: '24px',
+                          background: 'var(--nuro-white)', 
+                          border: '1px solid rgba(24, 72, 122, 0.14)', 
+                          borderRadius: '20px', 
+                          padding: '20px',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '16px',
-                          backdropFilter: 'blur(10px)',
+                          boxShadow: '0 4px 16px rgba(17, 17, 17, 0.04)',
                           position: 'relative'
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                           <div style={{ 
                             padding: '12px', 
-                            background: 'rgba(59, 130, 246, 0.1)', 
-                            borderRadius: '16px', 
-                            color: '#3b82f6',
-                            boxShadow: '0 8px 16px rgba(59, 130, 246, 0.1)'
+                            background: 'var(--nuro-pale-blue)', 
+                            borderRadius: '14px', 
+                            color: 'var(--nuro-deep-blue)',
+                            border: '1px solid rgba(24, 72, 122, 0.15)'
                           }}>
-                            <FileText size={28} />
+                            <FileText size={26} />
                           </div>
                           <div style={{ overflow: 'hidden' }}>
-                            <div style={{ color: 'white', fontWeight: '700', fontSize: '1.05rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{doc.name}</div>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px', marginTop: '4px' }}>{doc.type || 'Document'} • Finalized</div>
+                            <div style={{ color: 'var(--nuro-black)', fontWeight: '700', fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{doc.name}</div>
+                            <div style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px', marginTop: '4px' }}>{doc.type || 'Document'} • Finalized</div>
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', marginTop: '8px' }}>
+                        <div style={{ display: 'flex', marginTop: '6px' }}>
                           <button 
                             onClick={() => workspaceService.downloadFile(doc.id, doc.name)}
                             style={{
                               flex: 1,
-                              padding: '14px',
-                              borderRadius: '16px',
-                              background: 'var(--accent-primary)',
-                              color: '#000',
+                              padding: '12px',
+                              borderRadius: '12px',
+                              background: 'var(--nuro-black)',
+                              color: '#ffffff',
                               border: 'none',
-                              fontSize: '0.9rem',
-                              fontWeight: '800',
+                              fontSize: '0.88rem',
+                              fontWeight: '600',
                               cursor: 'pointer',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              gap: '10px',
-                              transition: 'all 0.2s'
+                              gap: '8px',
+                              transition: 'all 0.2s ease'
                             }}
-                            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.02)'}
-                            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nuro-deep-blue)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-black)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                           >
-                            <ArrowUp size={18} style={{ transform: 'rotate(180deg)' }} />
+                            <ArrowUp size={16} style={{ transform: 'rotate(180deg)' }} />
                             Download Report
                           </button>
                         </div>
@@ -1718,21 +1762,21 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
       {/* Floating Input Area */}
       <div className="master-input-wrapper" style={{ padding: '20px', background: 'transparent' }}>
-        <div className="master-input-container" style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '24px', boxShadow: '0 20px 50px rgba(0,0,0,0.5)', backdropFilter: 'blur(20px)' }}>
+        <div className="master-input-container" style={{ background: 'var(--nuro-white)', border: '1px solid rgba(24, 72, 122, 0.18)', borderRadius: '24px', boxShadow: '0 16px 40px rgba(17, 17, 17, 0.08)' }}>
           <div className="master-input-inner" style={{ padding: '12px 20px' }}>
             {attachments.length > 0 && (
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', paddingBottom: '10px', marginBottom: '10px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', paddingBottom: '10px', marginBottom: '10px', borderBottom: '1px solid rgba(24, 72, 122, 0.1)' }}>
                 {attachments.map((file, i) => (
-                  <div key={i} style={{ position: 'relative', background: 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                  <div key={i} style={{ position: 'relative', background: 'var(--nuro-warm-cream)', padding: '6px 12px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid rgba(24, 72, 122, 0.15)' }}>
                     {file.type.startsWith('image/') ? (
                       <img src={URL.createObjectURL(file)} alt="preview" style={{ width: '24px', height: '24px', objectFit: 'cover', borderRadius: '4px' }} />
                     ) : (
-                      <FileText size={16} color="#a855f7" />
+                      <FileText size={16} color="var(--nuro-deep-blue)" />
                     )}
-                    <span style={{ fontSize: '0.8rem', color: '#e5e7eb', maxWidth: '100px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--nuro-black)', maxWidth: '100px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
                     <button 
                       onClick={() => setAttachments(prev => prev.filter((_, idx) => idx !== i))}
-                      style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}
+                      style={{ background: 'transparent', border: 'none', color: '#dc2626', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}
                     >
                       ×
                     </button>
@@ -1741,14 +1785,38 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               </div>
             )}
 
+            {speechWarning && (
+              <div style={{
+                fontSize: '0.8rem',
+                color: '#dc2626',
+                background: 'rgba(220, 38, 38, 0.08)',
+                border: '1px solid rgba(220, 38, 38, 0.25)',
+                borderRadius: '8px',
+                padding: '6px 12px',
+                marginBottom: '10px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between'
+              }}>
+                <span>{speechWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setSpeechWarning('')}
+                  style={{ background: 'transparent', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '1rem', marginLeft: '10px' }}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
             <textarea
               ref={textareaRef}
               className="master-textarea"
-              placeholder="What are we Executing today with Nurotra..."
+              placeholder={isTranscribing ? "Transcribing your voice..." : (isListening ? "Listening... Speak now (click mic again to stop)" : "What are we Executing today with Nurotra...")}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              disabled={isLoading || isExecuting}
-              style={{ background: 'transparent', border: 'none', color: 'white', width: '100%', resize: 'none', minHeight: '60px', outline: 'none', fontSize: '1.1rem', fontFamily: 'inherit' }}
+              disabled={isLoading || isExecuting || isTranscribing}
+              style={{ background: 'transparent', border: 'none', color: 'var(--nuro-black)', width: '100%', resize: 'none', minHeight: '60px', outline: 'none', fontSize: '1.05rem', fontFamily: 'inherit' }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
             />
 
@@ -1771,18 +1839,18 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     }
                   }} 
                 />
-                <button type="button" className="icon-btn" title="Attach Resources" disabled={isLoading || isExecuting} onClick={() => fileInputRef.current?.click()}>
-                  <Plus size={20} />
+                <button type="button" className="icon-btn" title="Attach Resources" disabled={isLoading || isExecuting} onClick={() => fileInputRef.current?.click()} style={{ background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24, 72, 122, 0.14)', color: 'var(--nuro-deep-blue)', borderRadius: '10px', width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                  <Plus size={18} />
                 </button>
                 <button type="button" className="intent-btn" onClick={() => handleIntentClick('Create')} disabled={isLoading || isExecuting}>Create</button>
                 <button type="button" className="intent-btn" onClick={() => handleIntentClick('Manage')} disabled={isLoading || isExecuting}>Manage</button>
                 <button type="button" className="intent-btn" onClick={() => handleIntentClick('Communicate')} disabled={isLoading || isExecuting}>Communicate</button>
                 {user?.gmailEmail ? (
-                  <button className="intent-btn" onClick={handleConnectGmail} title="Click to connect a different Gmail account" style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', border: '1px solid rgba(16, 227, 178, 0.3)', cursor: 'pointer' }}>
+                  <button className="intent-btn" onClick={handleConnectGmail} title="Click to connect a different Gmail account" style={{ background: 'var(--nuro-pale-blue)', color: 'var(--nuro-deep-blue)', border: '1px solid rgba(24, 72, 122, 0.25)', cursor: 'pointer', fontWeight: '600' }}>
                     Linked: {user.gmailEmail}
                   </button>
                 ) : (
-                  <button className="intent-btn" onClick={handleConnectGmail} style={{ background: 'rgba(16, 227, 178, 0.1)', color: '#10e3b2', border: '1px solid currentColor' }} disabled={isLoading || isExecuting}>
+                  <button className="intent-btn" onClick={handleConnectGmail} style={{ background: 'var(--nuro-warm-cream)', color: 'var(--nuro-deep-blue)', border: '1px solid rgba(24, 72, 122, 0.2)' }} disabled={isLoading || isExecuting}>
                     Connect Gmail
                   </button>
                 )}
@@ -1791,28 +1859,90 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     className="intent-btn" 
                     onClick={handleSlackClick}
                     title="Slack connected to workspace. Click to reconnect or switch workspace"
-                    style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)', cursor: 'pointer' }}
+                    style={{ background: 'var(--nuro-pale-blue)', color: 'var(--nuro-deep-blue)', border: '1px solid rgba(24, 72, 122, 0.25)', cursor: 'pointer', fontWeight: '600' }}
                   >
                     Linked: Slack
                   </button>
                 ) : (
-                  <button className="intent-btn" onClick={handleConnectSlack} style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', border: '1px solid currentColor', cursor: 'pointer' }} disabled={isLoading || isExecuting}>
+                  <button className="intent-btn" onClick={handleConnectSlack} style={{ background: 'var(--nuro-warm-cream)', color: 'var(--nuro-deep-blue)', border: '1px solid rgba(24, 72, 122, 0.2)', cursor: 'pointer' }} disabled={isLoading || isExecuting}>
                     Connect Slack
                   </button>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-                <Mic size={20} style={{ color: 'var(--text-muted)', cursor: 'pointer' }} />
+              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`icon-btn mic-btn ${isListening ? 'listening' : ''} ${isTranscribing ? 'transcribing' : ''}`}
+                  onClick={handleVoiceToggle}
+                  disabled={isLoading || isExecuting || isTranscribing}
+                  title={
+                    isTranscribing
+                      ? "Transcribing your voice..."
+                      : !isSpeechSupported
+                        ? "Speech recognition is not supported in this browser"
+                        : isListening
+                          ? "Listening... Click to stop"
+                          : "Voice input (Speech-to-text)"
+                  }
+                  style={{
+                    background: isTranscribing ? 'var(--nuro-pale-blue)' : (isListening ? 'rgba(220, 38, 38, 0.12)' : 'var(--nuro-warm-cream)'),
+                    border: isTranscribing ? '1px solid rgba(24, 72, 122, 0.4)' : (isListening ? '1px solid rgba(220, 38, 38, 0.5)' : '1px solid rgba(24, 72, 122, 0.12)'),
+                    color: isTranscribing ? 'var(--nuro-deep-blue)' : (isListening ? '#dc2626' : 'var(--nuro-warm-gray)'),
+                    cursor: (isLoading || isExecuting || isTranscribing) ? 'not-allowed' : 'pointer',
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.25s ease',
+                    boxShadow: isTranscribing ? '0 0 12px rgba(24, 72, 122, 0.25)' : (isListening ? '0 0 12px rgba(220, 38, 38, 0.25)' : 'none')
+                  }}
+                >
+                  {isTranscribing ? (
+                    <Loader2 size={18} className="animate-spin" color="var(--nuro-deep-blue)" />
+                  ) : isListening ? (
+                    <motion.div
+                      animate={{ scale: [1, 1.2, 1] }}
+                      transition={{ repeat: Infinity, duration: 1.2, ease: "easeInOut" }}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <MicOff size={18} color="#dc2626" />
+                    </motion.div>
+                  ) : (
+                    <Mic size={18} />
+                  )}
+                </button>
                 <button 
                   className="send-btn" 
                   onClick={handleSend}
                   disabled={(!prompt.trim() && attachments.length < 1) || isLoading || isExecuting}
                   style={{ 
-                    background: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? '#a855f7' : 'rgba(255,255,255,0.1)', 
-                    color: '#fff', border: 'none', width: '40px', height: '40px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.3s ease', cursor: 'pointer', boxShadow: (prompt.trim() && !isLoading && !isExecuting) ? '0 0 15px rgba(168, 85, 247, 0.4)' : 'none' 
+                    background: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? 'var(--nuro-black)' : 'rgba(24, 72, 122, 0.08)', 
+                    color: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? '#ffffff' : 'var(--nuro-warm-gray)', 
+                    border: 'none', 
+                    width: '38px', 
+                    height: '38px', 
+                    borderRadius: '50%', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center', 
+                    transition: 'all 0.25s ease', 
+                    cursor: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? 'pointer' : 'not-allowed', 
+                    boxShadow: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? '0 4px 14px rgba(17, 17, 17, 0.2)' : 'none' 
+                  }}
+                  onMouseEnter={(e) => {
+                    if ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) {
+                      e.currentTarget.style.background = 'var(--nuro-deep-blue)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) {
+                      e.currentTarget.style.background = 'var(--nuro-black)';
+                    }
                   }}
                 >
-                  {isLoading || isExecuting ? <Loader2 size={20} className="animate-spin" /> : <ArrowUp size={20} />}
+                  {isLoading || isExecuting ? <Loader2 size={18} className="animate-spin" /> : <ArrowUp size={18} />}
                 </button>
               </div>
             </div>

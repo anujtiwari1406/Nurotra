@@ -22,6 +22,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { timeAgentService, workspaceService } from '../../services/apiService';
+import useSpeechRecognition from '../../hooks/useSpeechRecognition';
 import './TimeAgent.css';
 
 const TimeAgentPage = () => {
@@ -37,7 +38,15 @@ const TimeAgentPage = () => {
     const [selectedDay, setSelectedDay] = useState(new Date().getDate());
     const [hoveredDay, setHoveredDay] = useState(null);
     const [isSyncExpanded, setIsSyncExpanded] = useState(false);
-    const [isListening, setIsListening] = useState(false);
+    const {
+        isListening,
+        toggleListening,
+        stopListening
+    } = useSpeechRecognition({
+        onResult: ({ transcript: text }) => {
+            setCommand(text);
+        }
+    });
     const [isAutoMode, setIsAutoMode] = useState(true);
     const [isTodoView, setIsTodoView] = useState(false);
     const [lastPlanning, setLastPlanning] = useState(null);
@@ -171,6 +180,7 @@ const TimeAgentPage = () => {
 
     // Handlers
     const handleCommand = async () => {
+        if (isListening) stopListening();
         if (!command.trim()) return;
 
         const userMsg = command.trim();
@@ -931,8 +941,10 @@ const TimeAgentPage = () => {
                                 />
                                 <div className="ta-input-actions">
                                     <button
+                                        type="button"
                                         className={`ta-mic-btn ${isListening ? 'ta-mic-btn--active' : ''}`}
-                                        onClick={() => setIsListening(!isListening)}
+                                        onClick={toggleListening}
+                                        title={isListening ? "Listening... Click to stop" : "Voice command"}
                                     >
                                         <Mic size={20} />
                                     </button>

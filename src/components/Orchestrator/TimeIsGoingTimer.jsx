@@ -46,18 +46,18 @@ const TimeIsGoingTimer = ({ deadline }) => {
   }, [deadline]);
 
   // Styling logic based on status
-  let color = '#10e3b2'; // Green
-  let shadow = '0 0 10px rgba(16, 227, 178, 0.5)';
-  let bg = 'rgba(16, 227, 178, 0.1)';
+  let color = 'var(--nuro-deep-blue, #18487A)';
+  let shadow = '0 2px 8px rgba(24, 72, 122, 0.12)';
+  let bg = 'var(--nuro-pale-blue, #E2ECF6)';
 
   if (status === 'warning') {
-    color = '#f59e0b'; // Amber
-    shadow = '0 0 15px rgba(245, 158, 11, 0.6)';
-    bg = 'rgba(245, 158, 11, 0.1)';
+    color = '#b45309'; // Warm Amber
+    shadow = '0 2px 8px rgba(180, 83, 9, 0.15)';
+    bg = '#fffbeb';
   } else if (status === 'critical' || status === 'expired') {
-    color = '#ef4444'; // Red
-    shadow = '0 0 20px rgba(239, 68, 68, 0.8)';
-    bg = 'rgba(239, 68, 68, 0.15)';
+    color = '#dc2626'; // Red
+    shadow = '0 2px 8px rgba(220, 38, 38, 0.2)';
+    bg = '#fef2f2';
   }
 
   return (

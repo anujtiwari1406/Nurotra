@@ -1,3 +1,5 @@
+@import '../pages/Landing/styles/tokens.css';
+
 :root {
   --bg: #f5f6fa;
   --bg-soft: #f3f4ff;
@@ -24,22 +26,28 @@
   --shadow-soft: 0 20px 45px rgba(15, 23, 42, 0.9);
 }
 
-/* RESET */
+/* RESET & BASE TYPOGRAPHY */
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-/* BACKGROUND */
-body {
-  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+html, body {
+  font-family: var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   color: var(--text-main);
   min-height: 100vh;
   position: relative;
   overflow-x: hidden;
   background-color: var(--bg);
-  /* Note: Grid and Orbs are handled in src/styles/background.css and BackgroundEffects.jsx */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  line-height: var(--nuro-leading-body, 1.6);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
 }
 
 /* ULTRA PREMIUM LIGHT MODE BACKGROUND */

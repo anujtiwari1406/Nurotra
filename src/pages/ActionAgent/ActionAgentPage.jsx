@@ -5,6 +5,7 @@ import { useSocket } from '../../context/SocketContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Send, Loader2, Sparkles, Globe, User, ShieldAlert, AlertCircle, RefreshCw, X, Paperclip, CheckCircle2, AlertTriangle, Play, Pause, Activity, Terminal, Menu, Bot, Plus, Mic, MicOff, ExternalLink, Upload } from 'lucide-react';
 import { API_BASE_URL } from '../../config';
+import useSpeechRecognition from '../../hooks/useSpeechRecognition';
 import './ActionAgent.css';
 
 // --- Typewriter Animation Component ---
@@ -60,8 +61,15 @@ const ActionAgentPage = () => {
     const fileInputRef = useRef(null);
     const [topPaneHeight, setTopPaneHeight] = useState(60); // Percentage
     const [isResizingVert, setIsResizingVert] = useState(false);
-    const [isListening, setIsListening] = useState(false);
-    const recognitionRef = useRef(null);
+    const {
+        isListening,
+        toggleListening,
+        stopListening
+    } = useSpeechRecognition({
+        onResult: ({ transcript: text }) => {
+            setCommandInput(text);
+        }
+    });
     const monitorImgRef = useRef(null);
     const [lastPulse, setLastPulse] = useState(null);
     const [expandedMessages, setExpandedMessages] = useState({}); // Tracking expanded cards
@@ -279,27 +287,6 @@ const ActionAgentPage = () => {
             const userObj = JSON.parse(userData);
             if (userObj.name) setUserName(userObj.name.split(' ')[0]);
         }
-
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (SpeechRecognition) {
-            recognitionRef.current = new SpeechRecognition();
-            recognitionRef.current.continuous = false;
-            recognitionRef.current.interimResults = false;
-            recognitionRef.current.lang = 'en-US';
-
-            recognitionRef.current.onresult = (event) => {
-                const transcript = event.results[0][0].transcript;
-                setCommandInput(transcript);
-                setIsListening(false);
-            };
-
-            recognitionRef.current.onerror = (event) => {
-                console.error("Speech Recognition Error:", event.error);
-                setIsListening(false);
-            };
-
-            recognitionRef.current.onend = () => setIsListening(false);
-        }
     }, []);
 
     useEffect(() => {
@@ -383,6 +370,7 @@ const ActionAgentPage = () => {
     };
 
     const sendCommand = async (inputStr, isInterventionInput = false) => {
+        if (isListening) stopListening();
         const text = typeof inputStr === 'string' ? inputStr : commandInput;
         if (!text.trim()) return;
 
@@ -476,19 +464,6 @@ const ActionAgentPage = () => {
             fetchChat();
         } catch (e) {
             console.error("Pause failed", e);
-        }
-    };
-
-    const toggleListening = () => {
-        if (!recognitionRef.current) {
-            alert("Speech recognition is not supported in this browser.");
-            return;
-        }
-        if (isListening) {
-            recognitionRef.current.stop();
-        } else {
-            recognitionRef.current.start();
-            setIsListening(true);
         }
     };
 
