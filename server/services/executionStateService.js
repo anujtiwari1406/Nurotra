@@ -23,7 +23,7 @@ class ExecutionStateService {
             {
                 chatId,
                 $or: [
-                    { status: { $in: ['PENDING', 'FAILED', 'PAUSED', 'WAITING_FOR_USER', 'RETRYING'] } },
+                    { status: { $in: ['PENDING', 'FAILED', 'PAUSED', 'WAITING_FOR_USER', 'RETRYING', 'CANCELLED'] } },
                     { status: 'RUNNING', leaseUntil: { $lt: now } } // Stale lease reclamation
                 ]
             },

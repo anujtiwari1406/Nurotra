@@ -7,6 +7,7 @@ import { Send, Loader2, Sparkles, Globe, User, ShieldAlert, AlertCircle, Refresh
 import { API_BASE_URL } from '../../config';
 import useSpeechRecognition from '../../hooks/useSpeechRecognition';
 import './ActionAgent.css';
+import NurotraLogo from '../../assets/NurotraLogo.png';
 
 // --- Typewriter Animation Component ---
 const TypewriterText = ({ text, speed = 18 }) => {
@@ -1056,7 +1057,7 @@ const ActionAgentPage = () => {
                                         >
                                             {!isUser && (
                                                 <div style={{ width: 32, height: 32, borderRadius: '8px', background: isClarification ? 'rgba(255, 165, 0, 0.1)' : 'rgba(108, 92, 231, 0.1)', border: `1px solid ${isClarification ? 'rgba(255, 165, 0, 0.2)' : 'rgba(108, 92, 231, 0.2)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                                    {isClarification ? <AlertCircle size={18} color="#ffa500" /> : <Bot size={18} color="#a29bfe" />}
+                                                    {isClarification ? <AlertCircle size={18} color="#ffa500" /> : <img src={NurotraLogo} alt="Nurotra" style={{ width: 18, height: 18, objectFit: 'contain', filter: 'brightness(0) invert(1)' }} />}
                                                 </div>
                                             )}
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: isUser ? 'flex-end' : 'flex-start' }}>

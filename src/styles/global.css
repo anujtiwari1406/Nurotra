@@ -50,14 +50,9 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
-/* ULTRA PREMIUM LIGHT MODE BACKGROUND */
+/* CLEAN WARM BACKGROUND */
 :root:not([data-theme="dark"]) body {
-  background:
-    radial-gradient(circle at 20% 10%, rgba(130, 160, 255, 0.30), transparent 70%),
-    radial-gradient(circle at 80% 20%, rgba(180, 120, 255, 0.25), transparent 75%),
-    linear-gradient(to bottom right, #eef2ff, #f5f7ff);
-  background-blend-mode: screen;
-  filter: none;
+  background: var(--nuro-cream, #F7F3EA);
 }
 
 /* GLOBAL BUTTONS */

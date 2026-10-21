@@ -66,6 +66,13 @@
   color: var(--nuro-deep-blue);
 }
 
+.stream-msg.orchestrator .msg-icon img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  display: block;
+}
+
 .stream-msg.orchestrator .msg-text {
   color: var(--nuro-black);
   line-height: 1.65;

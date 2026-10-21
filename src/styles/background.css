@@ -50,36 +50,53 @@
 .orb {
   position: fixed;
   border-radius: 999px;
-  filter: blur(40px);
-  opacity: 0.55;
+  filter: blur(50px);
+  opacity: 0.25;
   z-index: -1;
   animation: float 18s ease-in-out infinite alternate;
+  pointer-events: none;
 }
 
 .orb-1 {
-  width: 360px;
-  height: 360px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.9), transparent 60%);
+  width: 420px;
+  height: 420px;
+  background: radial-gradient(circle, rgba(158, 189, 220, 0.4), transparent 65%);
   top: -120px;
   left: -80px;
 }
 
 .orb-2 {
-  width: 320px;
-  height: 320px;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.9), transparent 65%);
+  width: 360px;
+  height: 360px;
+  background: radial-gradient(circle, rgba(255, 249, 240, 0.9), transparent 65%);
   top: 35%;
   right: -140px;
   animation-delay: 4s;
 }
 
 .orb-3 {
-  width: 280px;
-  height: 280px;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.9), transparent 65%);
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle, rgba(226, 236, 246, 0.5), transparent 65%);
   bottom: -140px;
   left: 20%;
   animation-delay: 8s;
+}
+
+:root[data-theme="dark"] .orb {
+  opacity: 0.45;
+}
+
+:root[data-theme="dark"] .orb-1 {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.5), transparent 65%);
+}
+
+:root[data-theme="dark"] .orb-2 {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.4), transparent 65%);
+}
+
+:root[data-theme="dark"] .orb-3 {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.4), transparent 65%);
 }
 
 @keyframes float {

@@ -47,31 +47,24 @@ export default function Header() {
         {location.pathname !== '/' && (
           <button 
             onClick={() => navigate('/')}
-            style={{ 
-              background: 'transparent', 
-              border: '1px solid rgba(255,255,255,0.15)', 
-              color: '#fff', 
-              padding: '0.4rem', 
-              borderRadius: '8px', 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center',
-              cursor: 'pointer',
-              transition: 'background 0.2s'
-            }}
+            className="header-back-btn"
             title="Return to Master Orchestrator"
-            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
-            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
           >
             <ArrowLeft size={18} />
           </button>
         )}
 
-        {/* LOGO AREA (exact HTML structure restored) */}
-        <div className="logo-wrap">
-          <div className="logo-bg-glow"></div>
-          <img src={logo} alt="Nurotra Logo" className="nav-logo" />
-          <div className="logo">Nurotra</div>
+        {/* LOGO AREA */}
+        <div 
+          className="logo-wrap" 
+          onClick={() => navigate('/')}
+          style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.75rem' }}
+          title="Nurotra Home"
+        >
+          <div style={{ background: 'var(--nuro-black)', padding: '5px 6px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <img src={logo} alt="Nurotra Logo" style={{ height: '22px', width: 'auto', filter: 'brightness(0) invert(1)' }} />
+          </div>
+          <span style={{ fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--nuro-black)', fontSize: '1.25rem', fontFamily: 'var(--nuro-font-primary)' }}>NUROTRA</span>
         </div>
       </div>
 

@@ -13,9 +13,10 @@ export default function LandingFooter() {
       style={{
         borderTop: '1px solid rgba(17, 17, 17, 0.08)',
         background: 'var(--nuro-warm-cream)',
-        padding: '5rem 2rem 2.5rem',
+        padding: 'clamp(3rem, 6vw, 5rem) clamp(1rem, 3vw, 2rem) 2.5rem',
         color: 'var(--nuro-warm-gray)',
         fontFamily: 'var(--nuro-font-primary, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)',
+        boxSizing: 'border-box'
       }}
     >
       <div style={{ maxWidth: '1280px', margin: '0 auto' }}>
@@ -23,11 +24,12 @@ export default function LandingFooter() {
         <div
           style={{
             maxWidth: '540px',
-            margin: '0 auto 3.5rem',
+            margin: '0 auto 3rem',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
+            padding: '0 0.5rem'
           }}
         >
           {/* Centered Logo & Brand Name */}
@@ -71,7 +73,7 @@ export default function LandingFooter() {
           {/* Centered Description */}
           <p
             style={{
-              fontSize: '0.9375rem',
+              fontSize: 'clamp(0.85rem, 2vw, 0.9375rem)',
               lineHeight: 1.6,
               color: 'var(--nuro-warm-gray)',
               margin: '0 0 1.25rem 0',
@@ -112,18 +114,9 @@ export default function LandingFooter() {
         </div>
 
         {/* Navigation Columns (Centered) */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            gap: '5rem',
-            flexWrap: 'wrap',
-            paddingBottom: '3.5rem',
-            textAlign: 'center',
-          }}
-        >
+        <div className="footer-nav-grid">
           {/* Column 1: Product */}
-          <div style={{ minWidth: '150px' }}>
+          <div style={{ minWidth: '130px' }}>
             <div
               style={{
                 fontSize: '0.75rem',
@@ -167,7 +160,7 @@ export default function LandingFooter() {
           </div>
 
           {/* Column 2: Platform */}
-          <div style={{ minWidth: '150px' }}>
+          <div style={{ minWidth: '130px' }}>
             <div
               style={{
                 fontSize: '0.75rem',
@@ -211,7 +204,7 @@ export default function LandingFooter() {
           </div>
 
           {/* Column 3: Trust */}
-          <div style={{ minWidth: '150px' }}>
+          <div style={{ minWidth: '130px' }}>
             <div
               style={{
                 fontSize: '0.75rem',
@@ -272,7 +265,7 @@ export default function LandingFooter() {
           <div>
             &copy; {new Date().getFullYear()} Nurotra, Inc. All rights reserved.
           </div>
-          <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ cursor: 'pointer' }} className="footer-link">
               Privacy Policy
             </span>
