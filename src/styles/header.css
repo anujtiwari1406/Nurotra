@@ -20,19 +20,47 @@ header {
   transition: background 0.25s ease, backdrop-filter 0.25s ease, border 0.25s ease;
 }
 
-/* LIGHT MODE – Glassy Light Grey Navbar */
+/* LIGHT MODE – Clean Warm Navbar */
+header.scrolled,
 :root[data-theme="light"] header.scrolled {
-  background: rgba(148, 148, 159, 0.65);
-  /* soft grey glass */
-  backdrop-filter: blur(18px) saturate(1.4);
-  border-bottom: 1px solid rgba(200, 200, 200, 0.35);
+  background: rgba(255, 249, 240, 0.9) !important;
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid rgba(17, 17, 17, 0.08);
 }
 
 /* DARK MODE – Dark Frosted Glass */
 :root[data-theme="dark"] header.scrolled {
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(15, 23, 42, 0.85);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* BACK BUTTON */
+.header-back-btn {
+  background: var(--nuro-white, #FFFFFF);
+  border: 1px solid rgba(17, 17, 17, 0.12);
+  color: var(--nuro-black, #111111);
+  padding: 0.45rem;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.header-back-btn:hover {
+  background: var(--nuro-pale-blue, #E2ECF6);
+  color: var(--nuro-deep-blue, #18487A);
+  border-color: rgba(24, 72, 122, 0.25);
+  transform: translateX(-1px);
+}
+
+:root[data-theme="dark"] .header-back-btn {
+  background: #141720;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
 }
 
 /* LOGO SECTION */

@@ -124,7 +124,18 @@ const executeTask = async (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
 
+    let isClientConnected = true;
+    req.on('close', () => {
+        if (!res.writableEnded) {
+            isClientConnected = false;
+            console.log(`[Orchestrator] Client connection closed / aborted for user ${userId}, chat ${chatId}`);
+        }
+    });
+
+    const isCancelled = () => !isClientConnected;
+
     const sendUpdate = (phase, content, isThought = false, extra = {}) => {
+        if (!isClientConnected) return;
         try {
             res.write(`data: ${JSON.stringify({ phase, content, isThought, data: extra })}\n\n`);
             if (res.flush) res.flush();
@@ -269,12 +280,16 @@ Output strict JSON: {"isReply": false}
                     sendUpdate,
                     user: req.user,
                     skipSaveUserMessage: guardAlreadySaved,
-                    context: { isImmediate: true }
+                    context: { isImmediate: true },
+                    isCancelled
                 });
             } else {
                 sendUpdate('complete', 'Tasks scheduled successfully.', true, { chatId });
             }
-            return res.end();
+            if (isClientConnected && !res.writableEnded) {
+                return res.end();
+            }
+            return;
         }
 
         // If single task and meant for 'now', run normal mission
@@ -286,13 +301,18 @@ Output strict JSON: {"isReply": false}
             uploadedFiles,
             sendUpdate,
             user: req.user,
-            skipSaveUserMessage: guardAlreadySaved
+            skipSaveUserMessage: guardAlreadySaved,
+            isCancelled
         });
-        res.end();
+        if (isClientConnected && !res.writableEnded) {
+            res.end();
+        }
     } catch (error) {
         console.error('[Orchestrator] NOO Pipeline Crash:', error);
         sendUpdate('error', 'Critical mission failure. Emergency shutdown initiated.', true, { error: error.message });
-        res.end();
+        if (isClientConnected && !res.writableEnded) {
+            res.end();
+        }
     }
 };
 
@@ -300,7 +320,7 @@ Output strict JSON: {"isReply": false}
  * STANDALONE MISSION RUNNER
  * Can be called by the HTTP controller OR the Temporal Worker.
  */
-const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null, uploadedFiles = [], skipSaveUserMessage = false }) => {
+const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpdate, user, context = null, uploadedFiles = [], skipSaveUserMessage = false, isCancelled = null }) => {
     let activeChatId = chatId;
     let sharedContext = context || {
         outputs: {},
@@ -743,6 +763,14 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     try {
         for (const task of tasks) {
+            if (isCancelled && isCancelled()) {
+                console.log(`[NOO] Client aborted/disconnected. Cancelling execution ${executionId} before step ${task.step}.`);
+                executionFailed = true;
+                finalStatus = 'CANCELLED';
+                failureSummary = 'Client disconnected or request was aborted.';
+                break;
+            }
+
             const agent = task.suggested_agent;
             const agentLabel = agent.replace('_', ' ').toUpperCase();
             
@@ -761,6 +789,14 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             let lastError = null;
 
             while (retryCount < maxRetries && !stepSuccess) {
+                if (isCancelled && isCancelled()) {
+                    console.log(`[NOO] Client aborted/disconnected during retry. Cancelling execution ${executionId}.`);
+                    executionFailed = true;
+                    finalStatus = 'CANCELLED';
+                    failureSummary = 'Client disconnected or request was aborted.';
+                    break;
+                }
+
                 sendUpdate('narrative', `Orchestrating ${agentLabel} for "${task.action}"${retryCount > 0 ? ` (Retry ${retryCount}/${maxRetries})` : ''}`, false);
 
                 // Update step status to RUNNING in DB
@@ -955,7 +991,9 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     if (executionFailed) {
         await executionStateService.concludeExecution(executionId, attemptId, finalStatus, failureSummary);
-        sendUpdate('error', `Mission aborted: ${failureSummary}`, true);
+        if (!isCancelled || !isCancelled()) {
+            sendUpdate('error', `Mission aborted: ${failureSummary}`, true);
+        }
         return;
     }
 
