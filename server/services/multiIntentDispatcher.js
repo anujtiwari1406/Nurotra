@@ -24,6 +24,8 @@ CRITICAL RULES:
    - DO NOT copy or infer execution times from neighboring steps!
    - If a sub-task (e.g. "Search my Slack and Gmail history") does NOT state its own time constraint, set 'execution_time' to "now".
 4. Identify the target agent: "docs_agent", "communication_agent", "time_agent", or "action_agent".
+   - Searching Slack, Gmail history, Google Drive, or web search belongs to "action_agent". Do NOT assign data retrieval or search to "communication_agent".
+   - "communication_agent" is strictly for drafting/sending emails, broadcast messages, scheduling meetings, or managing contacts.
 5. Keep the 'raw_prompt' clear and self-contained with necessary context.
 
 Output STRICT JSON matching this schema:

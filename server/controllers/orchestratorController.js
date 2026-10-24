@@ -48,7 +48,7 @@ const globalSessionAssets = {};
 // Keywords that signal the user wants the output communicated/sent or wants to read inbox
 const COMM_TRIGGER_KEYWORDS = [
     'send', 'email', 'notify', 'share', 'dispatch', 'forward',
-    'deliver', 'whatsapp', 'message', 'tell', 'inform', 'ping',
+    'deliver', 'whatsapp', 'message', 'inform', 'ping',
     'history', 'contacts', 'contact', 'digest', 'follow-up', 'followup',
     'follow up', 'broadcast', 'campaign', 'draft', 'meeting', 'reminder',
     // ── Email Triage ──
@@ -61,6 +61,10 @@ const COMM_TRIGGER_KEYWORDS = [
  */
 const hasCommIntent = (prompt) => {
     const lower = prompt.toLowerCase();
+    // Do not treat "tell me ..." queries as an external communication/email send request
+    if (/\btell\s+me\b/.test(lower) && !/\b(send|email|mail|broadcast|forward|message\s+[a-z]+|notify)\b/.test(lower)) {
+        return COMM_TRIGGER_KEYWORDS.some(kw => kw !== 'message' && lower.includes(kw));
+    }
     return COMM_TRIGGER_KEYWORDS.some(kw => lower.includes(kw));
 };
 
@@ -83,8 +87,20 @@ const buildCommPrompt = (originalPrompt, sharedContext) => {
             break;
         }
     }
+
+    // Include any verified real data retrieved from Slack, Drive, or external platforms
+    let dataContext = '';
+    for (const [stepKey, stepResult] of Object.entries(outputs)) {
+        if (stepResult?.data?.answer || stepResult?.data?.extractedText) {
+            const raw = stepResult.data.answer || stepResult.data.extractedText;
+            if (typeof raw === 'string' && raw.trim()) {
+                dataContext = `\n\n[VERIFIED DATA RETRIEVED FROM INTEGRATIONS (USE THESE ACTUAL VALUES IN SUMMARY/EMAIL)]:\n${raw.substring(0, 2000)}`;
+                break;
+            }
+        }
+    }
     
-    return originalPrompt + docContext;
+    return originalPrompt + docContext + dataContext;
 };
 
 const executeTask = async (req, res) => {
@@ -659,18 +675,18 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     let tasks = sharedContext.tasks;
     if (!tasks) {
         // [FIX] Only bypass breakDownTask if the prompt is purely document generation with no search or communication intent.
-        const hasSearchKeyword = /\b(search|find online|look up|research|browse)\b/i.test(prompt);
+        const hasSearchKeyword = /\b(search|find online|look up|research|browse|fetch|slack|gmail)\b/i.test(missionPrompt);
         if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format) && !hasCommKeyword && !hasSearchKeyword) {
             // [FIX] When vision-extracted text is available, enrich the task description
             // so the DocsAgent gets the real topic from the image, not a hallucinated one.
             const enrichedTopic = visionExtractedText 
-                ? `${mergedIntentData.topic || prompt}. USE THE FOLLOWING EXTRACTED IMAGE DATA AS THE PRIMARY SOURCE: ${visionExtractedText.substring(0, 2000)}`
-                : (mergedIntentData.topic || prompt);
+                ? `${mergedIntentData.topic || missionPrompt}. USE THE FOLLOWING EXTRACTED IMAGE DATA AS THE PRIMARY SOURCE: ${visionExtractedText.substring(0, 2000)}`
+                : (mergedIntentData.topic || missionPrompt);
             tasks = [
                 { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${enrichedTopic}.`, suggested_agent: "docs_agent", is_delayed: false }
             ];
         } else {
-            tasks = await orchestratorService.breakDownTask(prompt, mergedIntentData);
+            tasks = await orchestratorService.breakDownTask(missionPrompt, mergedIntentData);
         }
     }
     sendUpdate('mapping', tasks, true); // Show the plan immediately

@@ -439,8 +439,8 @@ const stepExecutors = {
 
     // ----- DATA FETCHING -----
     "fetch_data": async (step, context) => {
-        const query = step.params?.query || step.label || context.originalPrompt;
-        const lowercaseDesc = (step.description || query || "").toLowerCase();
+        const query = step.params?.query || step.description || context.originalPrompt || step.label;
+        const lowercaseDesc = (step.description || step.label || query || "").toLowerCase();
         const userId = context.userId;
         let retrievedData = "";
         let sources = [];
@@ -451,7 +451,7 @@ const stepExecutors = {
                 const slack = new SlackAdapter();
                 const slackData = await slack.searchHistory(userId, query);
                 if (slackData && !slackData.includes('Error')) {
-                    retrievedData += slackData + "\\n\\n";
+                    retrievedData += slackData + "\n\n";
                     sources.push('Slack');
                 }
             }
@@ -461,7 +461,7 @@ const stepExecutors = {
                 const email = new EmailAdapter();
                 const emailData = await email.searchHistory(userId, query);
                 if (emailData && !emailData.includes('Error')) {
-                    retrievedData += emailData + "\\n\\n";
+                    retrievedData += emailData + "\n\n";
                     sources.push('Gmail');
                 }
             }
@@ -476,7 +476,7 @@ const stepExecutors = {
                 if (realUser && realUser.googleAccessToken) {
                     const actualDriveData = await googleDriveService.searchDrive(realUser, query);
                     if (actualDriveData && !actualDriveData.includes('Error')) {
-                        retrievedData += actualDriveData + "\\n\\n";
+                        retrievedData += actualDriveData + "\n\n";
                         sources.push('Google Drive');
                     }
                 }
@@ -485,19 +485,34 @@ const stepExecutors = {
             console.error("[ActionExec] Data Fetch Error:", e.message);
         }
 
-        if (retrievedData) {
+        if (retrievedData && retrievedData.trim()) {
             return {
                 success: true,
                 message: `Successfully retrieved real data from: ${sources.join(', ')}`,
                 data: {
-                    answer: retrievedData, // Maps back to the orchestrator handoff format
-                    extractedText: retrievedData
+                    answer: retrievedData.trim(), // Maps back to the orchestrator handoff format
+                    extractedText: retrievedData.trim()
                 },
                 metadata: { source: sources.join(', ') }
             };
         }
 
-        // Use AI to synthesize data based on the request (Fallback for generic queries)
+        // If the user requested an explicit external platform (Slack, Drive, Gmail) and nothing was found,
+        // NEVER synthesize fake numbers that poison downstream reports.
+        if (lowercaseDesc.includes('slack') || lowercaseDesc.includes('drive') || lowercaseDesc.includes('gmail')) {
+            const attemptedPlatform = lowercaseDesc.includes('slack') ? 'Slack' : lowercaseDesc.includes('drive') ? 'Google Drive' : 'Gmail';
+            return {
+                success: false,
+                message: `No matching records or messages found in ${attemptedPlatform} for: "${query}".`,
+                data: {
+                    answer: `No records found in ${attemptedPlatform} for query: "${query}".`,
+                    extractedText: `No records found in ${attemptedPlatform} for query: "${query}".`
+                },
+                metadata: { source: attemptedPlatform, emptyResult: true }
+            };
+        }
+
+        // Use AI to synthesize data based on the request (Fallback for generic queries only)
         const prompt = `The user asked to fetch: "${query}". Synthesize realistic sample data for this request. Return as JSON array with 5-10 items.`;
         let result = await generateWithFallback(prompt, "You are a data retrieval engine. Return realistic JSON data.");
         try {
@@ -747,65 +762,67 @@ const stepExecutors = {
 // Maps NLP-generated step labels to executor keys
 // ============================================================
 const mapStepToExecutor = (step) => {
-    const label = (step.label || '').toLowerCase();
+    const label = (step.label || step.action || '').toLowerCase();
+    const desc = (step.description || '').toLowerCase();
+    const fullText = `${label} ${desc}`.trim();
     const icon = (step.icon || '').toLowerCase();
+
+    // Data Fetching & Integrations (Slack / Drive / Gmail) - HIGHEST PRIORITY
+    if (/slack|fetch|download|pull|get\s*data|retrieve|deck|search.*history/.test(fullText) || icon === 'drive') return 'fetch_data';
 
     // --- NATIVE TOOL GUARD (ARCHITECTURAL LOCK) ---
     // Forcefully intercept meeting keywords to prevent AI-search fallbacks
-    if (label.includes("meeting") || label.includes("google meet") || label.includes("zoom link")) {
+    if (fullText.includes("meeting") || fullText.includes("google meet") || fullText.includes("zoom link")) {
         return "create_meeting";
     }
 
     // Calendar & Meetings (HIGH PRIORITY)
-    if (/meeting|google\s*meet|zoom|schedule\s*call|calendar\s*event/.test(label) || icon === 'clock') return 'create_meeting';
+    if (/meeting|google\s*meet|zoom|schedule\s*call|calendar\s*event/.test(fullText) || icon === 'clock') return 'create_meeting';
 
     // Job Search Automation (HIGH PRIORITY)
-    if (/navigate and search jobs|find a job/.test(label)) return 'navigate_jobs';
-    if (/multi-tab auto apply|auto-apply/.test(label)) return 'auto_apply_jobs';
+    if (/navigate and search jobs|find a job/.test(fullText)) return 'navigate_jobs';
+    if (/multi-tab auto apply|auto-apply/.test(fullText)) return 'auto_apply_jobs';
 
     // Web Search / Information Retrieval
-    if (/search|score|match|team|news|fetch.*info|lookup|find.*on\s*web/.test(label) || icon === 'globe') return 'web_search';
+    if (/search|score|match|team|news|fetch.*info|lookup|find.*on\s*web/.test(fullText) || icon === 'globe') return 'web_search';
 
     // Email / Notification
-    if (/send\s*(email|mail|notification|notify)/.test(label) || icon === 'mail') return 'send_email';
-    if (/notify|notification|alert\s*team|ping/.test(label)) return 'send_notification';
-    if (/alert|warn|flag|urgent/.test(label)) return 'send_alert';
+    if (/send\s*(email|mail|notification|notify)/.test(fullText) || icon === 'mail') return 'send_email';
+    if (/notify|notification|alert\s*team|ping/.test(fullText)) return 'send_notification';
+    if (/alert|warn|flag|urgent/.test(fullText)) return 'send_alert';
 
     // Content Generation
-    if (/invoice|billing|bill/.test(label)) return 'generate_invoice';
-    if (/report|summary|compile.*report/.test(label)) return 'generate_report';
-    if (/analytics|stats|compile|metrics|kpi/.test(label)) return 'compile_analytics';
+    if (/invoice|billing|bill/.test(fullText)) return 'generate_invoice';
+    if (/report|summary|compile.*report/.test(fullText)) return 'generate_report';
+    if (/analytics|stats|compile|metrics|kpi/.test(fullText)) return 'compile_analytics';
 
     // Database
-    if (/update.*(database|db|status|record)|save|persist/.test(label) || icon === 'database') return 'update_database';
-    if (/create\s*(record|entry|item)/.test(label)) return 'create_record';
+    if (/update.*(database|db|status|record)|save|persist/.test(fullText) || icon === 'database') return 'update_database';
+    if (/create\s*(record|entry|item)/.test(fullText)) return 'create_record';
 
     // Tickets
-    if (/ticket|issue|bug|support/.test(label)) return 'create_ticket';
-
-    // Data Fetching
-    if (/fetch|download|pull|get\s*data|retrieve|deck/.test(label) || icon === 'drive') return 'fetch_data';
+    if (/ticket|issue|bug|support/.test(fullText)) return 'create_ticket';
 
     // Approvals
-    if (/approv|review|sign.*off/.test(label)) return 'process_approval';
+    if (/approv|review|sign.*off/.test(fullText)) return 'process_approval';
 
-    if (/schedule|plan|book|reserve/.test(label)) return 'schedule_task';
+    if (/schedule|plan|book|reserve/.test(fullText)) return 'schedule_task';
 
     // Output Delivery Execution (ODE)
-    if (/send|deliver|email|mail/.test(label)) return 'execute_output_delivery';
+    if (/send|deliver|email|mail/.test(fullText)) return 'execute_output_delivery';
 
     // Files & Lifecycle Execution
-    if (/file system execution|finalize|lifecycle/.test(label)) return 'execute_file_lifecycle';
-    if (/upload|push|deploy|export/.test(label)) return 'upload_file';
+    if (/file system execution|finalize|lifecycle/.test(fullText)) return 'execute_file_lifecycle';
+    if (/upload|push|deploy|export/.test(fullText)) return 'upload_file';
     
     // Platform Execution (NEW)
-    if (/update.*(crm|sheet|notion|hubspot|workspace)|save\s*to|edit\s*record/.test(label)) return 'platform_execution';
+    if (/update.*(crm|sheet|notion|hubspot|workspace)|save\s*to|edit\s*record/.test(fullText)) return 'platform_execution';
 
     // Form Automation
-    if (/detect\s*form|scan\s*page|find\s*fields/.test(label)) return 'detect_form';
-    if (/map\s*profile|resolve\s*data|match\s*fields/.test(label)) return 'map_profile';
-    if (/fill\s*form|populate|auto-fill/.test(label)) return 'fill_form';
-    if (/submit|apply|register|sign\s*up/.test(label) && !/select|choice|pick/i.test(label)) return 'submit_form';
+    if (/detect\s*form|scan\s*page|find\s*fields/.test(fullText)) return 'detect_form';
+    if (/map\s*profile|resolve\s*data|match\s*fields/.test(fullText)) return 'map_profile';
+    if (/fill\s*form|populate|auto-fill/.test(fullText)) return 'fill_form';
+    if (/submit|apply|register|sign\s*up/.test(fullText) && !/select|choice|pick/i.test(fullText)) return 'submit_form';
 
     return 'default';
 };
@@ -856,11 +873,14 @@ const flattenToText = (obj, prefix = '') => {
 };
 
 const executeStep = async (step, context = {}) => {
+    if (!step.label) {
+        step.label = step.action || step.description || context.originalPrompt || "Automated Task";
+    }
     let executorKey = mapStepToExecutor(step);
     
     // --- NATIVE TOOL GUARD (ARCHITECTURAL FIX) ---
     // Forcefully intercept meeting keywords to prevent AI-search fallbacks
-    const label = (step.label || "").toLowerCase();
+    const label = (step.label || step.action || "").toLowerCase();
     if (label.includes("meeting") || label.includes("google meet") || label.includes("zoom link")) {
         console.log(`[ActionExec] GUARD: Intercepted meeting task "${step.label}". Enforcing native execution.`);
         executorKey = "create_meeting";

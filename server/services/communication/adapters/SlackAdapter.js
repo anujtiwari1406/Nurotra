@@ -88,13 +88,18 @@ class SlackAdapter extends CommunicationAdapter {
     /**
      * Search Slack history based on a query string to fetch context.
      */
+    /**
+     * Search Slack history based on a query string to fetch context.
+     */
     async searchHistory(userId, query) {
         let slackToken = process.env.SLACK_BOT_TOKEN;
         if (userId && userId !== "test") {
             try {
-                const user = await User.findById(userId).select("slackUserAccessToken");
+                const user = await User.findById(userId).select("slackUserAccessToken slackBotAccessToken");
                 if (user?.slackUserAccessToken) {
                     slackToken = user.slackUserAccessToken;
+                } else if (user?.slackBotAccessToken) {
+                    slackToken = user.slackBotAccessToken;
                 }
             } catch (e) {
                 console.warn(`[SlackAdapter] DB lookup failed:`, e.message);
@@ -106,21 +111,64 @@ class SlackAdapter extends CommunicationAdapter {
             return "";
         }
 
-        try {
-            const response = await axios.get("https://slack.com/api/search.messages", {
-                params: { query: query, count: 20 },
-                headers: { "Authorization": `Bearer ${slackToken}` }
-            });
+        // Clean natural language command fluff to isolate the core search keywords
+        let cleaned = (query || "");
+        // 1. Strip leading command directives
+        cleaned = cleaned.replace(/^\s*(please\s+)?(can\s+you\s+)?(fetch|pull|retrieve|get|search|look\s*up|find|check|query)\s+(data|messages?|history|info|chats?|dms?)?\s*(from|in|on)?\s*(my\s+)?slack\s*(history|messages?|dms?|chats?)?\s*(regarding|about|for|on)?\s*/gi, "");
+        cleaned = cleaned.replace(/^\s*(regarding|about|for|on)\s+/gi, "");
+        // 2. Strip trailing report / document / email directives
+        cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(then\s+)?(create|generate|make|draft|compile|write|build)\s+(a\s+)?(comprehensive\s+)?(report|document|doc|presentation|deck|ppt|slides?|summary|brief|overview|sheet)\b.*/gi, "");
+        cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(then\s+)?(email|send|mail|forward|ping|notify|share)\s+(it|this|them)?\s*(to\s+.*)?$/gi, "");
+        cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(tell\s+me|summarize|what\s+is|what\s+are|report\s+back|give\s+me|find\s+out)\b.*/gi, "");
+        // 3. Strip trailing punctuation
+        cleaned = cleaned.replace(/[.,;:!?]+$/, "").trim();
 
-            if (response.data.ok && response.data.messages && response.data.messages.matches) {
-                const matches = response.data.messages.matches.map(m => `[Slack - ${m.username || 'Unknown'}]: ${m.text}`);
-                return matches.join("\n\n");
-            } else {
-                console.error("[SlackAdapter] Search API error:", response.data.error);
-                return "";
+        const searchQuery = cleaned.length >= 2 ? cleaned : query;
+        console.log(`[SlackAdapter] Searching Slack with query: "${searchQuery}" (raw query: "${query}")`);
+
+        const executeSearch = async (term) => {
+            try {
+                const response = await axios.get("https://slack.com/api/search.messages", {
+                    params: { query: term, count: 20 },
+                    headers: { "Authorization": `Bearer ${slackToken}` }
+                });
+                if (response.data.ok && response.data.messages?.matches) {
+                    return response.data.messages.matches;
+                }
+                if (!response.data.ok) {
+                    console.warn(`[SlackAdapter] Search API error for "${term}":`, response.data.error);
+                }
+                return [];
+            } catch (err) {
+                console.error(`[SlackAdapter] Search request failed for "${term}":`, err.message);
+                return [];
             }
+        };
+
+        try {
+            // Stage 1: Search with cleaned query
+            let matches = await executeSearch(searchQuery);
+
+            // Stage 2: If no matches and query has multiple words, fallback to leading key entity words
+            if (matches.length === 0 && searchQuery.includes(" ")) {
+                const words = searchQuery.split(/\s+/).filter(w => w.length > 2);
+                if (words.length >= 2) {
+                    const fallbackTerm = words.slice(0, 2).join(" ");
+                    console.log(`[SlackAdapter] Stage 1 returned 0 results. Retrying with fallback term: "${fallbackTerm}"`);
+                    matches = await executeSearch(fallbackTerm);
+                }
+            }
+
+            if (matches.length > 0) {
+                console.log(`[SlackAdapter] Found ${matches.length} matching Slack message(s).`);
+                const formatted = matches.map(m => `[Slack - ${m.username || 'Unknown'}]: ${m.text}`);
+                return formatted.join("\n\n");
+            }
+
+            console.warn(`[SlackAdapter] No matching Slack messages found for: "${searchQuery}"`);
+            return "";
         } catch (error) {
-            console.error("[SlackAdapter] Search request failed:", error.message);
+            console.error("[SlackAdapter] Search failed:", error.message);
             return "";
         }
     }
