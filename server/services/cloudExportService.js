@@ -1014,6 +1014,70 @@ const CORPORATE_TEMPLATES = {
     }
 };
 
+/**
+ * Shortens an overly long topic specifically for the Title Cover slide to prevent
+ * text overflow and overlapping with metadata, while strictly preserving 100% of the core meaning.
+ * Per requirement: This runs ONLY when placing the title onto the slide, keeping the original
+ * topic untouched everywhere else in the pipeline.
+ */
+const shortenTitleForSlide = async (rawTitle) => {
+    if (!rawTitle || typeof rawTitle !== 'string') return "Presentation";
+    const trimmed = rawTitle.trim();
+    const words = trimmed.split(/\s+/).filter(Boolean);
+
+    // If it's already reasonably compact (<= 42 chars and <= 6 words), no shortening needed
+    if (trimmed.length <= 42 && words.length <= 6) {
+        return trimmed;
+    }
+
+    try {
+        const { generateWithFallback } = require('./aiService');
+        const systemPrompt = `You are an expert academic presentation editor.
+Your task is to shorten an overly long presentation topic so it fits cleanly as a title slide headline.
+
+STRICT RULES:
+1. TARGET LENGTH: 4 to 7 words (under 40 characters).
+2. PRESERVE 100% OF THE CORE MEANING: Do NOT drop essential concepts or underdeliver. If the topic connects two major ideas (e.g. "evolution of AI models leading to modern Generative AI"), keep both concepts intact (e.g. "Evolution of AI to Generative AI" or "Evolution of AI Models & Generative AI").
+3. DO NOT UNDERDELIVER: Maintain full academic and professional authority.
+4. OUTPUT ONLY THE CONDENSED TITLE: No quotation marks, no markdown bold/italics, no trailing punctuation, no explanations.`;
+
+        const userPrompt = `Shorten this lecture topic for the title cover slide headline: "${trimmed}"`;
+        let shortened = await generateWithFallback(userPrompt, systemPrompt);
+
+        if (shortened && typeof shortened === 'string') {
+            shortened = shortened.replace(/^["'`*#]+|["'`*#]+$/g, '').trim();
+            shortened = shortened.replace(/[.:]+$/, '').trim();
+            if (shortened.length > 3 && shortened.length < trimmed.length) {
+                console.log(`[cloudExportService] Shortened title cover for slide: "${trimmed}" -> "${shortened}"`);
+                return shortened;
+            }
+        }
+    } catch (err) {
+        console.warn("[cloudExportService] AI title shortening fallback triggered:", err.message);
+    }
+
+    // Heuristic Fallback: Strip common verbose introductory phrases
+    let fallback = trimmed
+        .replace(/^(a\s+)?(comprehensive\s+)?(study|overview|introduction|analysis|discussion|exploration|examination)\s+(of|on|about)\s+/i, '')
+        .replace(/^(major\s+)?(stages|phases|steps)\s+(in\s+the|of)\s+/i, '')
+        .replace(/^(the\s+)?evolution\s+of\s+/i, 'Evolution of ')
+        .replace(/\s+leading\s+to\s+/i, ' to ')
+        .replace(/\s+with\s+a\s+focus\s+on\s+/i, ' & ')
+        .trim();
+
+    if (fallback.length > 48) {
+        const fbWords = fallback.split(/\s+/);
+        let accumulated = "";
+        for (const w of fbWords) {
+            if ((accumulated + " " + w).trim().length > 44) break;
+            accumulated = (accumulated + " " + w).trim();
+        }
+        if (accumulated.length > 10) fallback = accumulated;
+    }
+
+    return fallback || trimmed;
+};
+
 const generatePPTBuffer = async (data) => {
     const pres = new pptxgen();
     
@@ -1231,10 +1295,21 @@ const generatePPTBuffer = async (data) => {
             switch (layout) {
                 case 'TITLE_COVER':
                     if (data.client_context === 'Galgotias') {
-                        slide.addText(String(s.title || "Untitled"), {
-                            x: 0.5, y: 1.5, w: 9.0, h: 1.5,
-                            fontSize: 44, bold: true, color: '000000',
-                            fontFace: font, align: 'left', valign: 'middle'
+                        const coverTitle = await shortenTitleForSlide(s.title || data.title || "Untitled");
+
+                        // Dynamic font size calculation so it NEVER overflows into y: 3.2
+                        let titleFontSize = 40;
+                        if (coverTitle.length > 45 || coverTitle.split(/\s+/).length > 7) {
+                            titleFontSize = 30;
+                        } else if (coverTitle.length > 25 || coverTitle.split(/\s+/).length > 4) {
+                            titleFontSize = 34;
+                        }
+
+                        slide.addText(String(coverTitle), {
+                            x: 0.5, y: 1.4, w: 9.0, h: 1.5,
+                            fontSize: titleFontSize, bold: true, color: '000000',
+                            fontFace: font, align: 'left', valign: 'top',
+                            shrinkText: true, wrap: true, autoFit: true, breakLine: true
                         });
                         
                         const meta = data.galgotias_metadata || {};
@@ -1259,17 +1334,24 @@ const generatePPTBuffer = async (data) => {
                             fontFace: font, align: 'left', valign: 'top', lineSpacing: 18
                         });
                     } else {
+                        const coverTitle = await shortenTitleForSlide(s.title || data.title || "Untitled");
                         slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: '40%', h: '100%', fill: accent });
                         slide.addShape(pres.ShapeType.rect, { x: '40%', y: 0, w: '60%', h: '100%', fill: bg });
-                        slide.addText(String(s.title || "Untitled"), {
-                            x: '45%', y: '35%', w: '50%', h: '20%',
-                            fontSize: 54, bold: true, color: contrastTextColor,
-                            fontFace: font, align: 'left', valign: 'middle'
+
+                        let titleFontSize = 50;
+                        if (coverTitle.length > 40) titleFontSize = 36;
+                        else if (coverTitle.length > 25) titleFontSize = 42;
+
+                        slide.addText(String(coverTitle), {
+                            x: '45%', y: '32%', w: '50%', h: '25%',
+                            fontSize: titleFontSize, bold: true, color: contrastTextColor,
+                            fontFace: font, align: 'left', valign: 'middle',
+                            shrinkText: true, wrap: true, autoFit: true
                         });
                         const eyebrowLabel = s.eyebrow_label || s.category || "";
                         if (eyebrowLabel) {
                             slide.addText(eyebrowLabel, {
-                                x: '45%', y: '30%', w: '50%', fontSize: 14, color: contrastTextColor, fontFace: font, italic: true
+                                x: '45%', y: '26%', w: '50%', fontSize: 14, color: contrastTextColor, fontFace: font, italic: true
                             });
                         }
                     }
@@ -2236,6 +2318,7 @@ module.exports = {
     generatePPTBuffer,
     generatePDFBuffer,
     exportAndUpload,
-    generateSignedUrl
+    generateSignedUrl,
+    shortenTitleForSlide
 };
 

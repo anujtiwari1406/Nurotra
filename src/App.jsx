@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { BrowserRouter, Routes, Route, useLocation, useParams } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { BrowserRouter, Routes, Route, useLocation, useParams, useNavigate } from "react-router-dom";
 import GlobalAuthGuard from "./components/GlobalAuthGuard";
 import Header from "./components/Header";
 import Hero from "./components/Hero";
@@ -56,6 +56,16 @@ import { CurrencyProvider } from "./context/CurrencyContext";
 
 export default function App() {
   const location = useLocation();
+  const navigate = useNavigate();
+
+  // Safety guard: if an OAuth redirect lands on the root without the hash route
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('slack_connected') === 'true' || searchParams.get('gmail_connected') === 'true' || searchParams.get('slack_error')) {
+      navigate(`/app${window.location.search}`, { replace: true });
+    }
+  }, [navigate]);
+
   const isCollabRoute =
     location.pathname.startsWith('/influencer') ||
     location.pathname.startsWith('/brand') ||
@@ -69,8 +79,13 @@ export default function App() {
         <SocketProvider>
           {isCollabRoute && <NuroOrb />}
           <NuroInterrupt />
-          {/* Global Email Digest Notification — works on any page */}
-          <DigestNotification onOpenInbox={() => window.location.href = '/communication-agent'} />
+          {/* Global Email Digest Notification — active inside the app */}
+          <DigestNotification
+            onOpenInbox={() => {
+              navigate('/app?openInbox=true');
+              window.dispatchEvent(new CustomEvent('open_smart_inbox'));
+            }}
+          />
           <GlobalAuthGuard>
             <Routes>
 
