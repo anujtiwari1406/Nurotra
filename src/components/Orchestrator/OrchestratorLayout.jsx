@@ -56,12 +56,14 @@ const OrchestratorLayout = () => {
     fetchHistory();
     
     // Check if returning from Google or Slack OAuth to refresh user context
-    const searchParams = new URLSearchParams(window.location.search);
+    const searchStr = window.location.search || (window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '');
+    const searchParams = new URLSearchParams(searchStr);
     const hasOAuthSuccess = searchParams.get('gmail_connected') === 'true' || searchParams.get('slack_connected') === 'true';
     if (hasOAuthSuccess && user?.token && loginWithToken) {
       loginWithToken(user.token).then(() => {
         // Clean up URL without reloading
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const cleanHash = window.location.hash ? window.location.hash.split('?')[0] : '';
+        window.history.replaceState({}, document.title, window.location.pathname + (cleanHash ? cleanHash : ''));
       }).catch(console.error);
     }
   }, [user]);

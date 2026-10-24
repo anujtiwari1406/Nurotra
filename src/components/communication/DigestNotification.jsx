@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { Inbox } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import { API_BASE_URL } from '../../config';
+import '../../styles/digest_notification.css';
 
 const SLOT_META = {
     1: { emoji: '☀️', label: 'Morning Digest',   gradient: 'linear-gradient(135deg, #f59e0b, #d97706)' },
@@ -11,26 +14,20 @@ const SLOT_META = {
     3: { emoji: '🌙', label: 'Evening Digest',   gradient: 'linear-gradient(135deg, #1e40af, #6366f1)' },
 };
 
+// Public routes where digest notifications must never pop up
+const PUBLIC_ROUTES = ['/', '/agents', '/collab', '/login', '/signup', '/verify-otp'];
+
 const DigestToast = ({ digest, onDismiss, onViewAll }) => {
     const meta = SLOT_META[digest.slot] || SLOT_META[2];
     const [isExpanded, setIsExpanded] = useState(false);
 
     return (
         <motion.div
-            initial={{ opacity: 0, x: 60, scale: 0.95 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 60, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            style={{
-                width: '360px',
-                background: 'rgba(12,12,20,0.97)',
-                backdropFilter: 'blur(20px)',
-                border: '1px solid rgba(255,255,255,0.1)',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05)',
-                pointerEvents: 'all'
-            }}
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            className="digest-toast-card"
         >
             {/* Gradient header bar */}
             <div style={{
@@ -38,44 +35,38 @@ const DigestToast = ({ digest, onDismiss, onViewAll }) => {
                 background: meta.gradient
             }} />
 
-            <div style={{ padding: '16px 18px' }}>
+            <div className="digest-toast-content">
                 {/* Header */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <div className="digest-toast-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '1.2rem' }}>{meta.emoji}</span>
+                        <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>{meta.emoji}</span>
                         <div>
                             <div style={{ fontWeight: '800', fontSize: '0.85rem', color: '#f3f4f6', letterSpacing: '0.02em' }}>
                                 {meta.label}
                             </div>
-                            <div style={{ fontSize: '0.65rem', color: '#6b7280', marginTop: '1px' }}>
+                            <div style={{ fontSize: '0.65rem', color: '#9ca3af', marginTop: '1px' }}>
                                 Nurotra · {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </div>
                         </div>
                     </div>
                     <button
                         onClick={onDismiss}
-                        style={{
-                            background: 'none', border: 'none', color: '#4b5563',
-                            fontSize: '1.1rem', cursor: 'pointer', padding: '2px 6px',
-                            lineHeight: 1, borderRadius: '4px'
-                        }}
+                        className="digest-toast-close-btn"
+                        aria-label="Dismiss digest"
+                        title="Dismiss"
                     >×</button>
                 </div>
 
                 {/* Stats row */}
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                <div className="digest-stats-row">
                     {[
-                        { val: digest.realCount || 0,    label: 'Important', color: '#ef4444' },
-                        { val: digest.filteredCount || 0, label: 'Filtered',  color: '#6b7280' },
+                        { val: digest.realCount || 0, label: 'Important', color: '#ef4444' },
+                        { val: digest.filteredCount || 0, label: 'Filtered', color: '#9ca3af' },
                         { val: (digest.realCount || 0) + (digest.filteredCount || 0), label: 'Total', color: '#60a5fa' },
                     ].map(({ val, label, color }) => (
-                        <div key={label} style={{
-                            flex: 1, textAlign: 'center', padding: '8px 4px',
-                            background: 'rgba(255,255,255,0.03)', borderRadius: '8px',
-                            border: '1px solid rgba(255,255,255,0.06)'
-                        }}>
-                            <div style={{ fontSize: '1.1rem', fontWeight: '800', color }}>{val}</div>
-                            <div style={{ fontSize: '0.6rem', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
+                        <div key={label} className="digest-stat-box">
+                            <div style={{ fontSize: '1.05rem', fontWeight: '800', color }}>{val}</div>
+                            <div style={{ fontSize: '0.6rem', color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
                         </div>
                     ))}
                 </div>
@@ -84,7 +75,7 @@ const DigestToast = ({ digest, onDismiss, onViewAll }) => {
                 {digest.summaryText && (
                     <p style={{
                         margin: '0 0 12px', fontSize: '0.78rem', color: '#94a3b8',
-                        lineHeight: 1.6, fontStyle: 'italic'
+                        lineHeight: 1.55, fontStyle: 'italic', wordBreak: 'break-word'
                     }}>
                         {digest.summaryText}
                     </p>
@@ -98,10 +89,10 @@ const DigestToast = ({ digest, onDismiss, onViewAll }) => {
                             style={{
                                 background: 'none', border: 'none', color: '#a78bfa',
                                 fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer',
-                                padding: '0', display: 'flex', alignItems: 'center', gap: '4px'
+                                padding: '4px 0', display: 'flex', alignItems: 'center', gap: '4px'
                             }}
                         >
-                            {isExpanded ? '▲' : '▼'} {isExpanded ? 'Hide' : 'Show'} key emails
+                            {isExpanded ? '▲' : '▼'} {isExpanded ? 'Hide' : 'Show'} key emails ({digest.topEmails.length})
                         </button>
 
                         <AnimatePresence>
@@ -110,32 +101,35 @@ const DigestToast = ({ digest, onDismiss, onViewAll }) => {
                                     initial={{ height: 0, opacity: 0 }}
                                     animate={{ height: 'auto', opacity: 1 }}
                                     exit={{ height: 0, opacity: 0 }}
-                                    style={{ overflow: 'hidden', marginTop: '8px' }}
+                                    style={{ overflow: 'hidden' }}
                                 >
-                                    {digest.topEmails.map((e, i) => (
-                                        <div key={i} style={{
-                                            padding: '8px 10px', marginBottom: '4px',
-                                            borderRadius: '8px', background: 'rgba(255,255,255,0.03)',
-                                            border: '1px solid rgba(255,255,255,0.06)'
-                                        }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#e5e7eb' }}>{e.sender}</span>
-                                                {e.urgency === 'high' && (
-                                                    <span style={{
-                                                        fontSize: '0.6rem', fontWeight: '800', color: '#ef4444',
-                                                        background: 'rgba(239,68,68,0.12)', padding: '1px 6px',
-                                                        borderRadius: '20px', border: '1px solid rgba(239,68,68,0.3)'
-                                                    }}>HIGH</span>
+                                    <div className="digest-emails-scroll">
+                                        {digest.topEmails.map((e, i) => (
+                                            <div key={i} style={{
+                                                padding: '8px 10px', marginBottom: '6px',
+                                                borderRadius: '8px', background: 'rgba(255,255,255,0.03)',
+                                                border: '1px solid rgba(255,255,255,0.06)'
+                                            }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                                    <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#e5e7eb', wordBreak: 'break-word' }}>{e.sender}</span>
+                                                    {e.urgency === 'high' && (
+                                                        <span style={{
+                                                            fontSize: '0.58rem', fontWeight: '800', color: '#ef4444',
+                                                            background: 'rgba(239,68,68,0.12)', padding: '1px 6px',
+                                                            borderRadius: '20px', border: '1px solid rgba(239,68,68,0.3)',
+                                                            flexShrink: 0
+                                                        }}>HIGH</span>
+                                                    )}
+                                                </div>
+                                                <div style={{ fontSize: '0.72rem', color: '#9ca3af', marginTop: '2px', wordBreak: 'break-word' }}>{e.subject}</div>
+                                                {e.summary && (
+                                                    <div style={{ fontSize: '0.68rem', color: '#6b7280', marginTop: '3px', fontStyle: 'italic', wordBreak: 'break-word' }}>
+                                                        {e.summary}
+                                                    </div>
                                                 )}
                                             </div>
-                                            <div style={{ fontSize: '0.72rem', color: '#6b7280', marginTop: '2px' }}>{e.subject}</div>
-                                            {e.summary && (
-                                                <div style={{ fontSize: '0.68rem', color: '#4b5563', marginTop: '3px', fontStyle: 'italic' }}>
-                                                    {e.summary}
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
+                                        ))}
+                                    </div>
                                 </motion.div>
                             )}
                         </AnimatePresence>
@@ -143,25 +137,16 @@ const DigestToast = ({ digest, onDismiss, onViewAll }) => {
                 )}
 
                 {/* Action buttons */}
-                <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
+                <div className="digest-actions-row">
                     <button
                         onClick={onViewAll}
-                        style={{
-                            flex: 1, padding: '8px 0', borderRadius: '8px',
-                            background: 'linear-gradient(135deg, rgba(167,139,250,0.2), rgba(99,102,241,0.2))',
-                            border: '1px solid rgba(167,139,250,0.3)', color: '#c4b5fd',
-                            fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer'
-                        }}
+                        className="digest-primary-btn"
                     >
-                        Open Smart Inbox
+                        <Inbox size={14} /> Open Smart Inbox
                     </button>
                     <button
                         onClick={onDismiss}
-                        style={{
-                            padding: '8px 16px', borderRadius: '8px',
-                            background: 'transparent', border: '1px solid rgba(255,255,255,0.08)',
-                            color: '#6b7280', fontSize: '0.75rem', fontWeight: '600', cursor: 'pointer'
-                        }}
+                        className="digest-dismiss-btn"
                     >
                         Dismiss
                     </button>
@@ -172,68 +157,63 @@ const DigestToast = ({ digest, onDismiss, onViewAll }) => {
 };
 
 // --- FollowUpToast Component ---
-const FollowUpToast = ({ alert, onDismiss }) => {
+const FollowUpToast = ({ alert, onDismiss, onReview }) => {
     return (
         <motion.div
-            initial={{ opacity: 0, x: 60, scale: 0.95 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 60, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            style={{
-                width: '360px',
-                background: 'rgba(12,12,20,0.97)',
-                backdropFilter: 'blur(20px)',
-                border: '1px solid rgba(245,158,11,0.3)',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(245,158,11,0.1)',
-                pointerEvents: 'all'
-            }}
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            className="digest-toast-card followup-toast-card"
         >
             <div style={{ height: '3px', background: 'linear-gradient(135deg, #f59e0b, #d97706)' }} />
-            <div style={{ padding: '16px 18px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <div className="digest-toast-content">
+                <div className="digest-toast-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '1.2rem' }}>⏰</span>
+                        <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>⏰</span>
                         <div>
                             <div style={{ fontWeight: '800', fontSize: '0.85rem', color: '#f59e0b', letterSpacing: '0.02em' }}>
                                 Follow-Up Alert
                             </div>
-                            <div style={{ fontSize: '0.65rem', color: '#6b7280', marginTop: '1px' }}>
+                            <div style={{ fontSize: '0.65rem', color: '#9ca3af', marginTop: '1px' }}>
                                 Waiting on {alert.recipient}
                             </div>
                         </div>
                     </div>
                     <button
                         onClick={onDismiss}
-                        style={{
-                            background: 'none', border: 'none', color: '#4b5563',
-                            fontSize: '1.1rem', cursor: 'pointer', padding: '2px 6px',
-                            lineHeight: 1, borderRadius: '4px'
-                        }}
+                        className="digest-toast-close-btn"
+                        aria-label="Dismiss alert"
+                        title="Dismiss"
                     >×</button>
                 </div>
 
-                <div style={{ fontSize: '0.8rem', color: '#e5e7eb', marginBottom: '8px', lineHeight: 1.5 }}>
+                <div style={{ fontSize: '0.8rem', color: '#e5e7eb', marginBottom: '8px', lineHeight: 1.5, wordBreak: 'break-word' }}>
                     It's been 24 hours without a reply regarding:
-                    <div style={{ color: '#9ca3af', fontStyle: 'italic', marginTop: '4px' }}>"{alert.subject}"</div>
+                    <div style={{ color: '#9ca3af', fontStyle: 'italic', marginTop: '4px', wordBreak: 'break-word' }}>"{alert.subject}"</div>
                 </div>
 
                 <div style={{ fontSize: '0.75rem', color: '#60a5fa', marginBottom: '14px' }}>
                     I've drafted a follow-up for you in the chat!
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div className="digest-actions-row">
                     <button
-                        onClick={onDismiss} // For now, just dismiss. Orchestrator chat has the real draft
+                        onClick={onReview || onDismiss}
+                        className="digest-primary-btn"
                         style={{
-                            flex: 1, padding: '8px 0', borderRadius: '8px',
-                            background: 'linear-gradient(135deg, rgba(245,158,11,0.2), rgba(217,119,6,0.2))',
-                            border: '1px solid rgba(245,158,11,0.3)', color: '#fcd34d',
-                            fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer'
+                            background: 'linear-gradient(135deg, rgba(245,158,11,0.25), rgba(217,119,6,0.25))',
+                            borderColor: 'rgba(245,158,11,0.4)',
+                            color: '#fcd34d'
                         }}
                     >
                         Review Draft in Chat
+                    </button>
+                    <button
+                        onClick={onDismiss}
+                        className="digest-dismiss-btn"
+                    >
+                        Dismiss
                     </button>
                 </div>
             </div>
@@ -243,13 +223,28 @@ const FollowUpToast = ({ alert, onDismiss }) => {
 
 /**
  * DigestNotification — Global notification manager.
- * Mount once in App.jsx. Listens for socket 'email_digest' events.
- * Also loads missed digests from the API on mount.
+ * Listens for socket 'email_digest' events and loads missed digests from the API.
+ * Suppresses itself on public/marketing landing pages (e.g. /).
+ * Responsively formats for phone and desktop screens.
  */
 const DigestNotification = ({ onOpenInbox }) => {
     const { user } = useAuth();
     const { socket } = useSocket();
+    const location = useLocation();
+    const navigate = useNavigate();
     const [queue, setQueue] = useState([]); // Array of digest payloads to show
+
+    // Do NOT display on the main landing page or public routes
+    const isPublicPage = PUBLIC_ROUTES.includes(location.pathname);
+
+    const handleOpenInbox = useCallback(() => {
+        if (onOpenInbox) {
+            onOpenInbox();
+        } else {
+            navigate('/app?openInbox=true');
+            window.dispatchEvent(new CustomEvent('open_smart_inbox'));
+        }
+    }, [onOpenInbox, navigate]);
 
     const dismissDigest = useCallback((id) => {
         setQueue(prev => prev.filter(d => (d.digestId || d.draftId || d._id) !== id));
@@ -269,7 +264,6 @@ const DigestNotification = ({ onOpenInbox }) => {
         const handleDigest = (data) => {
             console.log('[DigestNotification] Received live digest:', data.slotLabel);
             setQueue(prev => {
-                // Avoid duplicates
                 if (prev.find(d => d.digestId === data.digestId)) return prev;
                 return [...prev, { ...data, type: 'digest' }];
             });
@@ -291,9 +285,9 @@ const DigestNotification = ({ onOpenInbox }) => {
         };
     }, [socket]);
 
-    // On login: load missed digests from API
+    // On login: load missed digests from API only when user is inside the app
     useEffect(() => {
-        if (!user?.token) return;
+        if (!user?.token || isPublicPage) return;
 
         const loadMissedDigests = async () => {
             try {
@@ -323,19 +317,16 @@ const DigestNotification = ({ onOpenInbox }) => {
             }
         };
 
-        // Delay by 3s after login so app settles first
-        const timer = setTimeout(loadMissedDigests, 3000);
+        // Delay by 2.5s after entering the app so UI settles first
+        const timer = setTimeout(loadMissedDigests, 2500);
         return () => clearTimeout(timer);
-    }, [user?.token]);
+    }, [user?.token, isPublicPage]);
 
-    if (queue.length === 0) return null;
+    // Never render on public landing pages or if no items are in queue
+    if (isPublicPage || queue.length === 0) return null;
 
     return (
-        <div style={{
-            position: 'fixed', bottom: '24px', right: '24px',
-            zIndex: 99999, display: 'flex', flexDirection: 'column-reverse', gap: '12px',
-            pointerEvents: 'none', maxHeight: '100vh', overflowY: 'auto', padding: '10px'
-        }}>
+        <div className="digest-notifications-host">
             <AnimatePresence>
                 {queue.map((item) => {
                     if (item.type === 'followup') {
@@ -344,6 +335,10 @@ const DigestNotification = ({ onOpenInbox }) => {
                                 key={item.draftId}
                                 alert={item}
                                 onDismiss={() => dismissDigest(item.draftId)}
+                                onReview={() => {
+                                    dismissDigest(item.draftId);
+                                    handleOpenInbox();
+                                }}
                             />
                         );
                     }
@@ -354,7 +349,7 @@ const DigestNotification = ({ onOpenInbox }) => {
                             onDismiss={() => dismissDigest(item.digestId || item._id)}
                             onViewAll={() => {
                                 dismissDigest(item.digestId || item._id);
-                                if (onOpenInbox) onOpenInbox();
+                                handleOpenInbox();
                             }}
                         />
                     );

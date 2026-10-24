@@ -660,6 +660,74 @@
 }
 
 /* ------------------------------------------------ */
+/* SMART INBOX MINIMAL WIDGET                       */
+/* ------------------------------------------------ */
+
+.smart-inbox-wrapper {
+  position: absolute;
+  top: 66px;
+  right: 20px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.smart-inbox-toggle {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(17, 17, 17, 0.1);
+  color: var(--nuro-black, #111111);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  padding: 0;
+  outline: none;
+}
+
+.smart-inbox-toggle:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(24, 72, 122, 0.12), 0 2px 4px rgba(0, 0, 0, 0.06);
+  border-color: rgba(24, 72, 122, 0.3);
+  background: #ffffff;
+}
+
+.smart-inbox-toggle.active {
+  background: var(--nuro-pale-blue, #E2ECF6);
+  border-color: var(--nuro-soft-blue, #9EBDDC);
+  box-shadow: 0 0 0 3px rgba(24, 72, 122, 0.14);
+}
+
+.smart-inbox-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--nuro-deep-blue, #18487A);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--nuro-cream, #F7F3EA);
+  box-shadow: 0 2px 6px rgba(24, 72, 122, 0.35);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------ */
 /* MOBILE RESPONSIVE ORCHESTRATOR                  */
 /* ------------------------------------------------ */
 
@@ -771,8 +839,23 @@
 
 
   .smart-inbox-wrapper {
-    top: 60px !important;
-    right: 10px !important;
+    top: 62px !important;
+    right: 12px !important;
+  }
+
+  .smart-inbox-toggle {
+    width: 36px !important;
+    height: 36px !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
+  }
+
+  .smart-inbox-badge {
+    min-width: 16px !important;
+    height: 16px !important;
+    font-size: 0.6rem !important;
+    top: -3px !important;
+    right: -3px !important;
+    border-width: 1.5px !important;
   }
 
   .smart-inbox-panel {

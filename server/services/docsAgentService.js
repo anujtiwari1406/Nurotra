@@ -45,7 +45,12 @@ const docsAgentService = {
         // prompt ensures the Vision AI extraction and content generation ground on the
         // user's actual request + image data.
         const hasImageFiles = (uploadedFiles || []).some(f => f.mimetype && f.mimetype.startsWith('image/'));
-        const activePrompt = hasImageFiles ? prompt : (description || prompt);
+        let activePrompt = hasImageFiles ? prompt : (description || prompt);
+        // Preserve educational/lecture context if user's missionPrompt specified it but task description simplified it
+        const hasEducationalKeywords = /\b(lecture|teach(ing)?|classroom|student|curriculum|pedagogy)\b/i.test(prompt || "");
+        if (hasEducationalKeywords && !/\b(lecture|teach(ing)?|classroom|student)\b/i.test(activePrompt)) {
+            activePrompt = `${activePrompt} (Format: In-depth University Lecture)`;
+        }
 
         // Idempotency check: if a document already exists for this execution step, reuse it
         if (idempotencyKey) {
@@ -242,7 +247,8 @@ const docsAgentService = {
             if (sendLiveLog) sendLiveLog("Analyzing mission intent and document classification...");
             
             // Use intentData passed from NOO (which contains the merged partial_intent/galgotias_metadata) if available
-            const intentData = taskData.intentData || await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext, currentDoc);
+            const hasValidIntent = taskData.intentData && (taskData.intentData.topic || taskData.intentData.output_format || taskData.intentData.client_context || taskData.intentData.academic_level);
+            const intentData = hasValidIntent ? taskData.intentData : await intentAnalyzer.analyzeIntent(prompt, history, multimediaBrief, temporalContext, memory, relationshipContext, currentDoc);
             
             // [CRITICAL FIX]: If currentDoc exists, we MUST force this to be a revision so that structurePlanner bypasses length limits
             if (currentDoc) {
@@ -271,8 +277,9 @@ const docsAgentService = {
             }
 
             // Enforce Galgotias Active Learning Lecture Template whenever lecture or galgotias is mentioned
-            if (/\b(galgotias|lecture|teaching|classroom|session)\b/i.test(combinedPrompt)) {
+            if (/\b(galgotias|lecture|teaching|classroom|session)\b/i.test(combinedPrompt) || intentData.client_context === 'Galgotias') {
                 intentData.client_context = 'Galgotias';
+                intentData.academic_level = intentData.academic_level || 'University';
                 if (!intentData.galgotias_metadata) {
                     intentData.galgotias_metadata = {
                         course_code: "CSE301",

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config';
@@ -7,6 +8,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const SmartInboxWidget = () => {
     const { user } = useAuth();
+    const location = useLocation();
+    const navigate = useNavigate();
     const [isOpen, setIsOpen] = useState(false);
     const [emails, setEmails] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -15,6 +18,42 @@ const SmartInboxWidget = () => {
     const [selectedEmail, setSelectedEmail] = useState(null);
     const [draftText, setDraftText] = useState('');
     const [draftLoading, setDraftLoading] = useState(false);
+
+    // Auto-open if query param ?openInbox=true is present or via custom event
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        if (params.get('openInbox') === 'true') {
+            setIsOpen(true);
+        }
+
+        const handleCustomOpen = () => {
+            setIsOpen(true);
+        };
+
+        window.addEventListener('open_smart_inbox', handleCustomOpen);
+        return () => {
+            window.removeEventListener('open_smart_inbox', handleCustomOpen);
+        };
+    }, [location.search]);
+
+    const handleClose = useCallback(() => {
+        setIsOpen(false);
+        const params = new URLSearchParams(location.search);
+        if (params.get('openInbox') === 'true') {
+            params.delete('openInbox');
+            const newSearch = params.toString();
+            navigate({
+                pathname: location.pathname,
+                search: newSearch ? `?${newSearch}` : ''
+            }, { replace: true });
+        }
+    }, [location, navigate]);
+
+    useEffect(() => {
+        if (user?.token) {
+            fetchInbox();
+        }
+    }, [user?.token]);
 
     useEffect(() => {
         if (isOpen && user?.token) {
@@ -78,22 +117,27 @@ const SmartInboxWidget = () => {
     };
 
     return (
-        <div className="smart-inbox-wrapper" style={{ position: 'absolute', top: '60px', right: '20px', zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-            {/* Toggle Button */}
-            <button 
-                className="smart-inbox-toggle"
+        <div className="smart-inbox-wrapper">
+            {/* Minimal Toggle Button */}
+            <motion.button 
+                className={`smart-inbox-toggle ${isOpen ? 'active' : ''}`}
                 onClick={() => setIsOpen(!isOpen)}
-                style={{
-                    background: 'var(--nuro-white, #FFFFFF)', backdropFilter: 'blur(10px)',
-                    border: '1px solid rgba(17, 17, 17, 0.1)', color: 'var(--nuro-black, #111111)',
-                    padding: '8px 16px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '8px',
-                    cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', transition: 'all 0.2s',
-                    fontWeight: 600, fontSize: '0.9rem'
-                }}
+                whileHover={{ scale: 1.06 }}
+                whileTap={{ scale: 0.94 }}
+                title={emails.length > 0 ? `Smart Inbox (${emails.length} pending)` : "Smart Inbox"}
+                aria-label={isOpen ? "Close Smart Inbox" : "Open Smart Inbox"}
             >
-                <Inbox size={16} color="var(--nuro-deep-blue, #18487A)" />
-                Smart Inbox {emails.length > 0 && <span style={{ background: 'var(--nuro-deep-blue, #18487A)', color: 'white', padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem' }}>{emails.length}</span>}
-            </button>
+                {isOpen ? (
+                    <X size={18} color="var(--nuro-deep-blue, #18487A)" />
+                ) : (
+                    <Inbox size={18} color="var(--nuro-deep-blue, #18487A)" />
+                )}
+                {!isOpen && emails.length > 0 && (
+                    <span className="smart-inbox-badge">
+                        {emails.length > 99 ? '99+' : emails.length}
+                    </span>
+                )}
+            </motion.button>
 
             {/* Widget Panel */}
             <AnimatePresence>
@@ -116,7 +160,7 @@ const SmartInboxWidget = () => {
                             <div style={{ fontWeight: 600, color: 'var(--nuro-black, #111111)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <Inbox size={16} color="var(--nuro-deep-blue, #18487A)" /> Pending Actions
                             </div>
-                            <button onClick={() => setIsOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--nuro-warm-gray, #6B665F)', cursor: 'pointer' }}><X size={16} /></button>
+                            <button onClick={handleClose} aria-label="Close Smart Inbox" style={{ background: 'none', border: 'none', color: 'var(--nuro-warm-gray, #6B665F)', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '6px' }}><X size={18} /></button>
                         </div>
 
                         <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>

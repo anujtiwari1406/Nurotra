@@ -8,7 +8,7 @@ const { getStructureTemplate } = require("./documentStructureMap");
 const getSystemPrompt = (intentData, sourceContent) => {
     const isPPT = intentData?.output_format === 'ppt' || intentData?.output_format === 'presentation';
     const isExcel = intentData?.output_format === 'excel' || intentData?.output_format === 'xlsx';
-    const isAcademic = !!intentData?.academic_level;
+    const isAcademic = !!intentData?.academic_level || intentData?.client_context === 'Galgotias';
     const docTemplate = getStructureTemplate(intentData?.topic || "", intentData?.client_context || "");
     
     if (isExcel) {

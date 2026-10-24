@@ -815,7 +815,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   }, [user]);
 
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search);
+    const searchStr = window.location.search || (window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '');
+    const searchParams = new URLSearchParams(searchStr);
     if (searchParams.get('slack_connected') === 'true') {
       setIsSlackConnected(true);
       localStorage.setItem('nurotra_slack_linked', 'true');
@@ -1264,6 +1265,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
     let currentChatId = activeChatId;
 
     try {
+      const intentController = new AbortController();
+      const intentTimeoutId = setTimeout(() => intentController.abort(), 12000);
       const intentRes = await fetch(`${API_BASE_URL}/api/orchestrator/intent`, {
         method: 'POST',
         headers: {
@@ -1276,8 +1279,10 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           chatId: currentChatId,
           hasAttachments: attachments.length > 0,
           attachmentTypes: attachments.map(f => f.type)
-        })
+        }),
+        signal: intentController.signal
       });
+      clearTimeout(intentTimeoutId);
 
       if (intentRes.ok) {
         guardDecision = await intentRes.json();

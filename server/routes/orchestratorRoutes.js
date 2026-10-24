@@ -115,7 +115,7 @@ Output MUST be a valid JSON object matching this schema perfectly:
             ],
             response_format: { type: "json_object" },
             temperature: 0.1
-        });
+        }, { timeout: 15000 });
 
         const result = JSON.parse(response.choices[0].message.content);
 

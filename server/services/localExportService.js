@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
 const imageService = require('./imageService');
+const { shortenTitleForSlide } = require('./cloudExportService');
 
 /**
  * Robustly fetches an image and returns it as a Base64 string for embedding.
@@ -460,10 +461,13 @@ const savePPT = async (data, fullPath, safeWriteBuffer) => {
                     slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: '100%', h: '100%', fill: 'FFFFFF' });
                     slide.addShape(pres.ShapeType.rect, { x: 0, y: '45%', w: '100%', h: 0.1, fill: accent });
 
-                    slide.addText(String(s.title || "PRESENTATION").toUpperCase(), {
+                    const coverTitle = await shortenTitleForSlide(s.title || "PRESENTATION");
+
+                    slide.addText(String(coverTitle).toUpperCase(), {
                         x: 0, y: '30%', w: '100%',
-                        fontSize: 48, bold: true, color: accent,
-                        fontFace: theme.headingFont, align: 'center', valign: 'middle'
+                        fontSize: coverTitle.length > 35 ? 36 : 48, bold: true, color: accent,
+                        fontFace: theme.headingFont, align: 'center', valign: 'middle',
+                        shrinkText: true, wrap: true
                     });
 
                     slide.addText("NUROTRA INTELLIGENCE SUITE", {
