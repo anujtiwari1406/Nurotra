@@ -66,9 +66,16 @@ const docsAgentService = {
             // [NEW] Ingest Shared Context from Orchestrator
             let orchestrationContext = "";
             if (context && context.outputs) {
-                orchestrationContext = "\n### ORCHESTRATION TEAM OUTPUTS (SHARED CONTEXT):\n";
+                orchestrationContext = "\n### ORCHESTRATION TEAM OUTPUTS (SHARED CONTEXT & REAL RETRIEVED DATA):\n";
                 Object.entries(context.outputs).forEach(([stepKey, stepData]) => {
-                    orchestrationContext += `[TEAM_${stepKey.toUpperCase()} RESULT]:\n${JSON.stringify(stepData)}\n\n`;
+                    orchestrationContext += `[TEAM_${stepKey.toUpperCase()} RESULT]:\n`;
+                    if (stepData?.data?.answer || stepData?.data?.extractedText) {
+                        const directText = stepData.data.answer || stepData.data.extractedText;
+                        const src = stepData.metadata?.source || 'Verified External Integration';
+                        orchestrationContext += `--- BEGIN VERIFIED RETRIEVED DATA (${src}) ---\n${directText}\n--- END VERIFIED RETRIEVED DATA ---\n\n`;
+                    } else {
+                        orchestrationContext += `${JSON.stringify(stepData, null, 2)}\n\n`;
+                    }
                 });
             }
             // 0. Auto-Grounding (Resource Engine)
