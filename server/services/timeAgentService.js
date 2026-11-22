@@ -318,8 +318,8 @@ User Message: "${prompt}"
     // ───────────────────────────────────────────────────────────────────────
 
     if (!data.hasDeadline) {
-        // [FIX]: If it's a communication task, quick edit, OR document/spreadsheet/presentation creation request, don't demand a deadline. Assume "now".
-        if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft|create|generate|make|build|excel|xlsx|word|docx|ppt|pptx|spreadsheet|presentation|report|dashboard|website|html)\b/i.test(prompt)) {
+        // [FIX]: If it's a communication task, quick edit, search/fetch, OR document/spreadsheet/presentation creation request, don't demand a deadline. Assume "now".
+        if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft|create|generate|make|build|excel|xlsx|word|docx|ppt|pptx|spreadsheet|presentation|report|dashboard|website|html|search|find|fetch|lookup|look\s*up|check|query|slack|drive)\b/i.test(prompt)) {
             return { action: "continue" };
         }
         return { 

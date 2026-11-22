@@ -819,8 +819,9 @@ const renderSlideByLayout = (slide, slideData, themeData) => {
         case 'TITLE_COVER':
             slide.addText(title || "Presentation", {
                 x: 0, y: 3.5, w: '100%', h: 1.5,
-                fontSize: 48, bold: true, color: primaryColor,
-                align: 'center', fontFace: fontHeader
+                fontSize: (title && title.length > 40) ? 32 : 48, bold: true, color: primaryColor,
+                align: 'center', fontFace: fontHeader,
+                shrinkText: true, wrap: true
             });
             if (slideData.subtitle) {
                 slide.addText(slideData.subtitle, {

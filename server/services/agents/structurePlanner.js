@@ -15,7 +15,7 @@ const generateStructure = async (prompt, intentData, classificationData, sourceC
         [TEMPORAL CONTEXT]:
         ${temporalContext || "No specific temporal context provided."}
 
-        CRITICAL MISSION: You are a professional researcher. You MUST consult the attached PDF files to find the REAL name of the novel, the ACTUAL names of all characters, and the REAL plot details.
+        CRITICAL MISSION: You are a professional researcher and document architect. If [SOURCE CONTENT] contains verified data, performance updates, or metrics from Slack, Google Drive, or integrations, you MUST plan document sections specifically covering those actual findings, metrics, and updates (e.g. Executive Performance, Revenue & Growth Metrics, User Acquisition, Budget Allocation).
         
         STRICT RULES:
         1. NO BRACKETS OR PLACEHOLDERS: Never output generic descriptions like "Description of the incident" or "Definition of greenwashing". You MUST use your expert knowledge to write the ACTUAL content and specific titles.

@@ -8,7 +8,7 @@ const { getStructureTemplate } = require("./documentStructureMap");
 const getSystemPrompt = (intentData, sourceContent) => {
     const isPPT = intentData?.output_format === 'ppt' || intentData?.output_format === 'presentation';
     const isExcel = intentData?.output_format === 'excel' || intentData?.output_format === 'xlsx';
-    const isAcademic = !!intentData?.academic_level;
+    const isAcademic = !!intentData?.academic_level || intentData?.client_context === 'Galgotias';
     const docTemplate = getStructureTemplate(intentData?.topic || "", intentData?.client_context || "");
     
     if (isExcel) {
@@ -58,6 +58,10 @@ const getSystemPrompt = (intentData, sourceContent) => {
         3. GOLDEN RATIO (CRITICAL): You MUST balance the report with Tables and Images to make it professional.
            - Whenever there is data, statistics, or comparisons to be made, you MUST include a "table" object containing "headers" (array of strings) and "rows" (array of arrays of strings). Do this for at least 1-2 sections.
            - To make the report visually engaging, credible, and rich, you MUST include an "image_query" for section 1 (the overview) and at least 2-3 additional key sections. Provide a clean, highly specific 2-4 word search keyword (e.g. "Indian Parliament Architecture", "Lok Sabha Hall New Delhi", "Constitution Hall India"). Do NOT output synthetic AI URLs.
+        4. CRITICAL DATA GROUNDING & ZERO HALLUCINATION (MANDATORY):
+           - If [SOURCE MATERIAL] contains verified data, metrics, financial numbers, user counts, performance updates, dates, or allocation codes (e.g. from Slack, Google Drive, or Orchestration Team Outputs), you MUST strictly incorporate those EXACT numbers and details into the report text, executive summary, and tables.
+           - DO NOT invent synthetic, rounded, or conflicting replacement numbers (e.g., if the source specifies $1,420,000 revenue or 45,200 active users, you MUST use those exact figures, NOT $450,000 or 1,200).
+           - Structure tables directly around the real metrics provided in the source material.
         
         Output Strictly JSON containing a "title" string and a "slides" array:
         - "title": A precise, descriptive, executive-grade document title matching the topic (e.g., "Majnu ka Tila: Cultural Heritage & Urban Ecology" or "Comprehensive Assessment of Majnu ka Tila"). Never use generic titles like "New Document" or "Report".

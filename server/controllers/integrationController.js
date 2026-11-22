@@ -82,7 +82,7 @@ exports.callbackGmail = async (req, res) => {
 
         // Redirect back to frontend
         const clientUrl = getClientUrl();
-        res.redirect(`${clientUrl}/?gmail_connected=true`);
+        res.redirect(`${clientUrl}/#/app?gmail_connected=true`);
     } catch (error) {
         const fs = require('fs');
         const logPath = 'c:\\Users\\hp\\OneDrive\\Desktop\\Nurotra\\server\\gmail_debug.log';
@@ -297,7 +297,7 @@ exports.callbackSlack = async (req, res) => {
     if (slackError) {
         console.error(`[SlackCallback] Slack denied access: ${slackError}`);
         const clientUrl = getClientUrl();
-        return res.redirect(`${clientUrl}/?slack_error=${slackError}`);
+        return res.redirect(`${clientUrl}/#/app?slack_error=${slackError}`);
     }
 
     if (!code || !userId) {
@@ -343,7 +343,7 @@ exports.callbackSlack = async (req, res) => {
         });
 
         const clientUrl = getClientUrl();
-        res.redirect(`${clientUrl}/?slack_connected=true`);
+        res.redirect(`${clientUrl}/#/app?slack_connected=true`);
     } catch (error) {
         console.error("[SlackCallback] Error:", error.message);
         res.status(500).send("Slack authentication failed. Please try again.");

@@ -41,6 +41,10 @@ const userWantsDocument = (prompt) => {
  */
 const isPureCommMission = (prompt) => {
     const lower = prompt.toLowerCase();
+    // Search and data retrieval queries are NOT pure communication missions
+    if (/\b(search|find|fetch|lookup|look\s*up|query|slack)\b/i.test(lower)) {
+        return false;
+    }
     const hasComm = PURE_COMM_SIGNALS.some(kw => lower.includes(kw));
     const hasDocCreate = userWantsDocument(lower);
     return hasComm && !hasDocCreate;
@@ -83,12 +87,17 @@ ABSOLUTE RULES — NEVER VIOLATE THESE:
    - DO NOT add docs_agent, action_agent, or any other agent unless they are independently and explicitly requested.
    - Example: "Schedule a Google Meet and send an email" → 1 task: communication_agent. That is all.
 
-4. WEB SEARCH RULE:
+4. SLACK & DATA RETRIEVAL RULE:
+   - If the user asks to search Slack, fetch messages from Slack, or pull data from Slack or Google Drive, add an "action_agent" task.
+   - Action name: "Fetch Slack Data" (or "Fetch Data"), with description specifying the query and platform so the data fetching engine triggers.
+
+5. WEB SEARCH RULE:
    - ONLY add an "action_agent" task if the user says "search", "browse", "look up", "find online", or "research" something.
    - A meeting about a topic does NOT require a web search.
 
-5. MINIMUM TASKS:
+6. MINIMUM TASKS:
    - For pure communication requests: 1 task only.
+   - For data fetch/slack requests: 1 task (action_agent).
    - For document-only requests: 1-2 tasks (docs_agent, optionally action_agent for research IF asked).
    - Never pad with unnecessary steps.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -165,6 +174,10 @@ User Prompt: "${prompt}"`;
                     { step: 1, action: "Research & Synthesis", description: `Research the topic "${prompt}" and gather detailed context.`, suggested_agent: "action_agent", is_delayed: false },
                     { step: 2, action: "Professional Drafting", description: `Using the research from Step 1, create a comprehensive ${contextIntent.docType || 'document'} on ${prompt}.`, suggested_agent: "docs_agent", is_delayed: false },
                 ];
+            } else if (/\b(slack|fetch|search|find|lookup|query)\b/i.test(prompt)) {
+                tasks = [
+                    { step: 1, action: "Fetch Slack Data", description: `Search Slack and fetch relevant data for: ${prompt}`, suggested_agent: "action_agent", is_delayed: false }
+                ];
             } else {
                 tasks = [
                     { step: 1, action: "Analyze Request", description: "Process the core request autonomously.", suggested_agent: "communication_agent", is_delayed: false }
@@ -175,7 +188,11 @@ User Prompt: "${prompt}"`;
         return tasks;
     } catch (error) {
         console.error("[Orchestrator] LLM Breakdown failed:", error);
-        // On error, default to a safe comm-only task rather than a docs task
+        if (/\b(slack|fetch|search|find|lookup|query)\b/i.test(prompt)) {
+            return [
+                { step: 1, action: "Fetch Slack Data", description: `Search Slack and fetch relevant data for: ${prompt}`, suggested_agent: "action_agent", is_delayed: false }
+            ];
+        }
         return [
             { step: 1, action: "Execute Request", description: prompt, suggested_agent: "communication_agent", is_delayed: false }
         ];
@@ -188,6 +205,8 @@ const synthesizeFinalResult = async (prompt, outputs) => {
         for (const [k, v] of Object.entries(outputs || {})) {
             cleanOutputs[k] = {
                 success: v?.success,
+                message: v?.message,
+                data: v?.data?.answer || v?.data?.extractedText || v?.data,
                 fileName: v?.fileName || v?.document?.name,
                 type: v?.type,
                 title: v?.document?.name || v?.fileName
