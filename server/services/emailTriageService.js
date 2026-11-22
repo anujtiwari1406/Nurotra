@@ -10,19 +10,97 @@ const getOpenAI = () => {
     return _openai;
 };
 
+// ─── Brand & Social Domain Denylist ─────────────────────────────────────────
+const SOCIAL_AND_BRAND_DOMAINS = [
+    // Social & Professional Networks
+    "linkedin.com", "facebookmail.com", "facebook.com", "instagram.com", "twitter.com", "x.com",
+    "tiktok.com", "pinterest.com", "snapchat.com", "redditmail.com", "reddit.com", "quora.com",
+    "discordapp.com", "discord.com", "slack.com", "threads.net", "youtube.com", "medium.com", "substack.com",
+
+    // Developer & SaaS Tooling (Automated notifications)
+    "github.com", "gitlab.com", "bitbucket.org", "atlassian.net", "jira.com", "trello.com",
+    "notion.so", "figma.com", "canva.com", "loom.com", "miro.com", "zoom.us", "sentry.io",
+    "pagerduty.com", "datadoghq.com", "vercel.com", "netlify.com", "heroku.com", "cloudflare.com",
+
+    // E-Commerce, Retail & Marketplaces
+    "amazon.com", "amazon.in", "flipkart.com", "myntra.com", "ajio.com", "meesho.com",
+    "walmart.com", "ebay.com", "aliexpress.com", "target.com", "bestbuy.com", "apple.com",
+
+    // Food, Delivery, Transport & Travel
+    "swiggy.in", "zomato.com", "uber.com", "ola.com", "zepto.co", "blinkit.com", "instamart.in",
+    "dominos.com", "doordash.com", "grubhub.com", "postmates.com", "deliveroo.com", "lyft.com",
+    "makemytrip.com", "goibibo.com", "irctc.co.in", "airbnb.com", "booking.com", "expedia.com",
+
+    // Streaming, Entertainment & Media
+    "netflix.com", "spotify.com", "hotstar.com", "primevideo.com", "disneyplus.com", "hulu.com", "bookmyshow.com",
+
+    // Financial, Wallets, Billing & Payment Gateways
+    "stripe.com", "paypal.com", "razorpay.com", "paytm.com", "phonepe.com", "cred.club", "billdesk.com",
+
+    // Marketing & Bulk Email Service Providers (ESPs) / CRMs
+    "mailchimp.com", "sendgrid.net", "sendinblue.com", "brevo.com", "hubspot.com", "mandrillapp.com",
+    "mailgun.org", "intercom-mail.com", "zendesk.com", "freshdesk.com", "constantcontact.com",
+    "klaviyo.com", "convertkit.com", "activecampaign.com", "mailerlite.com", "salesforce.com"
+];
+
+function isSocialOrBrandDomain(emailStr) {
+    if (!emailStr || typeof emailStr !== "string") return false;
+    const lower = emailStr.toLowerCase().trim();
+    return SOCIAL_AND_BRAND_DOMAINS.some(d => 
+        lower === d || 
+        lower.endsWith(`.${d}`) || 
+        lower.endsWith(`@${d}`) || 
+        lower.includes(`@${d}`) ||
+        lower.includes(`.${d}`)
+    );
+}
+
 // ─── Heuristic noise patterns (zero-token pre-filter) ──────────────────────
 const NOISE_SENDER_PATTERNS = [
-    /noreply/i, /no-reply/i, /donotreply/i, /mailer-daemon/i,
+    /noreply/i, /no-reply/i, /donotreply/i, /do-not-reply/i, /mailer-daemon/i,
     /notifications?@/i, /newsletter@/i, /updates?@/i, /automated@/i,
-    /bounce@/i, /postmaster@/i
+    /bounce@/i, /postmaster@/i, /invitations?(-noreply)?@/i, /messages?-noreply@/i,
+    /hit-reply@/i, /jobalerts?(-noreply)?@/i, /member(s)?@/i, /billing@/i,
+    /invoice@/i, /receipts?@/i, /orders?@/i, /support@/i, /marketing@/i,
+    /promotions?@/i, /system@/i, /security@/i, /team@/i,
+    /announcements?@/i, /news@/i, /alerts?@/i, /info@/i
+];
+
+const NOISE_SENDER_NAME_PATTERNS = [
+    /via\s+(linkedin|instagram|twitter|facebook|github|slack|zoom)/i,
+    /\b(linkedin|instagram|facebook|twitter|youtube|tiktok|pinterest)\b/i,
+    /\b(newsletter|digest|bulletin)\b/i,
+    /\bteam\b/i,
+    /\b(support|customer care|help desk|notifications?)\b/i,
+    /\b(no[- ]reply|do not reply)\b/i
 ];
 
 const NOISE_SUBJECT_PATTERNS = [
+    // Social network actions & connection requests
+    /wants to connect/i,
+    /invitation to connect/i,
+    /connection request/i,
+    /invited you to (join|connect|view)/i,
+    /unread messages? from/i,
+    /people you may know/i,
+    /who viewed your profile/i,
+    /appears in search/i,
+    /job alert/i,
+    /jobs you may be interested in/i,
+    /start a conversation with/i,
+    /congratulate .* on/i,
+    /new follower/i,
+    /tagged you/i,
+    /mentioned you/i,
+    /sent you a direct message/i,
+
+    // Automated transactional, security & newsletters
     /\[newsletter\]/i, /unsubscribe/i, /\d+%\s*off/i, /your receipt/i,
     /order confirm/i, /transaction id/i, /verify your email/i,
     /you have a new notification/i, /weekly digest/i, /monthly digest/i,
     /alert:/i, /auto-generated/i, /do not reply/i, /security alert/i,
-    /password reset/i, /account summary/i, /invoice #/i
+    /password reset/i, /account summary/i, /invoice #/i, /statement for/i,
+    /otp|one-time password/i, /login verification/i
 ];
 
 const PROMO_SUBJECT_PATTERNS = [
@@ -35,24 +113,66 @@ const PROMO_SUBJECT_PATTERNS = [
  * Returns { category, priority, requiredAction, urgency, method: 'heuristic' } or null if ambiguous.
  */
 function heuristicClassify(email) {
-    const { sender = "", senderEmail = "", subject = "" } = email;
+    const { sender = "", senderEmail = "", subject = "", labelIds = [], hasUnsubscribe = false, fromRaw = "" } = email;
 
-    // Check sender domain for obvious noise
+    // 1. Gmail System Labels
+    if (Array.isArray(labelIds) && labelIds.length > 0) {
+        if (labelIds.includes("CATEGORY_SOCIAL")) {
+            return { category: "notification", priority: 5, summary: "Social network notification", requiredAction: "archive", urgency: "none", method: "heuristic" };
+        }
+        if (labelIds.includes("CATEGORY_PROMOTIONS")) {
+            return { category: "promotional", priority: 5, summary: "Promotional or marketing email", requiredAction: "archive", urgency: "none", method: "heuristic" };
+        }
+        if (labelIds.includes("CATEGORY_UPDATES")) {
+            return { category: "notification", priority: 5, summary: "Automated update or transactional notification", requiredAction: "archive", urgency: "none", method: "heuristic" };
+        }
+        if (labelIds.includes("CATEGORY_FORUMS")) {
+            return { category: "newsletter", priority: 5, summary: "Forum or group discussion update", requiredAction: "archive", urgency: "none", method: "heuristic" };
+        }
+        if (labelIds.includes("SPAM")) {
+            return { category: "spam", priority: 0, summary: "Spam email", requiredAction: "archive", urgency: "none", method: "heuristic" };
+        }
+    }
+
+    // 2. Unsubscribe / Bulk Mailing List Headers
+    if (hasUnsubscribe) {
+        return { category: "newsletter", priority: 5, summary: "Subscription or mailing list email", requiredAction: "archive", urgency: "none", method: "heuristic" };
+    }
+
+    // 3. Known Social and Brand Domains (e.g. LinkedIn, Instagram, Amazon, etc.)
+    if (isSocialOrBrandDomain(senderEmail) || isSocialOrBrandDomain(sender)) {
+        const isSocial = /linkedin|instagram|facebook|twitter|tiktok|pinterest|reddit|quora/i.test(senderEmail);
+        return {
+            category: isSocial ? "notification" : "promotional",
+            priority: 5,
+            summary: `Automated platform message from ${sender || senderEmail}`,
+            requiredAction: "archive",
+            urgency: "none",
+            method: "heuristic"
+        };
+    }
+
+    // 4. Sender address contains automated prefix/suffix
     const isNoiseSender = NOISE_SENDER_PATTERNS.some(p => p.test(senderEmail) || p.test(sender));
     if (isNoiseSender) {
         return { category: "notification", priority: 5, summary: "Automated notification email", requiredAction: "archive", urgency: "none", method: "heuristic" };
     }
 
-    // Check subject for promotional patterns
+    // 5. Sender Name indicates platform notification (e.g. "Rachayeta D. via LinkedIn", "Team Spotify")
+    if (NOISE_SENDER_NAME_PATTERNS.some(p => p.test(sender) || (fromRaw && p.test(fromRaw)))) {
+        return { category: "notification", priority: 5, summary: `Platform notification from ${sender}`, requiredAction: "archive", urgency: "none", method: "heuristic" };
+    }
+
+    // 6. Subject indicates promotional pattern
     const isPromo = PROMO_SUBJECT_PATTERNS.some(p => p.test(subject));
     if (isPromo) {
         return { category: "promotional", priority: 10, summary: "Promotional or marketing email", requiredAction: "archive", urgency: "none", method: "heuristic" };
     }
 
-    // Check subject for newsletter/notification patterns
+    // 7. Subject indicates social invite, connection request, or noise
     const isNoise = NOISE_SUBJECT_PATTERNS.some(p => p.test(subject));
     if (isNoise) {
-        return { category: "newsletter", priority: 8, summary: "Newsletter or automated digest", requiredAction: "archive", urgency: "none", method: "heuristic" };
+        return { category: "notification", priority: 5, summary: subject || "Automated notification", requiredAction: "archive", urgency: "none", method: "heuristic" };
     }
 
     // Ambiguous — needs AI
@@ -71,26 +191,36 @@ async function aiClassifyBatch(emails) {
         `[${i}] FROM: ${e.sender} <${e.senderEmail}> | SUBJECT: ${e.subject} | PREVIEW: ${e.snippet?.substring(0, 120) || ""}` 
     ).join("\n");
 
-    const prompt = `You are an email triage AI. Classify each email below as one of: real, newsletter, notification, promotional, spam.
+    const prompt = `You are a strict email triage AI. Classify each email below into EXACTLY one category: real, newsletter, notification, promotional, spam.
 
-"real" = a genuine email from a human requiring attention (colleague, client, friend, recruiter, etc.)
-"newsletter" = subscription content, blog updates, digests
-"notification" = automated system/app notifications, alerts, receipts
-"promotional" = marketing, sales, offers
-"spam" = unsolicited junk
+CRITICAL RULES FOR "real":
+- "real" is STRICTLY AND ONLY for personal 1-to-1 emails sent directly by a genuine individual human being from their own personal or work email address (colleague, client, partner, student, friend) directly to the user.
+- "real" MUST NEVER be assigned to:
+  * ANY social network notification or invite (LinkedIn, Instagram, Facebook, Twitter, GitHub, etc.), EVEN IF it contains a person's name (e.g. "Rachayeta D. wants to connect on LinkedIn", "Connection request from Manav Tyagi", "New message from Stuti on LinkedIn"). These are ALWAYS "notification".
+  * ANY brand, company, e-commerce, or subscription email (Amazon, Uber, Swiggy, Netflix, Canva, Notion, etc.).
+  * ANY automated receipt, OTP, system alert, job alert, or confirmation.
 
-For each classified as "real", also assign:
-- priority: 0-100 (100 = extremely urgent from important person)
-- summary: one short sentence describing what the email is about
+CATEGORIES:
+- "real": Direct personal human-to-human email requiring human attention.
+- "notification": Automated app/platform notifications, social media invites/connection requests, alerts, receipts, OTPs.
+- "newsletter": Subscriptions, blogs, digests, company bulletins.
+- "promotional": Marketing, deals, discounts, brand campaigns, commercial offers.
+- "spam": Unsolicited mass junk or phishing.
+
+For each email classified as "real", also assign:
+- priority: 0-100 (100 = urgent from VIP/client/boss)
+- summary: one short sentence describing the human's message
 - requiredAction: "reply" | "review" | "archive" | "none"
 - urgency: "high" | "medium" | "low"
+
+For non-real emails, set priority: 5, requiredAction: "archive", urgency: "none".
 
 Respond with ONLY a valid JSON array. One object per email, index matching the input [0], [1], etc.
 
 Format:
 [
-  { "index": 0, "category": "real", "priority": 75, "summary": "Meeting invite from John", "requiredAction": "reply", "urgency": "high" },
-  { "index": 1, "category": "newsletter", "priority": 5, "summary": "Weekly digest", "requiredAction": "archive", "urgency": "none" }
+  { "index": 0, "category": "notification", "priority": 5, "summary": "LinkedIn connection request from Rachayeta D.", "requiredAction": "archive", "urgency": "none" },
+  { "index": 1, "category": "real", "priority": 80, "summary": "Client Sarah asking for project timeline update", "requiredAction": "reply", "urgency": "high" }
 ]
 
 Emails to classify:
@@ -111,12 +241,12 @@ ${emailList}`;
         return arr;
     } catch (err) {
         console.error("[emailTriageService] AI batch classify failed:", err.message);
-        // Return fallback classifications
+        // Safe fallback: do NOT mark as "real" to avoid spam/noise pollution
         return emails.map((_, i) => ({
             index: i,
-            category: "real",
-            priority: 30,
-            summary: "Unclassified email",
+            category: "unclassified",
+            priority: 10,
+            summary: "Unclassified email (classification deferred)",
             requiredAction: "review",
             urgency: "low"
         }));
@@ -177,9 +307,9 @@ async function classifyAndStore(userId, rawEmails) {
 
     for (const { email, classification } of allClassified) {
         try {
-            // Contact matching — boost priority if known contact
+            // Contact matching — boost priority ONLY for genuine "real" emails from humans
             let contactId = null;
-            if (email.senderEmail) {
+            if (email.senderEmail && classification.category === "real" && !isSocialOrBrandDomain(email.senderEmail)) {
                 const contact = await Contact.findOne({ userId, email: email.senderEmail }).lean();
                 if (contact) {
                     contactId = contact._id;
@@ -246,8 +376,13 @@ async function classifyAndStore(userId, rawEmails) {
         }
     }
 
-    // Step 5: Auto-Hold Reply for High Urgency Emails
-    const highUrgencyEmails = newlyClassified.filter(e => e.classification.category === "real" && e.classification.urgency === "high");
+    // Step 5: Auto-Hold Reply for High Urgency Emails (Strictly Genuine Humans Only)
+    const highUrgencyEmails = newlyClassified.filter(e => 
+        e.classification.category === "real" && 
+        e.classification.urgency === "high" &&
+        !isSocialOrBrandDomain(e.senderEmail) &&
+        !NOISE_SENDER_PATTERNS.some(p => p.test(e.senderEmail))
+    );
     if (highUrgencyEmails.length > 0) {
         console.log(`[emailTriageService] Triggering Auto-Hold for ${highUrgencyEmails.length} high urgency emails.`);
         const EmailAdapter = require("./communication/adapters/EmailAdapter");
@@ -395,5 +530,8 @@ async function triageInboxOnDemand(userId, options = {}) {
 module.exports = {
     classifyAndStore,
     triageInboxOnDemand,
-    heuristicClassify
+    heuristicClassify,
+    isSocialOrBrandDomain,
+    SOCIAL_AND_BRAND_DOMAINS,
+    NOISE_SENDER_PATTERNS
 };

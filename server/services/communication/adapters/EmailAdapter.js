@@ -159,10 +159,23 @@ class EmailAdapter extends CommunicationAdapter {
             for (const msg of messages) {
                 try {
                     const content = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "full" });
-                    const headers = content.data.payload.headers;
+                    const headers = content.data.payload.headers || [];
                     const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "(No Subject)";
                     const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
+                    const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "";
+                    const listUnsubscribe = headers.find(h => h.name.toLowerCase() === "list-unsubscribe")?.value || "";
+                    const listId = headers.find(h => h.name.toLowerCase() === "list-id")?.value || "";
+                    const precedence = headers.find(h => h.name.toLowerCase() === "precedence")?.value || "";
+                    const autoSubmitted = headers.find(h => h.name.toLowerCase() === "auto-submitted")?.value || "";
+                    const labelIds = content.data.labelIds || [];
                     let bodySnippet = content.data.snippet || "";
+
+                    const hasUnsubscribe = !!(
+                        listUnsubscribe ||
+                        listId ||
+                        (precedence && /bulk|list/i.test(precedence)) ||
+                        (autoSubmitted && !/^no$/i.test(autoSubmitted))
+                    );
 
                     // Parse sender name and email from "Name <email>" format
                     const emailMatch = from.match(/<([^>]+)>/);
@@ -178,14 +191,17 @@ class EmailAdapter extends CommunicationAdapter {
 
                     normalizedMessages.push({
                         platform: "email",
-                        gmailMessageId: msg.id,           // ← NEW: needed for deduplication
+                        gmailMessageId: msg.id,           // deduplication ID
                         sender: senderName,
                         senderEmail,
+                        fromRaw: from,
                         subject,
                         message: bodySnippet,
                         snippet: bodySnippet,
                         receivedAt: date ? new Date(date) : new Date(parseInt(content.data.internalDate)),
-                        timestamp: parseInt(content.data.internalDate)
+                        timestamp: parseInt(content.data.internalDate),
+                        labelIds,
+                        hasUnsubscribe
                     });
                 } catch (msgErr) {
                     console.warn(`[EmailAdapter] Skipping message ${msg.id}: ${msgErr.message}`);
@@ -228,12 +244,29 @@ class EmailAdapter extends CommunicationAdapter {
 
             for (const msg of messages) {
                 try {
-                    const content = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "metadata", metadataHeaders: ["Subject", "From", "Date"] });
-                    const headers = content.data.payload.headers;
+                    const content = await gmail.users.messages.get({ 
+                        userId: "me", 
+                        id: msg.id, 
+                        format: "metadata", 
+                        metadataHeaders: ["Subject", "From", "Date", "List-Unsubscribe", "List-Id", "Precedence", "Auto-Submitted", "X-Auto-Response-Suppress"] 
+                    });
+                    const headers = content.data.payload.headers || [];
                     const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "(No Subject)";
                     const from = headers.find(h => h.name.toLowerCase() === "from")?.value || "";
                     const date = headers.find(h => h.name.toLowerCase() === "date")?.value || "";
+                    const listUnsubscribe = headers.find(h => h.name.toLowerCase() === "list-unsubscribe")?.value || "";
+                    const listId = headers.find(h => h.name.toLowerCase() === "list-id")?.value || "";
+                    const precedence = headers.find(h => h.name.toLowerCase() === "precedence")?.value || "";
+                    const autoSubmitted = headers.find(h => h.name.toLowerCase() === "auto-submitted")?.value || "";
+                    const labelIds = content.data.labelIds || [];
                     const snippet = content.data.snippet || "";
+
+                    const hasUnsubscribe = !!(
+                        listUnsubscribe ||
+                        listId ||
+                        (precedence && /bulk|list/i.test(precedence)) ||
+                        (autoSubmitted && !/^no$/i.test(autoSubmitted))
+                    );
 
                     const emailMatch = from.match(/<([^>]+)>/);
                     const senderEmail = emailMatch ? emailMatch[1].toLowerCase() : from.toLowerCase().trim();
@@ -243,9 +276,12 @@ class EmailAdapter extends CommunicationAdapter {
                         gmailMessageId: msg.id,
                         sender: senderName,
                         senderEmail,
+                        fromRaw: from,
                         subject,
                         snippet,
-                        receivedAt: date ? new Date(date) : new Date(parseInt(content.data.internalDate))
+                        receivedAt: date ? new Date(date) : new Date(parseInt(content.data.internalDate)),
+                        labelIds,
+                        hasUnsubscribe
                     });
                 } catch (msgErr) {
                     console.warn(`[EmailAdapter:getMessagesSince] Skipping ${msg.id}: ${msgErr.message}`);

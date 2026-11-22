@@ -74,6 +74,17 @@ class FollowUpWorkerService {
         console.log(`[FollowUpWorker] Processing follow-up for message ${originalMsg._id} to ${originalMsg.recipientEmail}`);
         
         try {
+            // Guard: Never perform follow-ups on brand, social network, or automated platform emails
+            const NOISE_EMAIL_PATTERN = /(noreply|no-reply|donotreply|linkedin|instagram|facebook|twitter|notifications?@|updates?@|invitations?@)/i;
+            if (NOISE_EMAIL_PATTERN.test(originalMsg.recipientEmail)) {
+                console.log(`[FollowUpWorker] Disabling follow-up for automated/brand address ${originalMsg.recipientEmail}`);
+                await CommMessage.updateOne(
+                    { _id: originalMsg._id },
+                    { $set: { "followUp.enabled": false } }
+                );
+                return;
+            }
+
             // Privacy Check: Ensure contact allows automation
             const Contact = require('../models/Contact');
             const contact = await Contact.findOne({ userId: originalMsg.userId, email: originalMsg.recipientEmail });

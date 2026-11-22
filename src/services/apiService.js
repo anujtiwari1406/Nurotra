@@ -44,11 +44,10 @@ api.interceptors.response.use(
     (response) => response,
     (error) => {
         if (error.response && error.response.status === 401) {
-            console.warn("Global 401 detected: Redirecting to login.");
+            console.warn("Global 401 detected: Session expired or unauthorized.");
             localStorage.removeItem("nurotra_user");
-            // Only redirect if we're not already on the login page to prevent loops
-            if (!window.location.hash.includes("/login")) {
-                window.location.href = "/#/login?error=SessionExpired";
+            if (!window.location.pathname.includes("/login")) {
+                window.location.href = "/login?error=SessionExpired";
             }
         }
         return Promise.reject(error);

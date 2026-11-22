@@ -206,26 +206,63 @@ const handleWebhook = async (req, res) => {
 /**
  * GET /api/communication/inbox
  * Returns stored InboxEmail records (paginated, filterable by category)
+ * Includes auto-sanitization to ensure no social/brand/automated emails are presented as "real".
  */
 const getInbox = async (req, res) => {
     try {
         const userId = req.user._id;
         const { category, limit = 30, page = 1 } = req.query;
+        const InboxEmail = require("../models/InboxEmail");
+
+        // Self-healing sanitization: reclassify any legacy brand/social emails incorrectly marked as "real"
+        await InboxEmail.updateMany(
+            {
+                userId,
+                "classification.category": "real",
+                $or: [
+                    { senderEmail: { $regex: /(linkedin|instagram|facebook|twitter|tiktok|reddit|quora|github|amazon|swiggy|zomato|uber|netflix|spotify|noreply|donotreply)/i } },
+                    { sender: { $regex: /(linkedin|instagram|facebook|twitter|via\s+linkedin)/i } },
+                    { subject: { $regex: /(wants to connect|connection request|invitation to connect|unread messages? from)/i } }
+                ]
+            },
+            {
+                $set: {
+                    "classification.category": "notification",
+                    "classification.urgency": "none",
+                    "classification.requiredAction": "archive"
+                }
+            }
+        );
 
         const query = { userId, isArchivedByUser: false };
-        if (category && category !== "all") {
+        if (category === "real") {
+            query["classification.category"] = "real";
+            // Strict defense-in-depth: exclude any brand, social, or automated sender patterns
+            query.senderEmail = { 
+                $not: /(linkedin\.com|facebookmail\.com|instagram\.com|twitter\.com|x\.com|noreply|no-reply|donotreply|notifications?@|updates?@|newsletter@|automated@|bounce@)/i 
+            };
+            query.subject = {
+                $not: /(wants to connect|connection request|invitation to connect|unread messages? from)/i
+            };
+        } else if (category && category !== "all") {
             query["classification.category"] = category;
         }
 
-        const emails = await require("../models/InboxEmail")
+        const emails = await InboxEmail
             .find(query)
             .sort({ receivedAt: -1 })
             .skip((parseInt(page) - 1) * parseInt(limit))
             .limit(parseInt(limit))
             .lean();
 
-        const total = await require("../models/InboxEmail").countDocuments(query);
-        const realCount = await require("../models/InboxEmail").countDocuments({ userId, "classification.category": "real", isArchivedByUser: false });
+        const total = await InboxEmail.countDocuments(query);
+        const realCount = await InboxEmail.countDocuments({ 
+            userId, 
+            "classification.category": "real", 
+            isArchivedByUser: false,
+            senderEmail: { $not: /(linkedin\.com|facebookmail\.com|instagram\.com|twitter\.com|x\.com|noreply|no-reply|donotreply|notifications?@|updates?@|newsletter@|automated@|bounce@)/i },
+            subject: { $not: /(wants to connect|connection request|invitation to connect|unread messages? from)/i }
+        });
 
         res.json({ success: true, emails, total, realCount, page: parseInt(page), limit: parseInt(limit) });
     } catch (err) {
@@ -379,6 +416,18 @@ const generateDraft = async (req, res) => {
         const emailDoc = await require("../models/InboxEmail").findOne({ _id: id, userId });
         if (!emailDoc) return res.status(404).json({ success: false, message: "Email not found" });
 
+        const { isSocialOrBrandDomain } = require("../services/emailTriageService");
+        if (
+            emailDoc.classification?.category !== "real" ||
+            isSocialOrBrandDomain(emailDoc.senderEmail) ||
+            /(noreply|no-reply|donotreply|invitations?|messages?-noreply|notifications?@)/i.test(emailDoc.senderEmail)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot generate automated draft reply for social platform invitations, brand notifications, or automated emails."
+            });
+        }
+
         const OpenAI = require("openai");
         const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -432,6 +481,18 @@ const sendDraftReply = async (req, res) => {
 
         const emailDoc = await require("../models/InboxEmail").findOne({ _id: id, userId });
         if (!emailDoc) return res.status(404).json({ success: false, message: "Email not found" });
+
+        const { isSocialOrBrandDomain } = require("../services/emailTriageService");
+        if (
+            emailDoc.classification?.category !== "real" ||
+            isSocialOrBrandDomain(emailDoc.senderEmail) ||
+            /(noreply|no-reply|donotreply|invitations?|messages?-noreply|notifications?@)/i.test(emailDoc.senderEmail)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot generate automated draft reply for social platform invitations, brand notifications, or automated emails."
+            });
+        }
 
         const EmailAdapter = require("../services/communication/adapters/EmailAdapter");
         const adapter = new EmailAdapter();

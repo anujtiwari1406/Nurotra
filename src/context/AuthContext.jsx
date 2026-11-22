@@ -20,6 +20,11 @@ export function AuthProvider({ children }) {
                         if (fullUser) setUser(fullUser);
                     } catch (e) {
                         console.error("Session restore failed", e);
+                        // If token is expired or unauthorized (401), cleanly clear the dead session
+                        if (e.response?.status === 401 || e.message?.includes("401")) {
+                            localStorage.removeItem("nurotra_user");
+                            setUser(null);
+                        }
                     }
                 }
             }

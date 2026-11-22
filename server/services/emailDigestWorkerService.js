@@ -188,7 +188,13 @@ class EmailDigestWorkerService {
         }).sort({ receivedAt: -1 }).lean();
 
         // If no emails at all, still log the digest (so we don't repeat checking)
-        const realEmails = pendingEmails.filter(e => e.classification?.category === "real");
+        const { isSocialOrBrandDomain, NOISE_SENDER_PATTERNS } = require("./emailTriageService");
+        const realEmails = pendingEmails.filter(e => 
+            e.classification?.category === "real" &&
+            !isSocialOrBrandDomain(e.senderEmail) &&
+            !NOISE_SENDER_PATTERNS.some(p => p.test(e.senderEmail)) &&
+            !/(wants to connect|connection request|invitation to connect)/i.test(e.subject)
+        );
         const totalCount = pendingEmails.length;
         const realCount = realEmails.length;
         const filteredCount = totalCount - realCount;

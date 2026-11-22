@@ -122,7 +122,7 @@ User Prompt: "${prompt}"`;
         ]);
 
         const parsed = JSON.parse(response.choices[0].message.content);
-        
+
         // Dynamically find the array inside the parsed object
         let extractedTasks = null;
         if (parsed.tasks || parsed.steps || parsed.task_breakdown) {
@@ -137,7 +137,7 @@ User Prompt: "${prompt}"`;
                 }
             }
         }
-        
+
         let tasks = extractedTasks || [parsed];
 
         // ── POST-GENERATION GUARD: Strip phantom docs_agent tasks ────────────────
@@ -157,7 +157,7 @@ User Prompt: "${prompt}"`;
 
         // ── MISSION SAFEGUARD: Deterministic Breakdown Fallback ──────────────────
         const hasSpecialist = tasks.some(t => t.suggested_agent && t.suggested_agent !== 'orchestrator');
-        
+
         if (tasks.length === 0 || !hasSpecialist) {
             console.log("[Orchestrator] Safeguard Triggered: Injecting specialized tasks.");
             if (contextIntent.intent === 'CREATE' || contextIntent.docType === 'word' || contextIntent.docType === 'ppt') {
@@ -261,7 +261,7 @@ Avoid generic phrases. Be situational.`;
  */
 const startProactiveAgency = () => {
     console.log('🔮 Proactive Agency Listener started. Monitoring external workspaces.');
-    
+
     // Simulate background polling for active user integrations
     setInterval(async () => {
         try {
@@ -269,7 +269,7 @@ const startProactiveAgency = () => {
             // 1. Fetch active users with 'google_agent' connected
             // 2. Poll their Calendar for new meetings in the next 2 hours
             // 3. Inject a "Meeting Preparation Document" workflow directly into the Orchestrator Queue
-            
+
             // console.log('[ProactiveAgency] Checking for proactive triggers...');
         } catch (error) {
             console.error('[ProactiveAgency] Background listener error:', error);

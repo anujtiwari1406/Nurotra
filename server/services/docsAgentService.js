@@ -162,7 +162,13 @@ const docsAgentService = {
 
                 let emailText = "";
                 if (user && user._id) {
-                    const emails = await InboxEmail.find({ userId: user._id }).sort({ receivedAt: -1 }).limit(10).lean();
+                    // Strictly fetch genuine 1-to-1 human emails — never pollute knowledge base with brand/social platform notifications
+                    const emails = await InboxEmail.find({ 
+                        userId: user._id,
+                        "classification.category": "real",
+                        isArchivedByUser: false,
+                        senderEmail: { $not: /(linkedin\.com|facebookmail\.com|instagram\.com|twitter\.com|x\.com|noreply|no-reply|donotreply|notifications?@)/i }
+                    }).sort({ receivedAt: -1 }).limit(10).lean();
                     emails.forEach(em => {
                         emailText += `\n[COMMUNICATION DATA (${em.sender})]: Subject: ${em.subject} | Snippet: ${em.snippet}\n`;
                     });
