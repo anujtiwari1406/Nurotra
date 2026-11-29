@@ -179,8 +179,8 @@ const computeSmartExecutionTime = (prompt = "", rawDeadlineStr = "") => {
     const isDeadlineWindow =
         !isDelayedStart &&
         (/\b(within|before|by|until)\b/i.test(lowerPrompt) ||
-         /\bin\s+(?:the\s+)?next\s+\d+/i.test(lowerPrompt) ||
-         /\bin\s+\d+\s*(sec|s|min|m|hour|hr|h)\b/i.test(lowerPrompt));
+            /\bin\s+(?:the\s+)?next\s+\d+/i.test(lowerPrompt) ||
+            /\bin\s+\d+\s*(sec|s|min|m|hour|hr|h)\b/i.test(lowerPrompt));
 
     if (!isDeadlineWindow) {
         return { scheduledAt: targetTime, deadlineAt: targetTime, mode: "delayed_start", bufferMinutes: 0 };
