@@ -208,12 +208,14 @@ const planTask = async (prompt, user, history = []) => {
 const scheduleMission = async (user, payload, scheduledAt, title, idempotencyKey = null) => {
     try {
         const OrchestraSchedule = require('../models/OrchestraSchedule');
+        const crypto = require('crypto');
         if (idempotencyKey) {
             const existing = await OrchestraSchedule.findOne({ idempotencyKey });
             if (existing) {
                 return { success: true, schedule: existing };
             }
         }
+        const effectiveKey = idempotencyKey || crypto.randomUUID();
         let schedule;
         try {
             schedule = await OrchestraSchedule.create({
@@ -228,7 +230,7 @@ const scheduleMission = async (user, payload, scheduledAt, title, idempotencyKey
                     nextAgent: payload.nextAgent
                 },
                 status: 'scheduled',
-                idempotencyKey
+                idempotencyKey: effectiveKey
             });
         } catch (saveErr) {
             if (saveErr.code === 11000 && idempotencyKey) {
@@ -349,6 +351,8 @@ User Message: "${prompt}"
     }
 
     if (!timeTask) {
+        const crypto = require('crypto');
+        const effectiveTaskKey = idempotencyKey || crypto.randomUUID();
         try {
             timeTask = await TimeTask.create({
                 userId,
@@ -359,7 +363,7 @@ User Message: "${prompt}"
                 isDelegatable: data.isDelegatable,
                 status: 'pending',
                 history: [{ event: "created", note: "Task captured via Orchestrator Chat" }],
-                idempotencyKey
+                idempotencyKey: effectiveTaskKey
             });
         } catch (createErr) {
             if (createErr.code === 11000 && idempotencyKey) {
@@ -395,7 +399,7 @@ const crypto = require('crypto');
 const startScheduledTaskWorker = () => {
     console.log('⏱️ Scheduled Task Worker started. Monitoring queue for all-day commands.');
     
-    // Poll every 30 seconds
+    // Poll every 10 seconds for responsive scheduled execution
     setInterval(async () => {
         try {
             while (true) {
@@ -461,16 +465,16 @@ const startScheduledTaskWorker = () => {
                     }
 
                     // 2. Setup Real-Time Socket Broadcast
-                    const app = require('../server');
+                    const User = require('../models/User');
+                    const userDoc = await User.findById(task.userId);
+                    const { getIO } = require('../socket/socketHandler');
                     const sendUpdate = (phase, content, isThought = false, extra = {}) => {
                         try {
-                            const io = app.get ? app.get('socketio') : null;
+                            const io = getIO();
                             if (io) {
-                                io.to(task.userId.toString()).emit('orchestra_update', {
-                                    phase, content, isThought, data: extra
-                                });
-                                if (activeChatId) {
-                                    io.to(activeChatId.toString()).emit('orchestra_update', {
+                                const targetRoom = activeChatId ? activeChatId.toString() : task.userId?.toString();
+                                if (targetRoom) {
+                                    io.to(targetRoom).emit('orchestra_update', {
                                         phase, content, isThought, data: extra
                                     });
                                 }
@@ -484,6 +488,7 @@ const startScheduledTaskWorker = () => {
                     await runMission({
                         prompt: task.rawPrompt,
                         userId: task.userId,
+                        user: userDoc || { _id: task.userId },
                         chatId: activeChatId,
                         history: safeHistory,
                         sendUpdate,
@@ -510,9 +515,8 @@ const startScheduledTaskWorker = () => {
                     }
 
                     // 3. Send Offline User Authorization / Completion Email to User's Inbox
-                    const User = require('../models/User');
                     const sendEmail = require('../utils/sendEmail');
-                    const user = await User.findById(task.userId);
+                    const user = userDoc;
 
                     if (user && user.email) {
                         const clientURL = getClientUrl();

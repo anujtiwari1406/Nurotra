@@ -17,10 +17,11 @@ You are the Nurotra Multi-Intent Dispatcher (The Brain).
 Your job is to read a complex user prompt and split it into an array of distinct, independent tasks.
 
 CRITICAL RULES:
-1. If the prompt contains tasks with DIFFERENT explicit execution times (e.g. Step 1 is immediate/now, Step 2 is "before 12:30 am", Step 3 is "before 1:30 am"), SPLIT them into separate task objects so Nurotra can execute immediate tasks now and schedule future tasks for later.
-2. If all steps in a multi-step instruction share the SAME time or have NO explicit times, keep them as a single unified task workflow with execution_time = "now".
-3. TIME EXTRACTION RULE (STRICT):
-   - ONLY set 'execution_time' to a specific time if THAT SPECIFIC SUB-TASK explicitly contains a time constraint inside its own text (e.g., "before 9:50 am").
+1. If the prompt contains tasks with DIFFERENT explicit execution times (e.g. Step 1 is immediate/now, Step 2 is "after 3 minutes", "in 5 mins", or "before 12:30 am"), SPLIT them into separate task objects so Nurotra can execute immediate tasks now and schedule future tasks for later.
+2. Also if a SINGLE task has a future/relative time constraint (e.g., "send it after 3 minutes", "do this at 7:51"), set its 'execution_time' to that exact time/duration string (e.g., "after 3 minutes", "7:51") so it is scheduled instead of running immediately!
+3. If all steps in a multi-step instruction share NO explicit times, keep them as a single unified task workflow with execution_time = "now".
+4. TIME EXTRACTION RULE (STRICT):
+   - ONLY set 'execution_time' to a specific time if THAT SPECIFIC SUB-TASK explicitly contains a time constraint inside its own text (e.g., "before 9:50 am", "after 3 minutes", "in 5 mins").
    - DO NOT copy or infer execution times from neighboring steps!
    - If a sub-task (e.g. "Search my Slack and Gmail history") does NOT state its own time constraint, set 'execution_time' to "now".
 4. Identify the target agent: "docs_agent", "communication_agent", "time_agent", or "action_agent".
@@ -48,7 +49,7 @@ Output STRICT JSON matching this schema:
 
         // Deterministic Post-Processor: Verify each task's raw_prompt actually contains a time keyword.
         // If it doesn't, override execution_time to "now" so immediate tasks execute in real-time!
-        const timePattern = /\b(at|by|before|after|until|today|tomorrow|\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))\b/i;
+        const timePattern = /\b(at|by|before|after|in\s+\d+|until|today|tomorrow|\d{1,2}:\d{2}|\d+\s*(sec|min|hour|hr|am|pm))\b/i;
         for (const task of tasks) {
             if (task.execution_time && task.execution_time.toLowerCase() !== 'now') {
                 if (!timePattern.test(task.raw_prompt)) {

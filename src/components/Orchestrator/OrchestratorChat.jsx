@@ -52,6 +52,45 @@ const TypewriterText = ({ text, speed = 2, onComplete, className }) => {
   );
 };
 
+// --- Typewriter Markdown Component for Final Verdict ---
+const TypewriterMarkdown = ({ text, speed = 14 }) => {
+  const [displayedText, setDisplayedText] = useState("");
+  const [isTyping, setIsTyping] = useState(true);
+
+  useEffect(() => {
+    if (!text) {
+      setDisplayedText("");
+      setIsTyping(false);
+      return;
+    }
+    const tokens = text.split(/(\s+)/);
+    let idx = 0;
+    setDisplayedText("");
+    setIsTyping(true);
+
+    const timer = setInterval(() => {
+      if (idx < tokens.length) {
+        const step = tokens.length > 180 ? 3 : 1;
+        idx = Math.min(idx + step, tokens.length);
+        setDisplayedText(tokens.slice(0, idx).join(""));
+      } else {
+        setDisplayedText(text);
+        clearInterval(timer);
+        setIsTyping(false);
+      }
+    }, speed);
+
+    return () => clearInterval(timer);
+  }, [text, speed]);
+
+  return (
+    <div className="final-verdict-typewriter" style={{ textAlign: 'left', fontSize: '0.95rem', lineHeight: '1.68', color: 'var(--nuro-black)' }}>
+      <ReactMarkdown>{displayedText}</ReactMarkdown>
+      {isTyping && <span className="typing-cursor" style={{ color: 'var(--nuro-deep-blue)' }}>▋</span>}
+    </div>
+  );
+};
+
 // --- Agent Execution Card Component ---
 const AgentExecutionBlock = ({ agent, action, status, subSteps = [], isComplete, result, liveLogs = [] }) => {
   const [isExpanded, setIsExpanded] = useState(!isComplete);
@@ -1087,7 +1126,21 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   // appear in the stream even if the user is in the empty state.
   useEffect(() => {
     if (socket) {
+      const recentSocketEvents = new Map();
       const handleSocketUpdate = (data) => {
+        const sig = `${data.phase}|${data.content || ''}|${data.data?.agent || ''}|${data.data?.status || ''}|${data.data?.message || ''}`;
+        const now = Date.now();
+        const lastSeen = recentSocketEvents.get(sig);
+        if (lastSeen && now - lastSeen < 2500) {
+          return; // Deduplicate identical socket events emitted across rooms
+        }
+        recentSocketEvents.set(sig, now);
+        if (recentSocketEvents.size > 100) {
+          for (const [k, ts] of recentSocketEvents.entries()) {
+            if (now - ts > 5000) recentSocketEvents.delete(k);
+          }
+        }
+
         console.log("[Socket] Received Autonomous Update:", data.phase);
         processDataChunk(data);
 
@@ -1716,33 +1769,18 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
           if (item.type === 'completion') {
             const isClarification = item.summary?.includes('Awaiting clarification');
-            const blockColor = isClarification ? '#b45309' : 'var(--nuro-deep-blue)';
-            const blockTitle = isClarification ? 'Clarification Needed' : (item.isScheduled ? 'Mission Scheduled' : 'Mission Accomplished');
-            const blockDesc = isClarification ? 'Mission parameters are underspecified. Awaiting your input to proceed.' : 'The requested task workflow has been finalized and verified by the Nurotra Workforce.';
 
             return (
-              <motion.div key={index} className="completion-block" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} style={{ textAlign: 'left', background: 'var(--nuro-white)', border: '1px solid rgba(24, 72, 122, 0.18)', borderRadius: '20px', padding: '28px 32px', marginBottom: '24px', boxShadow: '0 12px 36px rgba(17, 17, 17, 0.05)' }}>
-                <div className="completion-title" style={{ textAlign: 'left', margin: 0, fontSize: 'var(--nuro-text-card, 1.35rem)', fontWeight: 'var(--nuro-weight-semibold, 600)', color: blockColor, letterSpacing: '-0.015em' }}>
-                  {blockTitle}
-                </div>
-                <p style={{ textAlign: 'left', color: 'var(--nuro-warm-gray)', fontSize: '0.9rem', marginTop: '6px', marginBottom: '20px' }}>{blockDesc}</p>
+              <motion.div key={index} className="completion-verdict" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'left', marginLeft: '47px', marginBottom: '24px' }}>
+                {(isClarification || item.isScheduled) && (
+                  <div style={{ fontSize: '0.82rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '1px', color: isClarification ? '#b45309' : 'var(--nuro-deep-blue)', marginBottom: '10px' }}>
+                    {isClarification ? 'Clarification Needed' : 'Mission Scheduled'}
+                  </div>
+                )}
 
                 {item.result?.message && (
-                  <div style={{
-                    textAlign: 'left',
-                    background: 'var(--nuro-warm-cream)',
-                    border: '1px solid rgba(24, 72, 122, 0.1)',
-                    borderRadius: '16px',
-                    padding: '24px',
-                    marginBottom: '24px',
-                    fontSize: '0.95rem',
-                    lineHeight: '1.65',
-                    color: 'var(--nuro-black)'
-                  }}>
-                    <div style={{ textAlign: 'left', fontSize: '0.75rem', fontWeight: '800', color: 'var(--nuro-deep-blue)', marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '1.5px' }}>Final Mission Summary</div>
-                    <div style={{ textAlign: 'left' }}>
-                      <ReactMarkdown>{item.result.message}</ReactMarkdown>
-                    </div>
+                  <div style={{ marginBottom: '18px' }}>
+                    <TypewriterMarkdown text={item.result.message} />
                   </div>
                 )}
 

@@ -159,6 +159,42 @@ class SlackAdapter extends CommunicationAdapter {
                 }
             }
 
+            // Stage 3: Bot-token fallback via conversations.list + conversations.history
+            // (search.messages requires a user xoxp- token; bot xoxb- tokens must read channel history)
+            if (matches.length === 0) {
+                try {
+                    const channelsRes = await axios.get("https://slack.com/api/conversations.list", {
+                        params: { types: "public_channel,private_channel", limit: 15, exclude_archived: true },
+                        headers: { "Authorization": `Bearer ${slackToken}` }
+                    });
+                    if (channelsRes.data.ok && Array.isArray(channelsRes.data.channels)) {
+                        const keywords = searchQuery.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+                        const collected = [];
+                        for (const ch of channelsRes.data.channels.slice(0, 6)) {
+                            const histRes = await axios.get("https://slack.com/api/conversations.history", {
+                                params: { channel: ch.id, limit: 15 },
+                                headers: { "Authorization": `Bearer ${slackToken}` }
+                            }).catch(() => null);
+                            const msgs = histRes?.data?.ok ? (histRes.data.messages || []) : [];
+                            for (const m of msgs) {
+                                if (!m.text) continue;
+                                const lowerText = m.text.toLowerCase();
+                                const isMatch = keywords.length === 0 || keywords.some(kw => lowerText.includes(kw));
+                                if (isMatch) {
+                                    collected.push({ username: m.user || ch.name || 'Slack', text: `[#${ch.name}] ${m.text}` });
+                                }
+                            }
+                        }
+                        if (collected.length > 0) {
+                            matches = collected.slice(0, 20);
+                            console.log(`[SlackAdapter] Stage 3 channel-history fallback found ${matches.length} message(s).`);
+                        }
+                    }
+                } catch (histErr) {
+                    console.warn(`[SlackAdapter] Channel-history fallback failed:`, histErr.message);
+                }
+            }
+
             if (matches.length > 0) {
                 console.log(`[SlackAdapter] Found ${matches.length} matching Slack message(s).`);
                 const formatted = matches.map(m => `[Slack - ${m.username || 'Unknown'}]: ${m.text}`);

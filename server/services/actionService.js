@@ -61,6 +61,13 @@ class ActionService {
      * Helper: Get Google Auth Client
      */
     getGoogleClient(user) {
+        const accessToken = user.googleAccessToken || user.gmailAccessToken;
+        const refreshToken = user.googleRefreshToken || user.gmailRefreshToken;
+
+        if (!accessToken && !refreshToken) {
+            throw new Error("Google Calendar is not connected. Please connect Google in Integrations.");
+        }
+
         const backendUrl = getBackendUrl();
         const oauth2Client = new google.auth.OAuth2(
             process.env.GOOGLE_CLIENT_ID,
@@ -69,8 +76,8 @@ class ActionService {
         );
 
         oauth2Client.setCredentials({
-            access_token: user.googleAccessToken,
-            refresh_token: user.googleRefreshToken
+            access_token: accessToken,
+            refresh_token: refreshToken
         });
 
         return oauth2Client;
@@ -112,11 +119,16 @@ class ActionService {
             const startTime = details.startTime ? new Date(details.startTime).toISOString() : new Date().toISOString();
             const endTime = details.endTime ? new Date(details.endTime).toISOString() : new Date(Date.now() + 3600000).toISOString();
 
+            const attendeesList = Array.isArray(details.attendees)
+                ? details.attendees.filter(e => typeof e === 'string' && e.includes('@')).map(email => ({ email }))
+                : [];
+
             const event = {
                 summary: details.summary || 'Nurotra Meeting',
                 description: details.description || 'Scheduled via Nurotra Action Agent',
                 start: { dateTime: startTime, timeZone: 'UTC' },
                 end: { dateTime: endTime, timeZone: 'UTC' },
+                ...(attendeesList.length > 0 ? { attendees: attendeesList } : {}),
                 conferenceData: {
                     createRequest: {
                         requestId: `nurotra-${Date.now()}`,
@@ -129,10 +141,15 @@ class ActionService {
                 calendarId: 'primary',
                 resource: event,
                 conferenceDataVersion: 1,
+                ...(attendeesList.length > 0 ? { sendUpdates: 'all' } : {}),
             });
+            if (!response.data?.hangoutLink) {
+                throw new Error("Google Calendar created the event but did not return a valid Google Meet link.");
+            }
             return {
                 success: true,
                 joinUrl: response.data.hangoutLink,
+                htmlLink: response.data.htmlLink,
                 meetingId: response.data.id,
                 type: 'meeting',
                 provider: 'meet'
