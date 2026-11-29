@@ -450,7 +450,7 @@ const stepExecutors = {
                 const SlackAdapter = require('./communication/adapters/SlackAdapter');
                 const slack = new SlackAdapter();
                 const slackData = await slack.searchHistory(userId, query);
-                if (slackData && !slackData.includes('Error')) {
+                if (slackData && slackData.trim().length > 0 && !slackData.startsWith('Error:')) {
                     retrievedData += slackData + "\n\n";
                     sources.push('Slack');
                 }

@@ -86,10 +86,18 @@ class EmailAdapter extends CommunicationAdapter {
 
         for (const recipient of recipients) {
             try {
+                const formattedHtmlBody = String(body || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+                    .replace(/\n/g, '<br>');
+
                 const mailOptions = {
                     to: recipient,
                     subject: subject || "Message from Nurotra",
-                    html: body.replace(/\n/g, '<br>'), // Simple text to HTML conversion
+                    html: formattedHtmlBody,
                     attachments: attachments.map(att => ({
                         filename: att.filename,
                         content: att.content,

@@ -142,7 +142,7 @@ const executeTask = async (req, res) => {
     const normalizeHistory = (list) => {
         return (Array.isArray(list) ? list : []).map(h => {
             const role = (h.role === 'user' || h.type === 'user') ? 'user' : 'assistant';
-            const content = h.content || h.text || '';
+            const content = h.content || h.text || h.result?.message || h.result?.commData?.draft || '';
             return { role, content };
         }).filter(h => h.content);
     };
@@ -387,8 +387,9 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         workflowTitle: prompt.substring(0, 50) + "..."
     };
 
-    // CEO SAFETY: Ensure outputs and tasks exist for resumed missions
+    // CEO SAFETY: Ensure outputs, userId, and tasks exist for immediate/resumed missions
     if (!sharedContext.outputs) sharedContext.outputs = {};
+    if (!sharedContext.userId && userId) sharedContext.userId = userId;
     if (context && context.tasks && !sharedContext.tasks) {
         sharedContext.tasks = context.tasks;
     }
@@ -1064,6 +1065,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                             error: emptyMsg,
                             outputResult: result
                         });
+                        executionFailed = true;
                         finalStatus = 'FAILED';
                         failureSummary = emptyMsg;
                         stepSuccess = true;

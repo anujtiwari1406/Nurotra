@@ -225,7 +225,7 @@ if (process.env.NODE_ENV === "production") {
 // [SECURITY] Global Error Handler with Correlation IDs (must be last)
 app.use((err, req, res, next) => {
     const correlationId = `req-${crypto.randomUUID()}`;
-    
+
     // Log the detailed error with the correlation ID server-side
     console.error(`[ERROR] Correlation ID: ${correlationId} | Route: ${req.method} ${req.url}`);
     console.error(err.stack);
@@ -267,7 +267,7 @@ server.listen(PORT, "0.0.0.0", () => {
 
         // MissionExecution recovery for stale leases
         const executionStateService = require("./services/executionStateService");
-        executionStateService.recoverStaleExecutions().catch(err => 
+        executionStateService.recoverStaleExecutions().catch(err =>
             console.error("[RECOVERY] Failed to recover stale executions:", err.message)
         );
     });
@@ -343,3 +343,4 @@ process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 module.exports = app;
+

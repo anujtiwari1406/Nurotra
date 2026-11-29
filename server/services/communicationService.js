@@ -516,28 +516,57 @@ async function executeSendMessage(userId, data) {
         };
     }
 
-    // Auto-resolve attachments from WorkspaceFile if prompt/subject/body references a report or document
+    // Auto-resolve attachments from WorkspaceFile / Document if prompt/subject/body references a report or document
     if ((!attachments || attachments.length === 0) && userId) {
-        const isAttachmentRequested = /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(body || "") || 
+        const docIdMatch = (body || "").match(/download\/([a-f\d]{24})/i) || (data.context || "").match(/download\/([a-f\d]{24})/i);
+        const isAttachmentRequested = !!docIdMatch ||
+                                     /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(body || "") || 
                                      /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(subject || "") ||
                                      /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(data.context || "");
         if (isAttachmentRequested) {
             try {
                 const WorkspaceFile = require("../models/WorkspaceFile");
-                const latestFile = await WorkspaceFile.findOne({ userId }).sort({ createdAt: -1 });
+                const Document = require("../models/Document");
+                const cloudExportService = require("./cloudExportService");
+                const mimeMap = {
+                    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                    'pdf': 'application/pdf'
+                };
+
+                const targetDocId = docIdMatch ? docIdMatch[1] : null;
+                const wsQuery = targetDocId
+                    ? { documentId: new mongoose.Types.ObjectId(targetDocId) }
+                    : { userId };
+                const latestFile = await WorkspaceFile.findOne(wsQuery).sort({ createdAt: -1 });
+
                 if (latestFile && latestFile.fileData) {
-                    const mimeMap = {
-                        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-                        'pdf': 'application/pdf'
-                    };
                     attachments = [{
                         filename: latestFile.fileName,
                         content: latestFile.fileData,
                         contentType: mimeMap[latestFile.fileType] || 'application/octet-stream'
                     }];
-                    console.log(`[CommService] AUTO-ATTACHED latest WorkspaceFile: ${latestFile.fileName} (${latestFile.fileData.length} bytes) for user ${userId}`);
+                    console.log(`[CommService] AUTO-ATTACHED WorkspaceFile: ${latestFile.fileName} (${latestFile.fileData.length} bytes) for user ${userId}`);
+                } else {
+                    const fallbackDocId = targetDocId || latestFile?.documentId;
+                    const doc = fallbackDocId
+                        ? await Document.findById(fallbackDocId)
+                        : await Document.findOne({ userId }).sort({ createdAt: -1 });
+                    if (doc) {
+                        const formatToUse = doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx';
+                        const { buffer, fileName } = await cloudExportService.generateBuffer({
+                            name: doc.name, type: doc.type, content: doc.content, rawStructure: doc.rawStructure
+                        }, formatToUse);
+                        if (buffer) {
+                            attachments = [{
+                                filename: fileName,
+                                content: buffer,
+                                contentType: mimeMap[formatToUse] || 'application/octet-stream'
+                            }];
+                            console.log(`[CommService] AUTO-ATTACHED generated buffer: ${fileName} (${buffer.length} bytes) for user ${userId}`);
+                        }
+                    }
                 }
             } catch (attachErr) {
                 console.error("[CommService] Auto-attachment resolution failed:", attachErr);
@@ -1596,7 +1625,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
             const data_check = classification.extracted_data || {};
             
             const isDraftVerb = /\b(draft|compose|write|prepare|outline|create a draft)\b/i.test(lowerPrompt);
-            const isExplicitSend = /\b(send|dispatch|shoot|deliver|mail)\b/i.test(lowerPrompt) && !isDraftVerb;
+            const isExplicitSend = /\b(send|dispatch|shoot|deliver|mail|email|e-mail)\b/i.test(lowerPrompt) && !isDraftVerb;
 
             let overrideTo = classification.intent;
             if ((isConfirmation && historyHasDraft) || isReferencingPreviousEmail) {
