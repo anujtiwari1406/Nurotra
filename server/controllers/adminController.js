@@ -188,9 +188,11 @@ exports.getAdminUsers = async (req, res) => {
             ];
         }
 
-        const users = await User.find(query).sort({ lastActivityAt: -1 });
+        const SENSITIVE_FIELDS = "-password -gmailAccessToken -gmailRefreshToken -googleAccessToken -googleRefreshToken -zoomAccessToken -zoomRefreshToken -microsoftAccessToken -microsoftRefreshToken -extensionToken -slackBotAccessToken -slackUserAccessToken";
+
+        const users = await User.find(query).select(SENSITIVE_FIELDS).sort({ lastActivityAt: -1 });
         res.json(users);
-    } catch (error) {
+    } catch (e) {
         res.status(e.status || 500).json({ message: e.message });
     }
 };
@@ -199,9 +201,10 @@ exports.updateUser = async (req, res) => {
     try {
         const { userId } = req.params;
         const updates    = req.body;
-        const user       = await User.findByIdAndUpdate(userId, updates, { new: true });
+        const user       = await User.findByIdAndUpdate(userId, updates, { new: true })
+            .select("-password -gmailAccessToken -gmailRefreshToken -googleAccessToken -googleRefreshToken -zoomAccessToken -zoomRefreshToken -microsoftAccessToken -microsoftRefreshToken -extensionToken -slackBotAccessToken -slackUserAccessToken");
         res.json(user);
-    } catch (error) {
+    } catch (e) {
         res.status(e.status || 500).json({ message: e.message });
     }
 };

@@ -270,7 +270,7 @@ const loginUser = async (req, res) => {
                 isSlackConnected,
                 slackConnected: isSlackConnected,
                 slackUserId: user.slackUserId || null,
-                slackIntegration: user.slackBotAccessToken ? { connected: true, accessToken: user.slackBotAccessToken } : null,
+                slackIntegration: user.slackBotAccessToken ? { connected: true } : null,
                 token: generateToken(user._id),
             });
 
@@ -305,7 +305,7 @@ const getMe = async (req, res) => {
             isSlackConnected,
             slackConnected: isSlackConnected,
             slackUserId: user.slackUserId || null,
-            slackIntegration: user.slackBotAccessToken ? { connected: true, accessToken: user.slackBotAccessToken } : null,
+            slackIntegration: user.slackBotAccessToken ? { connected: true } : null,
             token: req.headers.authorization.split(" ")[1] // Echo back token or just rely on client having it
         });
     } catch (error) {

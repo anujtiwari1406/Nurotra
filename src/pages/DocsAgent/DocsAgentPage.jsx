@@ -23,7 +23,7 @@ const DocsAgentPage = () => {
     const [revalReminders, setRevalReminders] = useState([]); // Overdue doc names for chat reminders
     const [selectedDocIds, setSelectedDocIds] = useState([]); // Multiple docs for analysis
     const [analyticsData, setAnalyticsData] = useState(null); // Data for AnalyticsHub
-    const [wordReport, setWordReport] = useState({ buffer: null, name: null }); // For download
+    const [wordReport, setWordReport] = useState({ buffer: null, name: null, pdfBuffer: null, pdfName: null }); // For download
 
     // Robust derivation of all documents
     const allDocs = useMemo(() => {
@@ -49,8 +49,13 @@ const DocsAgentPage = () => {
         if (result?.analysisReport) {
             setAnalyticsData(result.analysisReport);
         }
-        if (result?.wordReportBuffer) {
-            setWordReport({ buffer: result.wordReportBuffer, name: result.wordReportName });
+        if (result?.wordReportBuffer || result?.pdfReportBuffer) {
+            setWordReport({
+                buffer: result.wordReportBuffer,
+                name: result.wordReportName,
+                pdfBuffer: result.pdfReportBuffer,
+                pdfName: result.pdfReportName
+            });
         }
 
         if (result?.savedDoc) {
@@ -1072,6 +1077,8 @@ const DocsAgentPage = () => {
                     analyticsData={analyticsData}
                     wordReportBuffer={wordReport.buffer}
                     wordReportName={wordReport.name}
+                    pdfReportBuffer={wordReport.pdfBuffer}
+                    pdfReportName={wordReport.pdfName}
                     liveUpdates={executionState.liveUpdates}
                     onProjectCreated={handleProjectCreated}
                     onDocCreated={handleDocCreated}
@@ -1080,7 +1087,7 @@ const DocsAgentPage = () => {
                     onCancelExecution={() => {
                         setExecutionState(prev => ({ ...prev, status: 'idle', plan: null }));
                         setAnalyticsData(null);
-                        setWordReport({ buffer: null, name: null });
+                        setWordReport({ buffer: null, name: null, pdfBuffer: null, pdfName: null });
                         setAgentStatus('Ready');
                     }}
                 />

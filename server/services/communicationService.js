@@ -516,28 +516,57 @@ async function executeSendMessage(userId, data) {
         };
     }
 
-    // Auto-resolve attachments from WorkspaceFile if prompt/subject/body references a report or document
+    // Auto-resolve attachments from WorkspaceFile / Document if prompt/subject/body references a report or document
     if ((!attachments || attachments.length === 0) && userId) {
-        const isAttachmentRequested = /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(body || "") || 
+        const docIdMatch = (body || "").match(/download\/([a-f\d]{24})/i) || (data.context || "").match(/download\/([a-f\d]{24})/i);
+        const isAttachmentRequested = !!docIdMatch ||
+                                     /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(body || "") || 
                                      /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(subject || "") ||
                                      /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(data.context || "");
         if (isAttachmentRequested) {
             try {
                 const WorkspaceFile = require("../models/WorkspaceFile");
-                const latestFile = await WorkspaceFile.findOne({ userId }).sort({ createdAt: -1 });
+                const Document = require("../models/Document");
+                const cloudExportService = require("./cloudExportService");
+                const mimeMap = {
+                    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                    'pdf': 'application/pdf'
+                };
+
+                const targetDocId = docIdMatch ? docIdMatch[1] : null;
+                const wsQuery = targetDocId
+                    ? { documentId: new mongoose.Types.ObjectId(targetDocId) }
+                    : { userId };
+                const latestFile = await WorkspaceFile.findOne(wsQuery).sort({ createdAt: -1 });
+
                 if (latestFile && latestFile.fileData) {
-                    const mimeMap = {
-                        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-                        'pdf': 'application/pdf'
-                    };
                     attachments = [{
                         filename: latestFile.fileName,
                         content: latestFile.fileData,
                         contentType: mimeMap[latestFile.fileType] || 'application/octet-stream'
                     }];
-                    console.log(`[CommService] AUTO-ATTACHED latest WorkspaceFile: ${latestFile.fileName} (${latestFile.fileData.length} bytes) for user ${userId}`);
+                    console.log(`[CommService] AUTO-ATTACHED WorkspaceFile: ${latestFile.fileName} (${latestFile.fileData.length} bytes) for user ${userId}`);
+                } else {
+                    const fallbackDocId = targetDocId || latestFile?.documentId;
+                    const doc = fallbackDocId
+                        ? await Document.findById(fallbackDocId)
+                        : await Document.findOne({ userId }).sort({ createdAt: -1 });
+                    if (doc) {
+                        const formatToUse = doc.type === 'excel' ? 'xlsx' : doc.type === 'ppt' ? 'pptx' : 'docx';
+                        const { buffer, fileName } = await cloudExportService.generateBuffer({
+                            name: doc.name, type: doc.type, content: doc.content, rawStructure: doc.rawStructure
+                        }, formatToUse);
+                        if (buffer) {
+                            attachments = [{
+                                filename: fileName,
+                                content: buffer,
+                                contentType: mimeMap[formatToUse] || 'application/octet-stream'
+                            }];
+                            console.log(`[CommService] AUTO-ATTACHED generated buffer: ${fileName} (${buffer.length} bytes) for user ${userId}`);
+                        }
+                    }
                 }
             } catch (attachErr) {
                 console.error("[CommService] Auto-attachment resolution failed:", attachErr);
@@ -762,7 +791,7 @@ async function draftContextual(userId, data, history = []) {
 
         const safeHistory = Array.isArray(history) ? history : [];
         const historyText = safeHistory.length 
-            ? safeHistory.slice(-5).map(m => `${m.role}: ${m.content}`).join('\\n') 
+            ? safeHistory.slice(-5).map(m => `${m.role}: ${m.content}`).join('\n') 
             : "";
 
         const nameMatch = (body + " " + historyText).match(/my name is ([a-zA-Z\s]+)/i) || (body + " " + historyText).match(/sign off as ([a-zA-Z\s]+)/i);
@@ -774,19 +803,20 @@ async function draftContextual(userId, data, history = []) {
             }
         }
 
+        // Graceful fallback for sender name so drafting NEVER fails or pauses for clarification
         if (!userName || userName.trim() === "" || userName.toLowerCase() === "user" || userName.toLowerCase() === "the user") {
-            return {
-                success: false,
-                message: "Before I draft this email, could you please tell me your name explicitly so I can sign off properly? (e.g., 'My name is John')"
-            };
+            userName = (userDoc && userDoc.email) ? userDoc.email.split('@')[0] : "Course Instructor";
         }
 
         const isGroupDraft = recipients && recipients.length > 1;
         const recipientEmail = (recipients && recipients.length > 0) ? recipients[0] : null;
         const recipientName = isGroupDraft ? null : extractRecipientNameFromEmail(recipientEmail);
         const greetingExample = isGroupDraft ? "Hello everyone," : formatGreeting(recipientName);
+        const recipientLabel = (recipients && recipients.length > 0)
+            ? recipients.join(", ")
+            : (data.recipient_alias || "the recipient");
 
-        const draftPrompt = `You are drafting a professional email THAT THE USER (${userName}) WILL SEND TO THE RECIPIENT (${recipients.join(", ") || 'the recipient'}).
+        const draftPrompt = `You are drafting a professional email THAT THE USER (${userName}) WILL SEND TO THE RECIPIENT (${recipientLabel}).
 
 CRITICAL RULES:
 - Address the recipient with greeting: "${greetingExample}". NEVER address the email to "Nurotra" or use generic phrases like "Hi Investors" or "Hi Info"!
@@ -794,14 +824,18 @@ CRITICAL RULES:
 - Clearly summarize the topic, presentation, or document being shared.
 - End the email with the user's name: ${userName}
 
-Current Context/Topic: ${context}
+Context & Source Material:
+${context}
 ${body ? `User specific instructions: ${body}` : ""}
-${recipients.length ? `Recipients: ${recipients.join(", ")}` : ""}
 
 Recent Conversation History:
 ${historyText}
 
-Write ONLY the finalized email body. Keep it clear, professional, and well-structured.`;
+Format your output EXACTLY as:
+**Subject:** <Subject Line>
+**To:** ${recipientLabel}
+
+<Email Body>`;
 
         const response = await openai.chat.completions.create({
             model: "gpt-4o-mini",
@@ -811,7 +845,7 @@ Write ONLY the finalized email body. Keep it clear, professional, and well-struc
 
         const draft = response.choices[0].message.content;
 
-        // Safety net: replace any remaining [Your Name] placeholders with actual name
+        // Safety net: replace any remaining placeholders with actual sender name
         let finalDraft = draft;
         if (userName) {
             finalDraft = finalDraft.replace(/\[Your Name\]/gi, userName);
@@ -831,13 +865,15 @@ Write ONLY the finalized email body. Keep it clear, professional, and well-struc
         return {
             success: true,
             draft: finalDraft,
+            subject: data.subject || undefined,
             recipients,
             message: `📝 Here's your draft:${recipientNote}\n\n${finalDraft}\n\nWould you like me to send this, or should I adjust anything?`
         };
     } catch (err) {
+        console.error("[CommService] draftContextual error:", err.message);
         return {
             success: false,
-            message: "I couldn't generate a draft right now. Please try again."
+            message: "I encountered an issue drafting the message. Please provide any specific points you'd like included."
         };
     }
 }
@@ -1510,6 +1546,26 @@ async function handleBulkPersonalized(userId, data) {
 async function processMessage(userId, prompt, history = [], context = null) {
     console.log(`[CommService] Processing: "${prompt.substring(0, 80)}..."`);
 
+    // ── COORDINATION LEARNING: Resolve & adapt preferredHITLSequence ──────────
+    const preferenceEngine = require("./preferenceEngine");
+    let hitlSequence = context?.userPreferences?.hitlSequence || null;
+    if (!hitlSequence && userId && mongoose.Types.ObjectId.isValid(userId)) {
+        try {
+            const memHitl = await NuroMemory.findOne({ userId }).select("outputBehavior.preferredHITLSequence").lean();
+            hitlSequence = memHitl?.outputBehavior?.preferredHITLSequence || null;
+        } catch (_) {}
+    }
+    hitlSequence = hitlSequence || "approve_then_send";
+
+    const rawLower = String(prompt || "").toLowerCase();
+    if (/\b(always\s+draft\s+first|never\s+auto[\s-]*send|ask\s+before\s+sending|draft\s+only)\b/i.test(rawLower)) {
+        hitlSequence = "draft_only";
+        if (userId) preferenceEngine.updateCoordinationPreference(userId, "explicit_draft_only").catch(() => {});
+    } else if (/\b(always\s+send\s+directly|auto[\s-]*send|don'?t\s+ask\s+before\s+sending|send\s+without\s+asking)\b/i.test(rawLower)) {
+        hitlSequence = "auto_send";
+        if (userId) preferenceEngine.updateCoordinationPreference(userId, "explicit_auto_send").catch(() => {});
+    }
+
     // Step 0: Ingest Shared Context from Orchestrator
     let orchestrationContext = "";
     if (context && context.outputs) {
@@ -1542,13 +1598,11 @@ async function processMessage(userId, prompt, history = [], context = null) {
 
     // ── [BUG FIX] POST-CLASSIFICATION GUARD ─────────────────────────────────────
     // Prevent LLM from misclassifying email sending/follow-up/investor outreach
-    // as "meeting_lifecycle", "meeting_comm", or "compound_action".
-    // This previously caused "Delivery Failed: To schedule a meeting, I need to know who to invite..."
-    // because investor emails mentioning a pitch/meeting were routed to meeting handlers without a start_time.
-    const meetingIntents = ['meeting_lifecycle', 'meeting_comm', 'compound_action'];
-    const draftOrDispatchIntents = ['draft_message', 'dispatch_output'];
+    // as "meeting_lifecycle", "meeting_comm", or "compound_action", and prevent
+    // draft requests from being mistakenly upgraded to send_message.
+    const guardedIntents = ['meeting_lifecycle', 'meeting_comm', 'compound_action', 'draft_message', 'dispatch_output', 'send_message'];
 
-    if (meetingIntents.includes(classification.intent) || draftOrDispatchIntents.includes(classification.intent)) {
+    if (guardedIntents.includes(classification.intent)) {
         const lowerPrompt = prompt.toLowerCase();
         
         const isReferencingPreviousEmail = /\b(same|previous|last|prior)\b.{0,30}\b(email|mail|message)\b/.test(lowerPrompt)
@@ -1565,15 +1619,32 @@ async function processMessage(userId, prompt, history = [], context = null) {
         const hasHardMeetingSignal = /\b(zoom|google meet|google\s*meet|calendar invite)\b/.test(lowerPrompt)
             || /\b(schedule|set up|book)\s+a?\s*(call|meeting|meet)\s+(for|at|on|tomorrow|today|\d)/.test(lowerPrompt);
         
-        const historyHasDraft = history.some(h => (h.role !== 'user' || h.type === 'assistant') && h.content && h.content.includes("Here's your draft"));
+        const historyHasDraft = history.some(h => (h.role !== 'user' || h.type === 'assistant') && h.content && (h.content.includes("draft") || h.content.includes("Subject:")));
 
         if ((hasSendEmailSignal || (isConfirmation && historyHasDraft)) && !hasHardMeetingSignal) {
             const data_check = classification.extracted_data || {};
             
-            // If user says "send the same email" or confirms a draft, they want to send immediately.
-            const hasBody = (data_check.body && data_check.body.trim().length > 0) || isConfirmation || isReferencingPreviousEmail;
-            const overrideTo = hasBody ? 'send_message' : 'draft_message';
-            
+            const isDraftVerb = /\b(draft|compose|write|prepare|outline|create a draft)\b/i.test(lowerPrompt);
+            const isExplicitSend = /\b(send|dispatch|shoot|deliver|mail|email|e-mail)\b/i.test(lowerPrompt) && !isDraftVerb;
+
+            let overrideTo = classification.intent;
+            if ((isConfirmation && historyHasDraft) || isReferencingPreviousEmail) {
+                overrideTo = 'send_message';
+                if (userId && isConfirmation && historyHasDraft) {
+                    preferenceEngine.updateCoordinationPreference(userId, 'confirmed_draft_without_edit').catch(() => {});
+                }
+            } else if (isDraftVerb) {
+                // User explicitly requested to DRAFT. Must ALWAYS be draft_message!
+                overrideTo = 'draft_message';
+            } else if (isExplicitSend) {
+                // Only send if there's an actual email address with @ to send to (or auto_send alias)
+                const hasValidEmail = (data_check.recipients && data_check.recipients.length > 0 && data_check.recipients.some(r => r && r.includes('@')));
+                const hasAliasForAutoSend = hitlSequence === 'auto_send' && !!data_check.recipient_alias;
+                overrideTo = hitlSequence === 'draft_only' ? 'draft_message' : ((hasValidEmail || hasAliasForAutoSend) ? 'send_message' : 'draft_message');
+            } else {
+                overrideTo = 'draft_message';
+            }
+
             if (classification.intent !== overrideTo && !(classification.intent === 'dispatch_output' && overrideTo === 'send_message')) {
                 console.log(`[CommService] GUARD: Overriding misclassified intent "${classification.intent}" → "${overrideTo}".`);
                 classification.intent = overrideTo;
@@ -1684,27 +1755,34 @@ async function processMessage(userId, prompt, history = [], context = null) {
     }
 
     // [CRITICAL OVERRIDE] If the orchestrator provided a DELIVERABLE CONTEXT (a generated file),
-    // force the intent to dispatch_output. The AI often misclassifies "email this report" as 
-    // a basic text-only "send_message", which bypasses the file attachment logic entirely!
+    // and the user wants to SEND / DISPATCH it, force the intent to dispatch_output.
+    // However, if the user explicitly asked to DRAFT or COMPOSE an email, PRESERVE draft_message!
     if (prompt && prompt.includes("[DELIVERABLE CONTEXT]")) {
-        if (classification.intent !== "dispatch_output") {
-            console.log("[CommService] Override triggered: Forcing dispatch_output intent to attach generated document.");
-            classification.intent = "dispatch_output";
-        }
-        
-        // Forcefully extract email from prompt if LLM failed to do so
-        const emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/gi;
-        const foundEmails = prompt.match(emailRegex);
-        
-        if (foundEmails && foundEmails.length > 0) {
-            if (!data.recipients) data.recipients = [];
-            if (!data.recipients.includes(foundEmails[0])) {
-                data.recipients.push(foundEmails[0]);
+        const isDraftExplicit = hitlSequence === 'draft_only' || /\b(draft|compose|write|prepare)\b/i.test(prompt) || classification.intent === 'draft_message';
+        if (!isDraftExplicit) {
+            if (classification.intent !== "dispatch_output") {
+                console.log("[CommService] Override triggered: Forcing dispatch_output intent to attach generated document.");
+                classification.intent = "dispatch_output";
             }
-        }
-        
-        const hasRecipient = data.recipient_alias || (data.recipients && data.recipients.length > 0);
-        if (hasRecipient) {
+            
+            // Forcefully extract email from prompt if LLM failed to do so
+            const emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/gi;
+            const foundEmails = prompt.match(emailRegex);
+            
+            if (foundEmails && foundEmails.length > 0) {
+                if (!data.recipients) data.recipients = [];
+                if (!data.recipients.includes(foundEmails[0])) {
+                    data.recipients.push(foundEmails[0]);
+                }
+            }
+            
+            const hasRecipient = data.recipient_alias || (data.recipients && data.recipients.length > 0);
+            if (hasRecipient) {
+                classification.needs_clarification = false;
+            }
+        } else {
+            console.log("[CommService] Preserving draft_message intent with DELIVERABLE CONTEXT as source material.");
+            classification.intent = "draft_message";
             classification.needs_clarification = false;
         }
     }
@@ -1864,10 +1942,14 @@ async function processMessage(userId, prompt, history = [], context = null) {
                     const contact = await resolveRecipient(userId, alias);
                     
                     if (!contact) {
+                        console.log(`[CommService] No stored contact found for "${alias}". Generating draft delivery announcement with deliverable context.`);
+                        data.recipient_alias = alias;
+                        actionResult = await draftContextual(userId, data, history);
                         return {
-                            intent: "dispatch_output",
-                            message: `I couldn't find a contact for "${alias}". Could you provide their email address?`,
-                            needs_clarification: true
+                            intent: "draft_message",
+                            needs_clarification: false,
+                            message: actionResult?.message || `I've prepared the announcement for ${alias}. Please provide their email address when you're ready to send.`,
+                            action: actionResult
                         };
                     }
                     data.contact = contact;
@@ -1986,7 +2068,7 @@ async function processMessage(userId, prompt, history = [], context = null) {
 
     return {
         intent: classification.intent,
-        needs_clarification: classification.intent === 'draft_message',
+        needs_clarification: false,
         message: actionResult?.message || classification.response_text,
         action: actionResult
     };

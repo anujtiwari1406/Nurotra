@@ -28,5 +28,6 @@ router.post('/resume', protect, timeAgentController.resumeTask);
 router.get('/consent/:taskId', timeAgentController.handleConsent);
 router.get('/consent/:taskId/modify', timeAgentController.showModifyForm);
 router.post('/consent/:taskId/save', timeAgentController.saveModifiedTask);
+router.post('/consent/:taskId/force-send', timeAgentController.forceSendConsent);
 
 module.exports = router;

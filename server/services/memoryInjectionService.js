@@ -77,6 +77,39 @@ class MemoryInjectionService {
             return [];
         }
     }
+
+    /**
+     * Retrieve synthesized Adaptive Learning Profile (NuroMemory 2.0)
+     * for prompt context injection.
+     * @param {String} userId 
+     * @param {String} workflowSignature 
+     */
+    async getAdaptiveLearningContext(userId, workflowSignature = null) {
+        try {
+            const NuroMemory = require("../models/NuroMemory");
+            const memory = await NuroMemory.findOne({ userId }).lean();
+            if (!memory) return null;
+
+            const format = memory.outputPreferences?.preferredDocFormat || 'DOCX';
+            const tone = memory.outputPreferences?.communicationTone || 'executive_concise';
+            const bulletDepth = memory.outputPreferences?.formatting?.bulletLevelDepth || 2;
+            const affinity = workflowSignature && memory.workflowAffinities
+                ? memory.workflowAffinities.find(w => w.signature === workflowSignature)
+                : null;
+
+            return {
+                preferredFormat: format,
+                communicationTone: tone,
+                bulletDepth,
+                affinityRuns: affinity ? affinity.runCount : 0,
+                satisfactionScore: affinity ? affinity.avgSatisfactionScore : 80,
+                deniedActions: (memory.deniedActions || []).map(d => d.action)
+            };
+        } catch (err) {
+            console.warn('[MemoryInjection] getAdaptiveLearningContext warning:', err.message);
+            return null;
+        }
+    }
 }
 
 module.exports = new MemoryInjectionService();

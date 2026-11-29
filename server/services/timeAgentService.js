@@ -321,7 +321,7 @@ User Message: "${prompt}"
 
     if (!data.hasDeadline) {
         // [FIX]: If it's a communication task, quick edit, search/fetch, OR document/spreadsheet/presentation creation request, don't demand a deadline. Assume "now".
-        if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft|create|generate|make|build|excel|xlsx|word|docx|ppt|pptx|spreadsheet|presentation|report|dashboard|website|html|search|find|fetch|lookup|look\s*up|check|query|slack|drive)\b/i.test(prompt)) {
+        if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft|create|generate|make|build|excel|xlsx|word|docx|ppt|pptx|spreadsheet|presentation|report|dashboard|website|html|search|find|fetch|lookup|look\s*up|check|query|slack|drive|prepare|share|export|summarize|synthesize|brief|outline|review|quiz|deck|convert)\b/i.test(prompt)) {
             return { action: "continue" };
         }
         return { 
@@ -396,22 +396,147 @@ User Message: "${prompt}"
  */
 const crypto = require('crypto');
 
+/**
+ * Dispatch an Approval Request Email to the user
+ */
+const dispatchApprovalRequestEmail = async (task) => {
+    try {
+        const User = require('../models/User');
+        const sendEmail = require('../utils/sendEmail');
+        const { getBackendUrl } = require('../utils/urlHelper');
+        const { generateApprovalToken, generateContentHash } = require('../utils/approvalToken');
+
+        const user = await User.findById(task.userId);
+        if (!user || !user.email) {
+            console.warn(`[ScheduledTaskWorker] Cannot send approval email — user ${task.userId} has no email.`);
+            return;
+        }
+
+        const to = task.emailDetails?.to || "(Recipient not specified)";
+        const subject = task.emailDetails?.subject || `Scheduled Task: ${task.rawPrompt.substring(0, 40)}`;
+        const body = task.emailDetails?.body || task.rawPrompt;
+
+        const contentHash = generateContentHash(to, subject, body);
+        const expiresAt = new Date(task.scheduledTime.getTime() + 60 * 60 * 1000); // 1 hour after scheduledTime
+
+        const approveToken = generateApprovalToken({ taskId: task._id, action: 'approve', contentHash, expiresAt });
+        const modifyToken = generateApprovalToken({ taskId: task._id, action: 'modify', contentHash, expiresAt });
+        const rejectToken = generateApprovalToken({ taskId: task._id, action: 'reject', contentHash, expiresAt });
+
+        const apiURL = getBackendUrl();
+        const approveLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=approve&token=${approveToken}`;
+        const modifyLink = `${apiURL}/api/time-agent/consent/${task._id}/modify?token=${modifyToken}`;
+        const rejectLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=reject&token=${rejectToken}`;
+
+        const htmlMessage = `
+            <div style="font-family: Arial, -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+                <div style="margin-bottom: 20px;">
+                    <span style="background: #e0e7ff; color: #4338ca; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 12px; text-transform: uppercase; letter-spacing: 0.05em;">Action Required</span>
+                </div>
+                <h2 style="color: #0f172a; margin: 0 0 10px 0; font-size: 20px;">Scheduled Email Approval Request</h2>
+                <p style="color: #64748b; font-size: 14px; margin: 0 0 20px 0;">Hi ${user.name || 'User'}, Nurotra is scheduled to send the following email on your behalf. Please review and authorize execution:</p>
+                
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
+                    <div style="font-size: 13px; color: #64748b; margin-bottom: 6px;"><strong>Scheduled Send Time:</strong> ${task.scheduledTime.toLocaleString()}</div>
+                    <div style="font-size: 13px; color: #64748b; margin-bottom: 6px;"><strong>Recipient (To):</strong> ${to}</div>
+                    <div style="font-size: 13px; color: #64748b; margin-bottom: 12px;"><strong>Subject:</strong> ${subject}</div>
+                    <div style="font-size: 13px; color: #334155; border-top: 1px dashed #cbd5e1; padding-top: 10px; white-space: pre-wrap; font-family: inherit;">${body}</div>
+                </div>
+
+                <div style="margin: 30px 0; text-align: center;">
+                    <a href="${approveLink}" style="background-color: #10b981; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block; margin-right: 10px;">✅ Approve & Schedule</a>
+                    <a href="${modifyLink}" style="background-color: #6366f1; color: white; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block; margin-right: 10px;">✏️ Modify / Edit</a>
+                    <a href="${rejectLink}" style="background-color: #ef4444; color: white; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">❌ Cancel Task</a>
+                </div>
+
+                <div style="border-top: 1px solid #f1f5f9; padding-top: 16px; margin-top: 24px; font-size: 12px; color: #94a3b8; line-height: 1.5;">
+                    <p style="margin: 0 0 6px 0;"><strong>Safety Policy:</strong> The email will only be sent if approved. If approved early, it will wait and dispatch exactly at the scheduled time.</p>
+                    <p style="margin: 0;"><strong>Auto-Expiration:</strong> If no approval is received within 1 hour after the scheduled time, this task will automatically expire and will never be sent.</p>
+                </div>
+            </div>
+        `;
+
+        await sendEmail({
+            email: user.email,
+            subject: `[Nurotra Approval] Scheduled Email: "${subject.substring(0, 45)}"`,
+            message: htmlMessage
+        });
+
+        console.log(`[ScheduledTaskWorker] Approval request email sent to ${user.email} for task ${task._id}`);
+    } catch (err) {
+        console.error(`[ScheduledTaskWorker] Failed to dispatch approval request for task ${task._id}:`, err);
+    }
+};
+
 const startScheduledTaskWorker = () => {
     console.log('⏱️ Scheduled Task Worker started. Monitoring queue for all-day commands.');
     
     // Poll every 10 seconds for responsive scheduled execution
     setInterval(async () => {
         try {
+            const now = new Date();
+            const oneHourMs = 60 * 60 * 1000;
+            const leaseExpiry = new Date(now.getTime() - 15 * 60 * 1000);
+
+            // =========================================================
+            // PHASE 1: Pre-flight Approval Email Dispatch
+            // =========================================================
+            // Rules:
+            // - If scheduledTime - createdAt < 1 hr -> send immediately
+            // - If scheduledTime - createdAt >= 1 hr -> send at scheduledTime - 1 hr
+            const pendingApprovalTasks = await ScheduledTask.find({
+                requiresApproval: true,
+                status: 'pending_approval',
+                approvalEmailSentAt: null
+            });
+
+            for (const task of pendingApprovalTasks) {
+                const totalWindowMs = task.scheduledTime.getTime() - task.createdAt.getTime();
+                const isShortWindow = totalWindowMs < oneHourMs;
+                const isWithinOneHour = (task.scheduledTime.getTime() - now.getTime()) <= oneHourMs;
+
+                if (isShortWindow || isWithinOneHour) {
+                    const claimed = await ScheduledTask.findOneAndUpdate(
+                        { _id: task._id, status: 'pending_approval', approvalEmailSentAt: null },
+                        { $set: { status: 'awaiting_approval', approvalEmailSentAt: now } },
+                        { new: true }
+                    );
+
+                    if (claimed) {
+                        await dispatchApprovalRequestEmail(claimed);
+                    }
+                }
+            }
+
+            // =========================================================
+            // PHASE 2: Auto-Expiration of Overdue Unapproved Tasks
+            // =========================================================
+            // Rule: If 1 hour passes after scheduledTime without approval, mark expired
+            const expiredThreshold = new Date(now.getTime() - oneHourMs);
+            await ScheduledTask.updateMany(
+                {
+                    requiresApproval: true,
+                    status: 'awaiting_approval',
+                    scheduledTime: { $lt: expiredThreshold }
+                },
+                { $set: { status: 'expired' } }
+            );
+
+            // =========================================================
+            // PHASE 3: Execution of Due Approved or Non-Approval Tasks
+            // =========================================================
             while (true) {
-                const now = new Date();
-                const leaseExpiry = new Date(now.getTime() - 15 * 60 * 1000);
                 const myToken = crypto.randomUUID();
 
-                // Atomic claim
+                // Atomic claim:
+                // 1. Non-approval task whose scheduledTime has arrived
+                // 2. Approved scheduled task whose scheduledTime has arrived
+                // 3. Stale running task whose lease expired
                 const task = await ScheduledTask.findOneAndUpdate(
                     {
                         $or: [
-                            { status: 'pending', scheduledTime: { $lte: now } },
+                            { requiresApproval: { $ne: true }, status: 'pending', scheduledTime: { $lte: now } },
+                            { requiresApproval: true, status: 'approved_scheduled', scheduledTime: { $lte: now } },
                             { status: 'running', lockedAt: { $lt: leaseExpiry } }
                         ]
                     },
@@ -426,17 +551,35 @@ const startScheduledTaskWorker = () => {
                 );
 
                 if (!task) {
-                    break; // No more tasks to claim right now
+                    break; // No more tasks to execute right now
                 }
 
-                console.log(`[TimeAgent] Atomically claimed task ${task._id} (Token: ${myToken})`);
+                console.log(`[TimeAgent] Atomically claimed task ${task._id} for execution (Token: ${myToken})`);
+
+                // Content Hash Integrity Check for approved tasks
+                if (task.requiresApproval && task.approvedContentHash) {
+                    const { generateContentHash } = require('../utils/approvalToken');
+                    const to = task.emailDetails?.to || "";
+                    const subject = task.emailDetails?.subject || "";
+                    const body = task.emailDetails?.body || task.rawPrompt;
+                    const currentHash = generateContentHash(to, subject, body);
+
+                    if (currentHash !== task.approvedContentHash) {
+                        console.warn(`[TimeAgent] Content hash mismatch for approved task ${task._id}. Halting execution.`);
+                        await ScheduledTask.updateOne(
+                            { _id: task._id, lockToken: myToken },
+                            { $set: { status: 'awaiting_approval', lockedAt: null, lockToken: null, approvedContentHash: null } }
+                        );
+                        continue;
+                    }
+                }
+
                 const { runMission } = require('../controllers/orchestratorController');
                 const Chat = require('../models/Chat');
                 const Message = require('../models/Message');
 
                 let heartbeatInterval;
                 try {
-                    // Start Heartbeat (every 1 minute)
                     heartbeatInterval = setInterval(async () => {
                         try {
                             const hbResult = await ScheduledTask.updateOne(
@@ -444,15 +587,15 @@ const startScheduledTaskWorker = () => {
                                 { $set: { lockedAt: new Date() } }
                             );
                             if (hbResult.matchedCount === 0) {
-                                console.warn(`[TimeAgent] Heartbeat failed. Lost ownership of task ${task._id}`);
+                                console.warn(`[TimeAgent] Heartbeat lost ownership of task ${task._id}`);
                                 clearInterval(heartbeatInterval);
                             }
                         } catch (hbErr) {
-                            console.error(`[TimeAgent] Heartbeat error for task ${task._id}:`, hbErr);
+                            console.error(`[TimeAgent] Heartbeat error:`, hbErr.message);
                         }
                     }, 60 * 1000);
 
-                    // 1. Fetch recent chat history for context
+                    // Fetch chat context
                     const latestChat = await Chat.findOne({ users: task.userId }).sort({ updatedAt: -1 });
                     const activeChatId = latestChat ? latestChat._id : null;
                     let safeHistory = [];
@@ -472,9 +615,13 @@ const startScheduledTaskWorker = () => {
                         try {
                             const io = getIO();
                             if (io) {
-                                const targetRoom = activeChatId ? activeChatId.toString() : task.userId?.toString();
-                                if (targetRoom) {
-                                    io.to(targetRoom).emit('orchestra_update', {
+                                if (task.userId) {
+                                    io.to(task.userId.toString()).emit('orchestra_update', {
+                                        phase, content, isThought, data: extra
+                                    });
+                                }
+                                if (activeChatId && activeChatId.toString() !== task.userId?.toString()) {
+                                    io.to(activeChatId.toString()).emit('orchestra_update', {
                                         phase, content, isThought, data: extra
                                     });
                                 }
@@ -484,7 +631,7 @@ const startScheduledTaskWorker = () => {
                         }
                     };
 
-                    console.log(`[TimeAgent] Executing Autonomous Task: ${task.rawPrompt}`);
+                    console.log(`[TimeAgent] Executing Task: ${task.rawPrompt}`);
                     await runMission({
                         prompt: task.rawPrompt,
                         userId: task.userId,
@@ -496,63 +643,23 @@ const startScheduledTaskWorker = () => {
                         isAutonomousFailsafe: true
                     });
 
-                    sendUpdate('debrief_snapshot', `Autonomous Task Executed: ${task.rawPrompt}`, false, {
+                    sendUpdate('debrief_snapshot', `Scheduled Task Executed: ${task.rawPrompt}`, false, {
                         taskTitle: task.rawPrompt,
                         agent: task.targetAgent
                     });
 
                     clearInterval(heartbeatInterval);
-                    
+
                     // Final atomic success update
-                    const finalUpdate = await ScheduledTask.findOneAndUpdate(
+                    await ScheduledTask.findOneAndUpdate(
                         { _id: task._id, status: 'running', lockToken: myToken },
                         { $set: { status: 'completed', executedAt: new Date(), lockedAt: null, lockToken: null } }
                     );
-
-                    if (!finalUpdate) {
-                        console.warn(`[TimeAgent] Lost ownership of task ${task._id} before completion. Bailing out.`);
-                        continue; 
-                    }
-
-                    // 3. Send Offline User Authorization / Completion Email to User's Inbox
-                    const sendEmail = require('../utils/sendEmail');
-                    const user = userDoc;
-
-                    if (user && user.email) {
-                        const clientURL = getClientUrl();
-                        const apiURL = getBackendUrl();
-
-                        const approveLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=approve`;
-                        const modifyLink = `${apiURL}/api/time-agent/consent/${task._id}/modify`;
-                        const rejectLink = `${apiURL}/api/time-agent/consent/${task._id}?decision=reject`;
-
-                        await sendEmail({
-                            email: user.email,
-                            subject: `[Nurotra Authorization] Task Ready: "${task.rawPrompt.substring(0, 50)}..."`,
-                            message: `
-                                <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; border: 1px solid #eee; border-radius: 8px;">
-                                    <h2 style="color: #6366f1;">🤖 Nurotra Autonomous Authorization Request</h2>
-                                    <p>Hi ${user.name || 'User'},</p>
-                                    <p>Your scheduled task has reached its target execution time:</p>
-                                    <div style="background: #f8fafc; padding: 15px; border-left: 4px solid #6366f1; margin: 15px 0; border-radius: 4px;">
-                                        <strong>Task:</strong> ${task.rawPrompt}
-                                    </div>
-                                    <p>Please select an action below to authorize, modify, or reject this task (works even when you are offline):</p>
-                                    <div style="margin: 25px 0;">
-                                        <a href="${approveLink}" style="background-color: #10b981; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-right: 10px; display: inline-block;">✅ APPROVE & DISPATCH</a>
-                                        <a href="${modifyLink}" style="background-color: #6366f1; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-right: 10px; display: inline-block;">✏️ MODIFY / EDIT FORM</a>
-                                        <a href="${rejectLink}" style="background-color: #ef4444; color: white; padding: 12px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">❌ REJECT</a>
-                                    </div>
-                                    <p style="font-size: 12px; color: #777;">This is an automated offline authorization email from Nurotra Intelligence Suite.</p>
-                                </div>
-                            `
-                        }).catch(err => console.error("[ScheduledTaskWorker] User authorization email failed:", err));
-                    }
+                    console.log(`[TimeAgent] Task ${task._id} completed successfully.`);
                 } catch (err) {
                     clearInterval(heartbeatInterval);
-                    console.error(`[TimeAgent] Autonomous Execution failed for task ${task._id}:`, err);
-                    
-                    // Final atomic failure update
+                    console.error(`[TimeAgent] Execution failed for task ${task._id}:`, err);
+
                     await ScheduledTask.findOneAndUpdate(
                         { _id: task._id, status: 'running', lockToken: myToken },
                         { $set: { status: 'failed', lockedAt: null, lockToken: null } }
@@ -562,7 +669,7 @@ const startScheduledTaskWorker = () => {
         } catch (error) {
             console.error('[TimeAgent] Queue Worker error:', error);
         }
-    }, 30 * 1000);
+    }, 15 * 1000);
 };
 
 module.exports = { planTask, scheduleMission, processUserPrompt, startScheduledTaskWorker };

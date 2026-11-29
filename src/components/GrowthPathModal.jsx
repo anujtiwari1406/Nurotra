@@ -4,8 +4,6 @@ import "../styles/growth-path.css";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function GrowthPathModal({ isOpen, onClose, initialType = 'success' }) {
-    if (!isOpen) return null;
-
     const [currentSlide, setCurrentSlide] = useState(initialType === 'success' ? 0 : 1);
 
     // Reset slide when opening with a specific type
@@ -91,6 +89,8 @@ export default function GrowthPathModal({ isOpen, onClose, initialType = 'succes
         return { pathD: d, points: pts };
 
     }, [data]);
+
+    if (!isOpen) return null;
 
     return (
         <div className="growth-modal-overlay">

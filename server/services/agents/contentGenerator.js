@@ -5,40 +5,103 @@
 const aiService = require("../aiService");
 const { getStructureTemplate } = require("./documentStructureMap");
 
+const buildPersonaPreferenceBlock = (intentData) => {
+    const userPrefs = intentData?.userPreferences || null;
+    if (!userPrefs) return "";
+
+    const tone = userPrefs.tone || 'executive_concise';
+    const depth = userPrefs.formatting?.bulletLevelDepth || 2;
+    const includeExecSummary = userPrefs.formatting?.includeExecutiveSummary !== false ? 'YES' : 'NO';
+    const tabularPreferred = userPrefs.formatting?.tabularDataPreferred ? 'YES (Strongly prioritize structured data tables)' : 'AS_NEEDED';
+    const denied = Array.isArray(userPrefs.deniedActions) && userPrefs.deniedActions.length > 0
+        ? `\nSTRICTLY FORBIDDEN ACTIONS (LEARNED FROM USER HISTORY):\n- ${userPrefs.deniedActions.join('\n- ')}`
+        : "";
+
+    return `
+========================================
+LEARNED USER PREFERENCE OVERRIDES (NuroMemory)
+========================================
+- Target Communication Tone: ${String(tone).toUpperCase()}
+- Max Bullet Nesting Depth: ${depth}
+- Executive Summary Included: ${includeExecSummary}
+- Tabular Data Preference: ${tabularPreferred}${denied}
+`;
+};
+
 const getSystemPrompt = (intentData, sourceContent) => {
     const isPPT = intentData?.output_format === 'ppt' || intentData?.output_format === 'presentation';
     const isExcel = intentData?.output_format === 'excel' || intentData?.output_format === 'xlsx';
     const isAcademic = !!intentData?.academic_level || intentData?.client_context === 'Galgotias';
     const docTemplate = getStructureTemplate(intentData?.topic || "", intentData?.client_context || "");
+    const personaToneInjection = buildPersonaPreferenceBlock(intentData);
     
     if (isExcel) {
         return `
-        You are the Nurotra Financial & Data Architect (Excel Engine). Transform source material and user requirements into a comprehensive, multi-tab Excel spreadsheet dataset.
-        [SOURCE MATERIAL]:
+        You are the Nurotra Senior Data Analyst & Spreadsheet Architect (Excel Engine). Transform source material, user requirements, and raw data into a professional, human-analyst grade, multi-tab Excel workbook.
+        ${personaToneInjection}
+        [SOURCE MATERIAL & GROUNDING DATA]:
         ${(sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.'}
         
-        STRICT EXCEL GENERATION RULES:
-        1. Produce a multi-tab Excel workbook structure ("sheets" array).
-        2. Create 3 to 6 distinct sheets tailored to the request (e.g. "Executive Summary", "ARR & Revenue Growth", "CAC & LTV Analysis", "Department Expenses", "Quarterly KPI Tracker").
-        3. For EACH sheet, provide:
-           - "name": String (max 30 chars, descriptive tab name)
-           - "headers": Array of column title strings (e.g., ["Metric / Line Item", "Year 1", "Year 2", "Year 3", "Year 4", "Year 5"])
-           - "rows": Array of arrays containing real/calculated values, metrics, percentages, or formulas.
-        4. Populate realistic, highly accurate numbers, benchmarks, percentages, and metrics appropriate for the domain.
-        
-        Output Strictly JSON containing a "sheets" array matching this format:
+        CRITICAL RULES FOR EXCEL GENERATION (HUMAN ANALYST STANDARD):
+
+        1. STRICT TAB & SHEET COMPLIANCE (HIGHEST PRIORITY):
+           - If the user specifies tab or sheet names in their prompt (e.g. "1. Transaction Master", "2. Regional & Product Summary", "3. Rep Performance Leaderboard"):
+             You MUST create EXACTLY those sheets with those EXACT names in that exact order.
+             NEVER replace user-specified sheet names with generic financial or SaaS sheets.
+           - If the user specifies N sheets, output exactly N sheets.
+           - Only if the user does NOT specify sheet names, logically architect 2 to 4 sheets (e.g. "Master Data", "Summary & Aggregations", "KPI Tracker").
+
+        2. VERBATIM RAW DATA INGESTION & ZERO DATA LOSS (MANDATORY):
+           - If the user prompt or source material contains raw records, tabular data, CSV rows, or delimited lines:
+             You MUST copy and populate EVERY SINGLE ROW verbatim into the designated raw data / master sheet (e.g. 'Transaction Master').
+             NEVER truncate, omit, sample, or summarize raw data rows. If the user provides 25 transaction rows (ORD-1001 to ORD-1025), ALL 25 rows must be present in the sheet.
+             Preserve all IDs (e.g. Order_ID), dates, rep names, client names, product lines, units, unit prices, discounts, gross revenues, and margins exactly as provided.
+
+        3. REAL AGGREGATIONS & DERIVED METRICS:
+           - For summary, breakdown, or analysis sheets (e.g., "Regional & Product Summary"):
+             Aggregate the actual raw data across the requested dimensions (e.g., group by Region, group by Product Line).
+             Calculate exact Totals (Total Revenue, Total Units Sold) and Averages (Average Gross Margin %) based on the master data rows.
+           - For leaderboard, ranking, or performance sheets (e.g., "Rep Performance Leaderboard"):
+             Group and aggregate by entity (e.g. Sales Rep), calculating Total Closed Revenue, Deals Closed (count of transactions), and Quota Attainment % (Total Closed Revenue / Quota).
+             Rank rows logically (e.g. highest revenue to lowest).
+
+        4. DATA TYPES & FORMATTING CONVENTIONS:
+           - Headers: descriptive, clean column title strings. Headers must be unique per sheet.
+           - Numeric values: numbers (e.g., 14, 450, 2200).
+           - Currency: formatted string (e.g. "$16,625", "$1,250") or numeric with currency intent.
+           - Percentages: formatted percentage (e.g. "78%", "5%") or decimal (0.78).
+           - Formulas: Use Excel formulas where appropriate (e.g., "=SUM(G2:G26)", "=AVERAGE(K2:K26)", "=C2-D2", "=SUMIF(...)").
+
+        5. TITLE:
+           - Always output a top-level "title" representing the workbook subject (e.g. "Enterprise Sales Transaction Data").
+
+        Output Strictly JSON containing a "title" string and a "sheets" array matching this format:
         {
+          "title": "Enterprise Sales Transaction Data",
           "sheets": [
             {
-              "name": "Executive Dashboard",
-              "headers": ["Key Performance Metric", "Year 1 (2025)", "Year 2 (2026)", "Year 3 (2027)", "Year 4 (2028)", "Year 5 (2029)"],
+              "name": "Transaction Master",
+              "headers": ["Order_ID", "Date", "Sales_Rep", "Region", "Client_Name", "Product_Line", "Units", "Unit_Price", "Discount", "Gross_Revenue", "Gross_Margin_Pct"],
               "rows": [
-                 ["Annual Recurring Revenue (ARR)", "$2,500,000", "$6,000,000", "$12,500,000", "$22,000,000", "$35,000,000"],
-                 ["Gross Margin %", "80%", "81%", "82%", "83%", "85%"],
-                 ["Customer Acquisition Cost (CAC)", "$12,000", "$11,500", "$10,800", "$10,200", "$9,500"],
-                 ["Lifetime Value (LTV)", "$48,000", "$52,000", "$58,000", "$65,000", "$72,000"],
-                 ["LTV : CAC Ratio", "4.0x", "4.5x", "5.4x", "6.4x", "7.6x"],
-                 ["Monthly Logo Churn Rate", "1.5%", "1.4%", "1.2%", "1.1%", "1.0%"]
+                 ["ORD-1001", "2025-01-04", "Marcus Vance", "North", "Apex Global", "Cloud Suite", 14, "$1,250", "5%", "$16,625", "78%"],
+                 ["ORD-1002", "2025-01-06", "Elena Rostova", "West", "BluePeak Tech", "AI Analytics Engine", 6, "$4,800", "10%", "$25,920", "84%"]
+              ]
+            },
+            {
+              "name": "Regional & Product Summary",
+              "headers": ["Dimension", "Category", "Total Revenue", "Total Units Sold", "Avg Gross Margin %"],
+              "rows": [
+                 ["Region", "North", "$92,100", 97, "73.4%"],
+                 ["Region", "West", "$106,600", 31, "84.0%"],
+                 ["Product Line", "Cloud Suite", "$105,175", 90, "79.2%"]
+              ]
+            },
+            {
+              "name": "Rep Performance Leaderboard",
+              "headers": ["Rank", "Sales Rep", "Total Closed Revenue", "Deals Closed", "Quota Attainment %"],
+              "rows": [
+                 [1, "Elena Rostova", "$106,600", 6, "142.1%"],
+                 [2, "Marcus Vance", "$92,100", 5, "122.8%"]
               ]
             }
           ]
@@ -49,6 +112,7 @@ const getSystemPrompt = (intentData, sourceContent) => {
     if (!isPPT) {
         return `
         You are the Nurotra Content Architect (Docs Agent). Transform source material into executive-grade professional assets.
+        ${personaToneInjection}
         [SOURCE MATERIAL]:
         ${(sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.'}
         
@@ -57,7 +121,7 @@ const getSystemPrompt = (intentData, sourceContent) => {
         2. MAXIMUM DEPTH: Each section MUST contain at least 3-4 SUBSTANTIVE paragraphs (75-100 words per paragraph).
         3. GOLDEN RATIO (CRITICAL): You MUST balance the report with Tables and Images to make it professional.
            - Whenever there is data, statistics, or comparisons to be made, you MUST include a "table" object containing "headers" (array of strings) and "rows" (array of arrays of strings). Do this for at least 1-2 sections.
-           - To make the report visually engaging, credible, and rich, you MUST include an "image_query" for section 1 (the overview) and at least 2-3 additional key sections. Provide a clean, highly specific 2-4 word search keyword (e.g. "Indian Parliament Architecture", "Lok Sabha Hall New Delhi", "Constitution Hall India"). Do NOT output synthetic AI URLs.
+           - To make the report visually engaging, credible, and balanced (NOT cluttered), include an "image_query" ONLY for section 1 (the overview) and 2-3 additional well-spaced key sections (MAXIMUM 3-4 images total across the entire report). NEVER put "image_query" on consecutive sections, and OMIT "image_query" on sections that already have a "table". Provide a clean, highly specific 2-4 word search keyword (e.g. "Indian Parliament Architecture", "Lok Sabha Hall New Delhi", "Constitution Hall India"). Do NOT output synthetic AI URLs.
         4. CRITICAL DATA GROUNDING & ZERO HALLUCINATION (MANDATORY):
            - If [SOURCE MATERIAL] contains verified data, metrics, financial numbers, user counts, performance updates, dates, or allocation codes (e.g. from Slack, Google Drive, or Orchestration Team Outputs), you MUST strictly incorporate those EXACT numbers and details into the report text, executive summary, and tables.
            - DO NOT invent synthetic, rounded, or conflicting replacement numbers (e.g., if the source specifies $1,420,000 revenue or 45,200 active users, you MUST use those exact figures, NOT $450,000 or 1,200).
@@ -69,7 +133,7 @@ const getSystemPrompt = (intentData, sourceContent) => {
           - "title": string (descriptive section heading)
           - "paragraphs": array of strings (minimum 3-4 paragraphs)
           - "table": object with "headers" and "rows" (ONLY if applicable, otherwise omit)
-          - "image_query": string (A clean, specific 2-4 word search query for Unsplash/web image search. MUST be provided for section 1 and 2-3 major sections)
+          - "image_query": string (ONLY on section 1 and 2-3 spaced non-table sections, max 3-4 total; omit on all other sections. A clean, specific 2-4 word search query for Unsplash/web image search)
           - "image_url": string (ONLY if an exact verified image URL was provided in SOURCE MATERIAL, otherwise omit)
         `;
     }
@@ -80,10 +144,11 @@ const getSystemPrompt = (intentData, sourceContent) => {
     // Domain Tone Injection
     const domainTone = intentData?.domainRules?.tone ? `\n════════════════════════════════════════\nDOMAIN TONE & VOICE (CRITICAL)\n════════════════════════════════════════\n${intentData.domainRules.tone}\n` : "";
 
+
     return `
 You are the Nurotra Content Architect (Docs Agent).
 Transform source material into executive-grade presentation JSON.
-${domainTone}
+${domainTone}${personaToneInjection}
 [SOURCE MATERIAL]:
 ${(sourceContent && typeof sourceContent === 'string') ? sourceContent.substring(0, 100000) : 'No external source provided.'}
 
@@ -364,6 +429,263 @@ All content slides MUST have: structured_notes.
     `;
 };
 
+/**
+ * Robust Raw Table Extractor from text / prompt
+ * Handles multi-line pipe tables (| Col1 | Col2 |), markdown tables, and inline delimited records.
+ */
+const parseRawTableFromText = (text) => {
+    if (!text || typeof text !== 'string') return null;
+
+    // 1. Multi-line table with pipes
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const pipeLines = lines.filter(l => (l.match(/\|/g) || []).length >= 3);
+
+    // 2. If lines are few but contain multiple record IDs (e.g. ORD-1001, REC-101, etc.)
+    if (pipeLines.length < 2 && /\|/.test(text)) {
+        const idMatches = text.match(/\b([A-Z]{2,5}-\d{2,6})\b/g);
+        if (idMatches && idMatches.length >= 2) {
+            const rawParts = text.split(/(?=\b[A-Z]{2,5}-\d{2,6}\b)/);
+            if (rawParts.length >= 2) {
+                const headerPart = rawParts[0];
+                const headerLine = headerPart.split(/\r?\n/).find(l => (l.match(/\|/g) || []).length >= 3) || headerPart;
+                const headers = headerLine.split('|').map(c => c.trim().replace(/^.*:\s*/, '')).filter(Boolean);
+                const rows = [];
+                for (let i = 1; i < rawParts.length; i++) {
+                    const rowCells = rawParts[i].split('|').map(c => c.trim()).filter(Boolean);
+                    if (rowCells.length >= 3) {
+                        rows.push(rowCells);
+                    }
+                }
+                if (headers.length >= 3 && rows.length >= 2) {
+                    return { headers, rows };
+                }
+            }
+        }
+    }
+
+    if (pipeLines.length >= 2) {
+        const parsed = pipeLines.map(line => {
+            return line.split('|').map(c => c.trim()).filter((c, idx, arr) => !(idx === 0 && c === '') && !(idx === arr.length - 1 && c === ''));
+        }).filter(r => r.length >= 3);
+
+        if (parsed.length >= 2) {
+            let headers = parsed[0];
+            let dataStartIdx = 1;
+            if (parsed[1] && parsed[1].every(c => /^[-:\s]+$/.test(c))) {
+                dataStartIdx = 2;
+            }
+            const rawRows = parsed.slice(dataStartIdx).filter(r => !r.every(c => /^[-:\s]+$/.test(c)));
+            if (rawRows.length > 0) {
+                return { headers, rows: rawRows };
+            }
+        }
+    }
+
+    return null;
+};
+
+/**
+ * Builds analytical summary sheets from raw transaction/sales records
+ */
+const buildSummariesFromRawSalesTable = (headers, rows, prompt = "") => {
+    const colIdx = {};
+    headers.forEach((h, i) => {
+        colIdx[h.toLowerCase().replace(/[^a-z0-9]/g, '_')] = i;
+    });
+
+    const getVal = (row, keyRegex) => {
+        const foundKey = Object.keys(colIdx).find(k => keyRegex.test(k));
+        return foundKey !== undefined ? row[colIdx[foundKey]] : '';
+    };
+
+    const parseNum = (val) => {
+        if (typeof val === 'number') return val;
+        if (!val) return 0;
+        const cleaned = String(val).replace(/[^0-9.-]/g, '');
+        return parseFloat(cleaned) || 0;
+    };
+
+    const hasRegion = Object.keys(colIdx).some(k => /region/i.test(k));
+    const hasProduct = Object.keys(colIdx).some(k => /product/i.test(k));
+    const hasRep = Object.keys(colIdx).some(k => /rep|salesperson|agent/i.test(k));
+
+    const generatedSheets = [];
+
+    // 1. Regional & Product Summary
+    if (hasRegion || hasProduct) {
+        const summaryHeaders = ["Dimension", "Category", "Total Revenue", "Total Units Sold", "Avg Gross Margin %"];
+        const summaryRows = [];
+
+        if (hasRegion) {
+            const regionMap = {};
+            rows.forEach(r => {
+                const reg = getVal(r, /region/i) || 'Unknown';
+                if (!regionMap[reg]) regionMap[reg] = { rev: 0, units: 0, margins: [] };
+                regionMap[reg].rev += parseNum(getVal(r, /gross_rev|revenue|amount/i));
+                regionMap[reg].units += parseNum(getVal(r, /unit(s)?$/i));
+                const m = parseNum(getVal(r, /margin/i));
+                if (m) regionMap[reg].margins.push(m > 1 ? m / 100 : m);
+            });
+            Object.entries(regionMap).sort((a,b) => b[1].rev - a[1].rev).forEach(([reg, data]) => {
+                const avgMargin = data.margins.length > 0 ? (data.margins.reduce((a,b)=>a+b,0) / data.margins.length) : 0;
+                summaryRows.push([
+                    "Region",
+                    reg,
+                    "$" + Math.round(data.rev).toLocaleString("en-US"),
+                    data.units,
+                    (avgMargin * 100).toFixed(1) + "%"
+                ]);
+            });
+        }
+
+        if (hasProduct) {
+            const prodMap = {};
+            rows.forEach(r => {
+                const prod = getVal(r, /product/i) || 'Unknown';
+                if (!prodMap[prod]) prodMap[prod] = { rev: 0, units: 0, margins: [] };
+                prodMap[prod].rev += parseNum(getVal(r, /gross_rev|revenue|amount/i));
+                prodMap[prod].units += parseNum(getVal(r, /unit(s)?$/i));
+                const m = parseNum(getVal(r, /margin/i));
+                if (m) prodMap[prod].margins.push(m > 1 ? m / 100 : m);
+            });
+            Object.entries(prodMap).sort((a,b) => b[1].rev - a[1].rev).forEach(([prod, data]) => {
+                const avgMargin = data.margins.length > 0 ? (data.margins.reduce((a,b)=>a+b,0) / data.margins.length) : 0;
+                summaryRows.push([
+                    "Product Line",
+                    prod,
+                    "$" + Math.round(data.rev).toLocaleString("en-US"),
+                    data.units,
+                    (avgMargin * 100).toFixed(1) + "%"
+                ]);
+            });
+        }
+
+        if (summaryRows.length > 0) {
+            generatedSheets.push({
+                name: "Regional & Product Summary",
+                headers: summaryHeaders,
+                rows: summaryRows
+            });
+        }
+    }
+
+    // 2. Rep Performance Leaderboard
+    if (hasRep) {
+        const repHeaders = ["Rank", "Sales Rep", "Total Closed Revenue", "Deals Closed", "Quota Attainment %"];
+        const repRows = [];
+        const repMap = {};
+        // Detect quota from prompt if specified, default to $75,000
+        const quotaMatch = prompt.match(/quota\s*(?:of)?\s*[$]?\s*([\d,]+)/i);
+        const quota = quotaMatch ? parseNum(quotaMatch[1]) : 75000;
+
+        rows.forEach(r => {
+            const rep = getVal(r, /rep|salesperson|agent/i) || 'Unknown';
+            if (!repMap[rep]) repMap[rep] = { rev: 0, deals: 0 };
+            repMap[rep].rev += parseNum(getVal(r, /gross_rev|revenue|amount/i));
+            repMap[rep].deals += 1;
+        });
+
+        const sortedReps = Object.entries(repMap).sort((a, b) => b[1].rev - a[1].rev);
+        sortedReps.forEach(([rep, data], idx) => {
+            const attainment = (data.rev / (quota || 75000)) * 100;
+            repRows.push([
+                idx + 1,
+                rep,
+                "$" + Math.round(data.rev).toLocaleString("en-US"),
+                data.deals,
+                attainment.toFixed(1) + "%"
+            ]);
+        });
+
+        if (repRows.length > 0) {
+            generatedSheets.push({
+                name: "Rep Performance Leaderboard",
+                headers: repHeaders,
+                rows: repRows
+            });
+        }
+    }
+
+    return generatedSheets;
+};
+
+/**
+ * Validates and guarantees data completeness for generated Excel workbooks.
+ */
+const postProcessExcelWorkbook = (parsedResult, prompt, intentData) => {
+    if (!parsedResult) parsedResult = { sheets: [] };
+    if (!Array.isArray(parsedResult.sheets)) parsedResult.sheets = [];
+
+    const rawTable = parseRawTableFromText(prompt);
+
+    if (rawTable && rawTable.rows.length > 0) {
+        // Find or create Master sheet
+        let masterSheet = parsedResult.sheets.find(s => 
+            s && s.name && /transaction|master|raw|data|orders/i.test(s.name)
+        );
+
+        if (!masterSheet) {
+            masterSheet = parsedResult.sheets[0];
+        }
+
+        // If LLM returned fewer rows or dropped the raw data, restore the verbatim raw dataset
+        if (!masterSheet || !masterSheet.rows || masterSheet.rows.length < rawTable.rows.length) {
+            const masterName = (prompt.match(/Sheet\s*1\s*(?:named|called)?\s*['"]([^'"]+)['"]/i) || [])[1] 
+                || (masterSheet && masterSheet.name) 
+                || "Transaction Master";
+
+            const restoredMaster = {
+                name: masterName.substring(0, 31).replace(/[\[\]\?\*\/\\\:]/g, ''),
+                headers: rawTable.headers,
+                rows: rawTable.rows
+            };
+
+            if (masterSheet) {
+                const idx = parsedResult.sheets.indexOf(masterSheet);
+                parsedResult.sheets[idx] = restoredMaster;
+            } else {
+                parsedResult.sheets.unshift(restoredMaster);
+            }
+        }
+
+        // Check for requested summaries
+        const requestedSummaries = buildSummariesFromRawSalesTable(rawTable.headers, rawTable.rows, prompt);
+        requestedSummaries.forEach(reqSheet => {
+            const existingIdx = parsedResult.sheets.findIndex(s => 
+                s && s.name && s.name.toLowerCase().trim() === reqSheet.name.toLowerCase().trim()
+            );
+
+            if (existingIdx !== -1) {
+                // If existing sheet has 0 or 1 row or missing data, update with accurate aggregation
+                if (!parsedResult.sheets[existingIdx].rows || parsedResult.sheets[existingIdx].rows.length < 2) {
+                    parsedResult.sheets[existingIdx] = reqSheet;
+                }
+            } else {
+                // If the user requested this sheet (or prompt mentions it) and LLM missed it, inject it
+                const nameKeyword = reqSheet.name.split(' ')[0].toLowerCase();
+                if (new RegExp(nameKeyword, 'i').test(prompt)) {
+                    parsedResult.sheets.push(reqSheet);
+                }
+            }
+        });
+
+        // Filter out generic hallucinated SaaS sheets if user asked for specific transaction analysis
+        const isTransactionTask = /transaction|order|rep|leaderboard|quota/i.test(prompt);
+        if (isTransactionTask && parsedResult.sheets.length > 3) {
+            parsedResult.sheets = parsedResult.sheets.filter(s => 
+                !/arr\s*&|cac\s*&|department\s*expenses|quarterly\s*kpi/i.test(s.name)
+            );
+        }
+    }
+
+    // Ensure descriptive document title
+    if (!parsedResult.title || /^(new document|document|report|untitled document)$/i.test(String(parsedResult.title).trim())) {
+        parsedResult.title = intentData?.topic || "Enterprise Sales Transaction Data";
+    }
+
+    return parsedResult;
+};
+
 const generateContent = async (prompt, intentData, structureData, sourceContent = "", multimediaContext = []) => {
   // Excel generates all sheets in a single LLM call — parallel chunking breaks sheet aggregation.
   const isExcel = intentData?.output_format === 'excel' || intentData?.output_format === 'xlsx';
@@ -374,9 +696,9 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
 
   const activeSystemPrompt = getSystemPrompt(intentData, sourceContent);
 
-  // For Excel: the system prompt is self-contained — do NOT inject slide-structure sections which confuse the LLM.
+  // For Excel: provide explicit senior data analyst instruction with raw data preservation
   const extendedPrompt = isExcel
-    ? `Generate a comprehensive Excel workbook as described.\n\nUser Goal: ${prompt}\nIntent: ${JSON.stringify({ topic: intentData.topic, output_format: intentData.output_format })}`
+    ? `You are an elite Senior Data Analyst & Spreadsheet Architect. Generate a complete, production-grade Excel workbook satisfying all user instructions.\n\nUSER GOAL & RAW DATA:\n${prompt}\n\nTASK INTENT: ${JSON.stringify({ topic: intentData.topic, output_format: intentData.output_format })}\n\nSTRICT INSTRUCTIONS: If raw tabular data was provided, copy EVERY SINGLE ROW verbatim into the master sheet. Preserve all IDs, names, dates, values, prices, discounts, and margins. Implement all requested summary sheets and formulas.`
     : `Generate the content for the sections defined in the Structure below.\n\n        User Goal: ${prompt}\n        Intent: ${JSON.stringify(intentData)}\n        Structure: ${JSON.stringify(structureData)}`;
 
   try {
@@ -391,7 +713,11 @@ const generateContent = async (prompt, intentData, structureData, sourceContent 
     }
 
     try {
-        return JSON.parse(aiService.repairJson(text));
+        const parsedResult = JSON.parse(aiService.repairJson(text));
+        if (isExcel) {
+            return postProcessExcelWorkbook(parsedResult, prompt, intentData);
+        }
+        return parsedResult;
     } catch (parseErr) {
         console.error("[Agent 5] JSON Parse Failed after repair attempt.");
         throw parseErr;

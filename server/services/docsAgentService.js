@@ -38,14 +38,13 @@ const docsAgentService = {
         const { docIds = [], links = [], files: orchestratorFiles, uploadedFiles: directFiles, history = [], currentDoc = null, context = null, description, intentData, idempotencyKey = null } = taskData;
         // Support both call paths: orchestrator passes `files`, direct controller passes `uploadedFiles`
         const uploadedFiles = orchestratorFiles || directFiles || [];
-        // [FIX] When image files are attached, ALWAYS prefer the original user prompt.
-        // The 'description' field comes from the Orchestrator's task breakdown and often
-        // contains a hallucinated topic (e.g., "Create PPTX on Attendance Record") derived
-        // from the vague text prompt rather than the image content. Using the original
-        // prompt ensures the Vision AI extraction and content generation ground on the
-        // user's actual request + image data.
-        const hasImageFiles = (uploadedFiles || []).some(f => f.mimetype && f.mimetype.startsWith('image/'));
-        let activePrompt = hasImageFiles ? prompt : (description || prompt);
+        // [FIX]: ALWAYS preserve the full original user prompt as activePrompt.
+        // The 'description' parameter comes from the Orchestrator's step breakdown (e.g. "Create XLSX on ...")
+        // Overriding the user's prompt with description throws away raw data, instructions, formulas, and tab requirements.
+        let activePrompt = prompt ? prompt : (description || "");
+        if (description && description.includes("USE THE FOLLOWING EXTRACTED IMAGE DATA") && !activePrompt.includes("USE THE FOLLOWING EXTRACTED IMAGE DATA")) {
+            activePrompt = `${activePrompt}\n\n${description}`;
+        }
         // Preserve educational/lecture context if user's missionPrompt specified it but task description simplified it
         const hasEducationalKeywords = /\b(lecture|teach(ing)?|classroom|student|curriculum|pedagogy)\b/i.test(prompt || "");
         if (hasEducationalKeywords && !/\b(lecture|teach(ing)?|classroom|student)\b/i.test(activePrompt)) {
@@ -281,16 +280,38 @@ const docsAgentService = {
 
             // [FORMAT & GALGOTIAS GUARD] Deterministically enforce output_format and Galgotias context from prompt keywords
             const combinedPrompt = `${activePrompt} ${prompt || ""}`.toLowerCase();
-            if (/\b(ppt|pptx|presentation|slides?|deck|lecture|powerpoint)\b/i.test(combinedPrompt)) {
+            const hasExplicitPPT = /\b(ppt|pptx|presentation|slides?|deck|lecture|powerpoint)\b/i.test(combinedPrompt);
+            const hasExplicitExcel = /\b(excel|sheet|xlsx|csv|spreadsheet)\b/i.test(combinedPrompt);
+            const hasExplicitDocx = /\b(docx?|word|report|article)\b/i.test(combinedPrompt);
+
+            if (hasExplicitPPT) {
                 intentData.output_format = 'ppt';
-            } else if (/\b(excel|sheet|xlsx|csv|spreadsheet)\b/i.test(combinedPrompt)) {
+            } else if (hasExplicitExcel) {
                 intentData.output_format = 'xlsx';
-            } else if (/\b(docx?|word|report|article)\b/i.test(combinedPrompt)) {
+            } else if (hasExplicitDocx) {
                 intentData.output_format = 'docx';
+            } else if (!intentData.output_format || intentData.output_format === 'document') {
+                // Adaptive Learning Default: If user didn't specify format, consult learned preference
+                const learnedFormat = memory?.outputPreferences?.preferredDocFormat || 'DOCX';
+                if (learnedFormat === 'PPTX') intentData.output_format = 'ppt';
+                else if (learnedFormat === 'XLSX') intentData.output_format = 'xlsx';
+                else intentData.output_format = 'docx';
             }
 
-            // Enforce Galgotias Active Learning Lecture Template whenever lecture or galgotias is mentioned
-            if (/\b(galgotias|lecture|teaching|classroom|session)\b/i.test(combinedPrompt) || intentData.client_context === 'Galgotias') {
+            // Forward userPreferences into intentData so downstream agents (contentGenerator, structurePlanner) receive it
+            if (context?.userPreferences) {
+                intentData.userPreferences = context.userPreferences;
+            } else if (memory?.outputPreferences) {
+                intentData.userPreferences = {
+                    format: memory.outputPreferences.preferredDocFormat,
+                    tone: memory.outputPreferences.communicationTone,
+                    formatting: memory.outputPreferences.formatting,
+                    deniedActions: (memory.deniedActions || []).map(d => d.action)
+                };
+            }
+
+            // Enforce Galgotias Active Learning Lecture Template ONLY when explicitly galgotias
+            if (/\bgalgotias\b/i.test(combinedPrompt) || intentData.client_context === 'Galgotias') {
                 intentData.client_context = 'Galgotias';
                 intentData.academic_level = intentData.academic_level || 'University';
                 if (!intentData.galgotias_metadata) {
@@ -587,7 +608,29 @@ const docsAgentService = {
                 return `### ${s.title || 'Section'}${imgMarkdown}\n\n${textBlock}`;
             }).join('\n\n');
 
-            const displayContent = `# ${documentTitle}\n\n${sectionsContent}`;
+            let displayContent = `# ${documentTitle}\n\n`;
+            if (content?.sheets && Array.isArray(content.sheets) && content.sheets.length > 0) {
+                displayContent += content.sheets.map(sh => {
+                    let sheetMd = `### Sheet: ${sh.name}\n\n`;
+                    if (sh.headers && Array.isArray(sh.headers) && sh.headers.length > 0) {
+                        sheetMd += `| ${sh.headers.join(' | ')} |\n`;
+                        sheetMd += `| ${sh.headers.map(() => '---').join(' | ')} |\n`;
+                        if (sh.rows && Array.isArray(sh.rows)) {
+                            const previewRows = sh.rows.slice(0, 30);
+                            previewRows.forEach(r => {
+                                const rowArr = Array.isArray(r) ? r : Object.values(r);
+                                sheetMd += `| ${rowArr.join(' | ')} |\n`;
+                            });
+                            if (sh.rows.length > 30) {
+                                sheetMd += `\n*... and ${sh.rows.length - 30} more rows in the downloadable spreadsheet.*\n`;
+                            }
+                        }
+                    }
+                    return sheetMd;
+                }).join('\n\n');
+            } else {
+                displayContent += sectionsContent;
+            }
 
             const rawStructure = { 
                 title: documentTitle,

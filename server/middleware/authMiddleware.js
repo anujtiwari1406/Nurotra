@@ -30,7 +30,7 @@ const protect = async (req, res, next) => {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
             
             // Fail-fast DB lookup with timeout
-            req.user = await User.findById(decoded.id).select("-password").maxTimeMS(2000);
+            req.user = await User.findById(decoded.id).select("-password -gmailAccessToken -gmailRefreshToken -googleAccessToken -googleRefreshToken -zoomAccessToken -zoomRefreshToken -microsoftAccessToken -microsoftRefreshToken -extensionToken -slackBotAccessToken -slackUserAccessToken").maxTimeMS(2000);
             
             if (!req.user) {
                 console.error(`[Auth] Security Alert: Valid token presented for non-existent User ID: ${decoded.id}`);

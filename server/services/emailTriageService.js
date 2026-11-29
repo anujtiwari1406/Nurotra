@@ -430,11 +430,11 @@ Content snippet: ${emailDoc.snippet}`;
                 let replyBody = response.choices[0].message.content.trim();
 
                 // Safety net: replace any remaining [Your Name] placeholders with actual name
-                if (senderName) {
-                    replyBody = replyBody.replace(/\[Your Name\]/gi, senderName);
-                    replyBody = replyBody.replace(/\[your name\]/gi, senderName);
-                    replyBody = replyBody.replace(/\[Name\]/gi, senderName);
-                    replyBody = replyBody.replace(/\[Sender'?s? Name\]/gi, senderName);
+                if (userName) {
+                    replyBody = replyBody.replace(/\[Your Name\]/gi, userName);
+                    replyBody = replyBody.replace(/\[your name\]/gi, userName);
+                    replyBody = replyBody.replace(/\[Name\]/gi, userName);
+                    replyBody = replyBody.replace(/\[Sender'?s? Name\]/gi, userName);
                 }
 
                 // Send the holding reply

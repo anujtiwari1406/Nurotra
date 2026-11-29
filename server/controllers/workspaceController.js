@@ -51,6 +51,12 @@ const downloadFile = async (req, res) => {
 
         // Sanitize format - handle cases where it might be "undefined" or "null" as strings
         if (format === 'undefined' || format === 'null') format = null;
+        if (format) {
+            format = format.toLowerCase().replace('.', '').trim();
+            if (['doc', 'word', 'docs', 'report'].includes(format)) format = 'docx';
+            if (['ppt', 'presentation', 'slides'].includes(format)) format = 'pptx';
+            if (['xls', 'excel', 'sheet'].includes(format)) format = 'xlsx';
+        }
 
         console.log(`[Download] Request for docId: ${docId}, format param: ${format}`);
 
@@ -174,6 +180,15 @@ const downloadFile = async (req, res) => {
         res.setHeader('Content-Type', finalMimeType);
         res.setHeader('Content-Length', finalBuffer.length);
         res.send(finalBuffer);
+
+        // ── ADAPTIVE LEARNING: Passive Reaction Sensor (Phase 2) ──
+        // Deliverable downloaded within 5 minutes indicates high satisfaction (Score 95)
+        if (req.user?._id) {
+            try {
+                const outcomeTrackerService = require('../services/outcomeTrackerService');
+                outcomeTrackerService.recordDownloadOutcome(req.user._id, docId).catch(() => {});
+            } catch (trackErr) {}
+        }
     } catch (err) {
         console.error('[WorkspaceController] downloadFile error:', err);
         res.status(500).json({ message: 'Failed to download file', error: err.message });

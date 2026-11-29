@@ -16,6 +16,9 @@ const visionParser = require('../services/visionParser');
 const executionStateService = require('../services/executionStateService');
 const failureClassifier = require('../services/failureClassifier');
 const MissionExecution = require('../models/MissionExecution');
+const WorkflowExecution = require('../models/WorkflowExecution');
+const workflowSignatureService = require('../services/workflowSignatureService');
+const NuroMemory = require('../models/NuroMemory');
 
 const emitEndSessionDebrief = async (userId, sendUpdate) => {
     try {
@@ -73,7 +76,7 @@ const hasCommIntent = (prompt) => {
  * Injects the document ID and name from shared context so dispatch_output
  * can resolve the deliverable without searching chat history.
  */
-const buildCommPrompt = (originalPrompt, sharedContext) => {
+const buildCommPrompt = async (originalPrompt, sharedContext, userId = null) => {
     const outputs = sharedContext.outputs || {};
     
     // Find the most recent document produced by the docs/action agent
@@ -83,8 +86,32 @@ const buildCommPrompt = (originalPrompt, sharedContext) => {
             const docId = stepResult.document._id;
             const docName = stepResult.document.name || 'Generated Document';
             const baseUrl = getBackendUrl();
-            docContext = `\n\n[DELIVERABLE CONTEXT]\nDocument ID: ${docId}\nDocument Name: ${docName}\nDownload Link: ${baseUrl}/api/workspace/download/${docId}`;
+            let contentSnippet = '';
+            if (stepResult.document.content) {
+                const raw = typeof stepResult.document.content === 'string' ? stepResult.document.content : JSON.stringify(stepResult.document.content);
+                contentSnippet = `\nDocument Content / Notes:\n${raw.substring(0, 3500)}`;
+            }
+            docContext = `\n\n[DELIVERABLE CONTEXT]\nDocument ID: ${docId}\nDocument Name: ${docName}\nDownload Link: ${baseUrl}/api/workspace/download/${docId}${contentSnippet}`;
             break;
+        }
+    }
+
+    // If outputs is empty (e.g. user clicked an NBA follow-up action in a new turn), resolve the user's latest deliverable
+    if (!docContext && userId) {
+        try {
+            const Document = require('../models/Document');
+            const recentDoc = await Document.findOne({ userId }).sort({ createdAt: -1 });
+            if (recentDoc) {
+                const baseUrl = getBackendUrl();
+                let contentSnippet = '';
+                if (recentDoc.content) {
+                    const raw = typeof recentDoc.content === 'string' ? recentDoc.content : JSON.stringify(recentDoc.content);
+                    contentSnippet = `\nDocument Content / Notes:\n${raw.substring(0, 3500)}`;
+                }
+                docContext = `\n\n[DELIVERABLE CONTEXT FROM PRECEDING RUN]\nDocument ID: ${recentDoc._id}\nDocument Name: ${recentDoc.name}\nDownload Link: ${baseUrl}/api/workspace/download/${recentDoc._id}${contentSnippet}`;
+            }
+        } catch (e) {
+            console.warn('[Orchestrator] Could not resolve preceding deliverable:', e.message);
         }
     }
 
@@ -115,7 +142,7 @@ const executeTask = async (req, res) => {
     const normalizeHistory = (list) => {
         return (Array.isArray(list) ? list : []).map(h => {
             const role = (h.role === 'user' || h.type === 'user') ? 'user' : 'assistant';
-            const content = h.content || h.text || '';
+            const content = h.content || h.text || h.result?.message || h.result?.commData?.draft || '';
             return { role, content };
         }).filter(h => h.content);
     };
@@ -263,12 +290,21 @@ Output strict JSON: {"isReply": false}
                 let { scheduledAt } = computeSmartExecutionTime(t.raw_prompt, t.execution_time);
                 if (!scheduledAt || isNaN(scheduledAt.getTime())) scheduledAt = new Date();
 
+                const isEmailTask = t.target_agent === 'communication_agent' || /\b(email|mail|send.*email|send.*mail)\b/i.test(t.raw_prompt);
+                const emailMatch = t.raw_prompt.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+
                 const taskDoc = new ScheduledTask({
                     userId,
                     rawPrompt: t.raw_prompt,
                     targetAgent: t.target_agent || 'docs_agent',
                     scheduledTime: scheduledAt,
-                    status: 'pending',
+                    status: isEmailTask ? 'pending_approval' : 'pending',
+                    requiresApproval: isEmailTask,
+                    emailDetails: {
+                        to: emailMatch ? emailMatch[1] : "",
+                        subject: isEmailTask ? `Scheduled Email: ${t.raw_prompt.substring(0, 40)}` : "",
+                        body: t.raw_prompt
+                    },
                     missingMetadataKeys: [],
                     clarificationPrompt: null,
                     taskPayload: {
@@ -351,8 +387,9 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         workflowTitle: prompt.substring(0, 50) + "..."
     };
 
-    // CEO SAFETY: Ensure outputs and tasks exist for resumed missions
+    // CEO SAFETY: Ensure outputs, userId, and tasks exist for immediate/resumed missions
     if (!sharedContext.outputs) sharedContext.outputs = {};
+    if (!sharedContext.userId && userId) sharedContext.userId = userId;
     if (context && context.tasks && !sharedContext.tasks) {
         sharedContext.tasks = context.tasks;
     }
@@ -373,6 +410,19 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                 sendUpdate('narrative', `📎 Received ${attachedFilenames.length} file(s): ${attachedFilenames.join(', ')}`, false);
             }
         }
+
+        // ── ADAPTIVE LEARNING: Passive Reaction Sensor (Phase 2) ──
+        // Check if user re-prompted within 120s to capture friction point
+        try {
+            const outcomeTrackerService = require('../services/outcomeTrackerService');
+            outcomeTrackerService.trackPotentialRePrompt(userId, activeChatId, prompt).catch(() => {});
+            // Heuristic Denial Learning: capture explicit "never suggest / stop recommending" commands
+            const denyMatch = String(prompt || '').match(/\b(?:never|don'?t|do not|stop)\s+(?:suggest(?:ing)?|recommend(?:ing)?|include|show(?:ing)?|send(?:ing)?)\s+([^.!?\n]{3,60})/i);
+            if (denyMatch && denyMatch[1]) {
+                const preferenceEngine = require('../services/preferenceEngine');
+                preferenceEngine.recordDeniedAction(userId, denyMatch[1].trim(), 'explicit_chat_command', prompt.substring(0, 120)).catch(() => {});
+            }
+        } catch (otErr) {}
     }
 
     // Initialize Global Asset Store for this Chat
@@ -439,9 +489,28 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     
     // ── PARTIAL INTENT MERGE: Check if we have a previous clarification state in history ──
     let mergedIntentData = analyzerResult;
-    const previousPartial = activeChatId ? await orchestratorChatController.getLastPartialIntent(activeChatId) : null;
+    const cleanPromptText = prompt.replace(/^["'`\s]+|["'`\s]+$/g, '').trim();
+    const isNewDistinctMission = /^\s*(draft|send|create|make|build|generate|write|email|summarize|prepare|schedule|outline)\b/i.test(cleanPromptText) && 
+        cleanPromptText.length > 25 &&
+        !/^(course|instructor|code\s*[-:]|name\s*[-:]|here\s+is|yes|no|skip|proceed|continue)/i.test(cleanPromptText);
+
+    if (isNewDistinctMission && activeChatId) {
+        // Clear stale partial intent from previous turns so it does not trap this new mission
+        await orchestratorChatController.clearPartialIntent(activeChatId);
+    }
+
+    const previousPartial = (!isNewDistinctMission && activeChatId) ? await orchestratorChatController.getLastPartialIntent(activeChatId) : null;
     if (previousPartial?.partial_intent) {
         const prev = previousPartial.partial_intent;
+
+        // Deterministic extraction for Galgotias metadata from user reply
+        const promptLower = (prompt || "").toLowerCase().trim();
+        const courseCodeMatch = promptLower.match(/(?:course\s*code|course|code)\s*[:=\-]?\s*([a-z0-9]+)/i);
+        const instructorMatch = prompt.match(/(?:instructor\s*(?:name)?|faculty|prof(?:essor)?)\s*[:=\-]?\s*([a-zA-Z\s]+?)(?:$|,|\n|\s*(?:course|date|wooclap))/i);
+        
+        const extractedCourseCode = courseCodeMatch ? courseCodeMatch[1].trim() : null;
+        const extractedInstructor = instructorMatch ? instructorMatch[1].trim() : null;
+
         // Deep merge: new data overrides old, but old fields are preserved if new is falsy
         mergedIntentData = {
             ...prev,
@@ -453,8 +522,8 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
             purpose: prev.purpose || analyzerResult.purpose,
             // Merge galgotias_metadata specifically, preventing nulls from overriding existing values
             galgotias_metadata: {
-                course_code: analyzerResult.galgotias_metadata?.course_code || prev.galgotias_metadata?.course_code,
-                instructor: analyzerResult.galgotias_metadata?.instructor || prev.galgotias_metadata?.instructor,
+                course_code: extractedCourseCode || analyzerResult.galgotias_metadata?.course_code || prev.galgotias_metadata?.course_code,
+                instructor: extractedInstructor || analyzerResult.galgotias_metadata?.instructor || prev.galgotias_metadata?.instructor,
                 date: analyzerResult.galgotias_metadata?.date || prev.galgotias_metadata?.date,
                 exclude_qr: analyzerResult.galgotias_metadata?.exclude_qr || prev.galgotias_metadata?.exclude_qr || false,
                 wooclap_links: (analyzerResult.galgotias_metadata?.wooclap_links && analyzerResult.galgotias_metadata.wooclap_links.length > 0)
@@ -645,7 +714,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     
     // [FIX] Phase 1: State Rehydration from MissionExecution instead of volatile sharedContext
     let pendingExecution = null;
-    if (activeChatId) {
+    if (activeChatId && !isNewDistinctMission) {
         pendingExecution = await MissionExecution.findOne({
             chatId: activeChatId,
             status: { $in: ['PENDING', 'FAILED', 'PAUSED', 'WAITING_FOR_USER'] }
@@ -680,9 +749,17 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         if (['ppt', 'pptx', 'docx', 'word', 'report', 'website', 'excel', 'xlsx'].includes(mergedIntentData.output_format) && !hasCommKeyword && !hasSearchKeyword) {
             // [FIX] When vision-extracted text is available, enrich the task description
             // so the DocsAgent gets the real topic from the image, not a hallucinated one.
+            let cleanTopic = mergedIntentData.topic;
+            if (!cleanTopic || cleanTopic.length > 80) {
+                if (/\b(transaction|transactions|orders?|sales|revenue|quota|deal|deals)\b/i.test(missionPrompt)) {
+                    cleanTopic = 'Enterprise Sales Report';
+                } else {
+                    cleanTopic = missionPrompt.substring(0, 60).replace(/[.:\n].*$/, '').trim() || 'Data Report';
+                }
+            }
             const enrichedTopic = visionExtractedText 
-                ? `${mergedIntentData.topic || missionPrompt}. USE THE FOLLOWING EXTRACTED IMAGE DATA AS THE PRIMARY SOURCE: ${visionExtractedText.substring(0, 2000)}`
-                : (mergedIntentData.topic || missionPrompt);
+                ? `${cleanTopic}. USE THE FOLLOWING EXTRACTED IMAGE DATA AS THE PRIMARY SOURCE: ${visionExtractedText.substring(0, 2000)}`
+                : cleanTopic;
             tasks = [
                 { step: 1, action: "Professional Drafting", description: `Create ${mergedIntentData.output_format.toUpperCase()} on ${enrichedTopic}.`, suggested_agent: "docs_agent", is_delayed: false }
             ];
@@ -764,6 +841,41 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
 
     const executionId = activeExecution._id;
+    const missionStartTime = Date.now();
+
+    // ── ADAPTIVE LEARNING ENGINE: SENSOR & CONTEXT INJECTION (Sprint 1) ──
+    const workflowSignature = workflowSignatureService.classify(missionPrompt, mergedIntentData);
+    const signatureProfession = workflowSignatureService.getProfessionForSignature(workflowSignature);
+
+    // Inject learned preferences into sharedContext so worker agents can consume them
+    try {
+        if (userId) {
+            const memory = await NuroMemory.findOne({ userId }).lean();
+            if (memory) {
+                if (memory.outputPreferences) {
+                    sharedContext.userPreferences = {
+                        format: memory.outputPreferences.preferredDocFormat || 'DOCX',
+                        tone: memory.outputPreferences.communicationTone || 'executive_concise',
+                        formatting: memory.outputPreferences.formatting || { bulletLevelDepth: 2, includeExecutiveSummary: true },
+                        hitlSequence: memory.outputBehavior?.preferredHITLSequence || 'approve_then_send',
+                        deniedActions: (memory.deniedActions || []).map(d => d.action)
+                    };
+                }
+                if (memory.workflowAffinities && memory.workflowAffinities.length > 0) {
+                    const currentAffinity = memory.workflowAffinities.find(w => w.signature === workflowSignature);
+                    if (currentAffinity) {
+                        sharedContext.workflowContext = {
+                            runCount: currentAffinity.runCount,
+                            preferredOutputFormat: currentAffinity.preferredOutputFormat,
+                            avgSatisfaction: currentAffinity.avgSatisfactionScore
+                        };
+                    }
+                }
+            }
+        }
+    } catch (memInjectErr) {
+        console.warn('[AdaptiveLearning] Context injection non-fatal warning:', memInjectErr.message);
+    }
 
     // Start heartbeat interval (10s)
     const heartbeatInterval = setInterval(async () => {
@@ -874,18 +986,27 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                         });
                     } 
                     else if (agent === 'action_agent') {
+                        sharedContext.originalPrompt = sharedContext.originalPrompt || missionPrompt || prompt;
+                        sharedContext.topic = sharedContext.topic || mergedIntentData?.topic;
                         executionPromise = actionExecutionService.executeStep({ ...task, idempotencyKey: stepIdempotencyKey }, sharedContext);
                     }
                     else if (agent === 'communication_agent') {
-                        const enrichedCommPrompt = buildCommPrompt(missionPrompt, sharedContext);
-                        const contextObjects = { outputs: sharedContext.outputs };
+                        const enrichedCommPrompt = await buildCommPrompt(missionPrompt, sharedContext, userId);
+                        const contextObjects = { outputs: sharedContext.outputs, userPreferences: sharedContext.userPreferences };
                         executionPromise = communicationService.processMessage(userId, enrichedCommPrompt, history, contextObjects).then(res => {
                             if (!res?.needs_clarification && !res?.is_vague) {
                                 const commAction = res?.action || {};
+                                const isDraft = res?.intent === 'draft_message' || !!commAction?.draft;
+                                const status = isDraft ? 'drafted' : (commAction?.success ? 'sent' : 'failed');
                                 sendUpdate('comm_result', res?.message || 'Outreach complete.', false, {
-                                    agent, platform: commAction?.results?.[0]?.platform || 'email',
-                                    status: commAction?.success ? 'sent' : 'failed',
-                                    message: res?.message
+                                    agent, 
+                                    platform: commAction?.results?.[0]?.platform || 'email',
+                                    status,
+                                    intent: res?.intent,
+                                    message: res?.message,
+                                    draft: commAction?.draft || res?.message,
+                                    recipients: commAction?.recipients || [],
+                                    isDraft
                                 });
                             }
                             return res;
@@ -944,6 +1065,7 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                             error: emptyMsg,
                             outputResult: result
                         });
+                        executionFailed = true;
                         finalStatus = 'FAILED';
                         failureSummary = emptyMsg;
                         stepSuccess = true;
@@ -952,7 +1074,11 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
                     // Success!
                     stepSuccess = true;
-                    sharedContext.outputs[`step_${task.step}`] = result;
+                    sharedContext.outputs[`step_${task.step}`] = {
+                        ...result,
+                        draftText: result?.action?.draft || (result?.intent === 'draft_message' ? result?.message : undefined),
+                        isDraft: result?.intent === 'draft_message' || !!result?.action?.draft
+                    };
                     sendUpdate('subtask_complete', `✓ Step ${task.step} (${agentLabel}) completed`, false);
 
                     // Update checkpoint in DB
@@ -1033,6 +1159,36 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     if (executionFailed) {
         await executionStateService.concludeExecution(executionId, attemptId, finalStatus, failureSummary);
+
+        // ── ADAPTIVE LEARNING: Log Failure Telemetry (Non-blocking) ──
+        try {
+            if (userId) {
+                await WorkflowExecution.create({
+                    userId,
+                    missionExecutionId: executionId,
+                    chatId: activeChatId,
+                    workflowSignature,
+                    profession: signatureProfession,
+                    rawPrompt: missionPrompt,
+                    detectedIntents: [mergedIntentData?.intent || 'general_task'],
+                    toolsInvoked: tasks.map(t => t.suggested_agent),
+                    executionTimeMs: Date.now() - missionStartTime,
+                    outcome: 'rejected',
+                    frictionPoints: [{
+                        issueType: 'runtime_error',
+                        userFollowUpPrompt: failureSummary || 'Execution failed',
+                        detectedAt: new Date()
+                    }],
+                    errorDetails: {
+                        errorCode: finalStatus,
+                        message: failureSummary
+                    }
+                });
+            }
+        } catch (telemFailErr) {
+            console.warn('[AdaptiveLearning] Failed to log failure telemetry:', telemFailErr.message);
+        }
+
         if (!isCancelled || !isCancelled()) {
             sendUpdate('error', `Mission aborted: ${failureSummary}`, true);
         }
@@ -1054,6 +1210,53 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         finalSummary = await orchestratorService.synthesizeFinalResult(missionPrompt, sharedContext.outputs);
     } catch (synthErr) {
         console.error("[Orchestrator] Final summary synthesis failed:", synthErr.message);
+    }
+
+    // ── ADAPTIVE LEARNING: Record Success Telemetry & Feed Closed Loop ──
+    try {
+        if (userId) {
+            let primaryArtifactType = 'NONE';
+            if (deliverables && deliverables.length > 0) {
+                const firstType = String(deliverables[0].type || '').toUpperCase();
+                if (['DOCX', 'PPTX', 'XLSX', 'EMAIL', 'TEXT', 'WEBSITE'].includes(firstType)) {
+                    primaryArtifactType = firstType;
+                } else if (firstType.includes('PPT') || firstType.includes('PRESENTATION')) {
+                    primaryArtifactType = 'PPTX';
+                } else if (firstType.includes('DOC') || firstType.includes('WORD')) {
+                    primaryArtifactType = 'DOCX';
+                } else if (firstType.includes('SHEET') || firstType.includes('EXCEL')) {
+                    primaryArtifactType = 'XLSX';
+                } else {
+                    primaryArtifactType = 'DOCX';
+                }
+            }
+
+            const workflowExec = await WorkflowExecution.create({
+                userId,
+                missionExecutionId: executionId,
+                chatId: activeChatId,
+                workflowSignature,
+                profession: signatureProfession,
+                rawPrompt: missionPrompt,
+                detectedIntents: [mergedIntentData?.intent || 'general_task'],
+                toolsInvoked: tasks.map(t => t.suggested_agent),
+                artifactType: primaryArtifactType,
+                executionTimeMs: Date.now() - missionStartTime,
+                outcome: 'accepted' // Default state; updated if downloaded/shared or re-prompted within 120s
+            });
+
+            // Asynchronously update affinity and cadence patterns in NuroMemory (Non-blocking)
+            setImmediate(async () => {
+                try {
+                    const preferenceEngine = require('../services/preferenceEngine');
+                    await preferenceEngine.updatePreferences(userId, workflowExec);
+                } catch (prefErr) {
+                    console.warn('[AdaptiveLearning] Background preference update failed:', prefErr.message);
+                }
+            });
+        }
+    } catch (telemErr) {
+        console.warn('[AdaptiveLearning] Telemetry recording failed (non-critical):', telemErr.message);
     }
 
     if (userId && finalSummary) {
@@ -1078,12 +1281,32 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
         type: d.type || 'Document'
     }));
 
+    // ── ADAPTIVE LEARNING: Generate Next-Best-Action (NBA) Recommendations (Phase 5) ──
+    let recommendedNextActions = [];
+    try {
+        const nbaService = require('../services/nbaService');
+        const primaryDeliverable = cleanDeliverables[0] || null;
+        const nbaContext = {
+            deliverable: primaryDeliverable,
+            topic: mergedIntentData?.topic || (primaryDeliverable?.name ? primaryDeliverable.name.replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ') : null),
+            docType: mergedIntentData?.output_format || (primaryDeliverable?.type ? primaryDeliverable.type.toLowerCase() : 'docx'),
+            summary: finalSummary,
+            missionPrompt: missionPrompt,
+            hasDraft: Object.values(sharedContext.outputs || {}).some(o => o?.isDraft)
+        };
+        recommendedNextActions = await nbaService.generateNBA(userId, workflowSignature, nbaContext);
+    } catch (nbaErr) {
+        console.warn('[AdaptiveLearning] NBA generation error (non-fatal):', nbaErr.message);
+    }
+
     // Ensure any open execution card in the UI is finalized
     sendUpdate('execution', 'Orchestration:Completed', false, { complete: true, step: 1 });
 
     sendUpdate('complete', finalSummary, true, { 
         chatId: activeChatId,
-        deliverables: cleanDeliverables
+        deliverables: cleanDeliverables,
+        workflowSignature,
+        nextBestActions: recommendedNextActions
     });
 };
 

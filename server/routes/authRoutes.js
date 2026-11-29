@@ -21,6 +21,7 @@ router.post("/resend-otp", authLimiter, resendOtp);
 // Google Auth
 const passport = require("passport");
 const jwt = require("jsonwebtoken");
+const { getClientUrl } = require("../utils/urlHelper");
 
 // 1. Redirect to Google
 router.get(
@@ -37,9 +38,8 @@ router.get(
     "/google/callback",
     (req, res, next) => {
         passport.authenticate("google", { session: false }, (err, user, info) => {
-            // Support comma-separated list, take the first one or default to localhost
-            const rawURL = process.env.CLIENT_URL || "http://localhost:5173";
-            const clientURL = rawURL.split(',')[0].trim();
+            // Support comma-separated list, or resolve dynamically via urlHelper
+            const clientURL = getClientUrl();
 
             // Handle Errors (including our custom EmailExists)
             if (err) {

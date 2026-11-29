@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Plus, Mic, MicOff, ArrowUp, ArrowRight, Loader2, Bot, User, CheckCircle2, ChevronDown, ChevronUp, Sparkles, FileText, Globe, Clock, Send, MessageSquare } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback, useLayoutEffect } from 'react';
+import { Plus, Mic, MicOff, ArrowUp, ArrowRight, Loader2, Bot, User, CheckCircle2, ChevronDown, ChevronUp, Sparkles, FileText, Download, Globe, Clock, Send, MessageSquare, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import useSpeechRecognition from '../../hooks/useSpeechRecognition';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -505,6 +505,7 @@ const cardBase = {
 const AgentResultCard = ({ entry }) => {
   const { agent, task, result } = entry;
   const { user } = useAuth(); // Needed to send token in download request
+  const [draftOpen, setDraftOpen] = React.useState(true);
   const meta = AGENT_META[agent] || { label: agent, color: 'var(--nuro-warm-gray, #6B665F)', emoji: '🤖' };
 
   const headerStyle = {
@@ -518,25 +519,9 @@ const AgentResultCard = ({ entry }) => {
     letterSpacing: '0.05em',
   };
 
-  const handleDownload = async (docId, docName) => {
+  const handleDownload = async (docId, docName, format) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/workspace/download/${docId}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${user.token}`
-        }
-      });
-      if (!response.ok) throw new Error('Download failed');
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = docName || 'document';
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      a.remove();
+      await workspaceService.downloadFile(docId, docName, format);
     } catch (error) {
       console.error("Download Error:", error);
       alert("Failed to download document. Please ensure you are authenticated.");
@@ -562,18 +547,70 @@ const AgentResultCard = ({ entry }) => {
     const doc = result?.document;
     const docId = doc?._id || result?.id;
     const docName = doc?.name || result?.fileName || 'Untitled Document';
+    const docType = String(doc?.type || result?.type || '').toLowerCase();
+    const isPPT = docType.includes('ppt') || docType.includes('presentation') || /\.(pptx?)$/i.test(docName);
+    const isExcel = docType.includes('excel') || docType.includes('xlsx') || /\.(xlsx?)$/i.test(docName);
+
     return (
       <motion.div style={cardBase} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <div style={headerStyle}>{meta.emoji} {meta.label} — Document Generated</div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24, 72, 122, 0.12)', padding: '12px 16px', borderRadius: '12px' }}>
-          <span style={{ color: 'var(--nuro-black)', fontSize: '0.92rem', fontWeight: '500' }}>{docName}</span>
+        <div style={headerStyle}>{meta.emoji} {meta.label} — {isPPT ? 'Presentation' : isExcel ? 'Spreadsheet' : 'Report'} Generated</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', background: 'var(--nuro-warm-cream)', border: '1px solid rgba(24, 72, 122, 0.12)', padding: '12px 16px', borderRadius: '12px' }}>
+          <span style={{ color: 'var(--nuro-black)', fontSize: '0.92rem', fontWeight: '600' }}>{docName}</span>
           {docId && (
-            <button
-              onClick={() => handleDownload(docId, docName)}
-              style={{ background: 'var(--nuro-black)', color: '#ffffff', padding: '8px 18px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '600', border: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
-            >
-              Download
-            </button>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {isPPT ? (
+                <>
+                  <button
+                    onClick={() => handleDownload(docId, docName, 'pptx')}
+                    style={{ background: 'var(--nuro-black)', color: '#ffffff', padding: '7px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', border: 'none', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    title="Download PowerPoint Presentation"
+                  >
+                    <FileText size={14} /> PPT
+                  </button>
+                  <button
+                    onClick={() => handleDownload(docId, docName, 'pdf')}
+                    style={{ background: 'var(--nuro-pale-blue, #E8F0F8)', color: 'var(--nuro-deep-blue, #18487A)', border: '1px solid rgba(24, 72, 122, 0.25)', padding: '7px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    title="Download as PDF"
+                  >
+                    <Download size={14} /> PDF
+                  </button>
+                </>
+              ) : isExcel ? (
+                <>
+                  <button
+                    onClick={() => handleDownload(docId, docName, 'xlsx')}
+                    style={{ background: 'var(--nuro-black)', color: '#ffffff', padding: '7px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', border: 'none', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    title="Download Excel Spreadsheet"
+                  >
+                    <FileText size={14} /> Excel
+                  </button>
+                  <button
+                    onClick={() => handleDownload(docId, docName, 'pdf')}
+                    style={{ background: 'var(--nuro-pale-blue, #E8F0F8)', color: 'var(--nuro-deep-blue, #18487A)', border: '1px solid rgba(24, 72, 122, 0.25)', padding: '7px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    title="Download as PDF"
+                  >
+                    <Download size={14} /> PDF
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => handleDownload(docId, docName, 'docx')}
+                    style={{ background: 'var(--nuro-black)', color: '#ffffff', padding: '7px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', border: 'none', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    title="Download Word Document"
+                  >
+                    <FileText size={14} /> Docs
+                  </button>
+                  <button
+                    onClick={() => handleDownload(docId, docName, 'pdf')}
+                    style={{ background: 'var(--nuro-pale-blue, #E8F0F8)', color: 'var(--nuro-deep-blue, #18487A)', border: '1px solid rgba(24, 72, 122, 0.25)', padding: '7px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    title="Download as PDF"
+                  >
+                    <Download size={14} /> PDF
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       </motion.div>
@@ -652,15 +689,15 @@ const AgentResultCard = ({ entry }) => {
   if (agent === 'communication_agent') {
     const commData = result?.commData || {};
     const intent = commData.intent || result?.intent || 'send_message';
-    const status = commData.status || 'sent';
+    const status = commData.status || (intent === 'draft_message' ? 'drafted' : 'sent');
     const platform = commData.platform || 'email';
     const recipients = commData.recipients || [];
-    const draft = commData.draft;
+    const draft = commData.draft || (intent === 'draft_message' ? result?.message : null);
     const meetingUrl = commData.meetingUrl;
     const campaignStats = commData.campaignStats;
     const statusMsg = commData.message || result?.message || '';
+    const isDraft = status === 'drafted' || intent === 'draft_message' || !!commData.isDraft;
     const isSent = status === 'sent';
-    const [draftOpen, setDraftOpen] = React.useState(false);
 
     const PLATFORM_META = {
       email: { label: 'Gmail', color: '#ea4335', bg: 'rgba(234,67,53,0.08)', icon: '✉️' },
@@ -684,12 +721,20 @@ const AgentResultCard = ({ entry }) => {
         </div>
 
         {/* Status Row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px', background: isSent ? 'var(--nuro-pale-blue)' : 'rgba(220,38,38,0.06)', border: `1px solid ${isSent ? 'rgba(24,72,122,0.18)' : 'rgba(220,38,38,0.2)'}` }}>
-          <span style={{ fontSize: '1.1rem' }}>{isSent ? '✅' : '❌'}</span>
-          <span style={{ color: isSent ? 'var(--nuro-deep-blue)' : '#dc2626', fontWeight: '700', fontSize: '0.85rem' }}>
-            {isSent ? 'Delivered Successfully' : 'Delivery Failed'}
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          gap: '10px', 
+          padding: '10px 14px', 
+          borderRadius: '8px', 
+          background: isDraft ? 'rgba(24, 72, 122, 0.08)' : (isSent ? 'var(--nuro-pale-blue)' : 'rgba(220,38,38,0.06)'), 
+          border: `1px solid ${isDraft ? 'rgba(24, 72, 122, 0.25)' : (isSent ? 'rgba(24,72,122,0.18)' : 'rgba(220,38,38,0.2)')}` 
+        }}>
+          <span style={{ fontSize: '1.1rem' }}>{isDraft ? '📝' : (isSent ? '✅' : '❌')}</span>
+          <span style={{ color: isDraft ? 'var(--nuro-deep-blue)' : (isSent ? 'var(--nuro-deep-blue)' : '#dc2626'), fontWeight: '700', fontSize: '0.85rem' }}>
+            {isDraft ? 'Draft Prepared (Ready for Review)' : (isSent ? 'Delivered Successfully' : 'Delivery Failed')}
           </span>
-          {statusMsg && <span style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.78rem', marginLeft: 'auto' }}>{statusMsg}</span>}
+          {statusMsg && !isDraft && <span style={{ color: 'var(--nuro-warm-gray)', fontSize: '0.78rem', marginLeft: 'auto' }}>{statusMsg}</span>}
         </div>
 
         {/* Recipients */}
@@ -777,16 +822,104 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [attachments, setAttachments] = useState([]);
+  const [verifiedTemplates, setVerifiedTemplates] = useState([]);
+  const [cadenceRoutines, setCadenceRoutines] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadAdaptiveInsights = async () => {
+      try {
+        const tplRes = await fetch(`${API_BASE_URL}/api/orchestrator/templates`);
+        if (tplRes.ok && !cancelled) {
+          const tplData = await tplRes.json();
+          if (Array.isArray(tplData.templates)) setVerifiedTemplates(tplData.templates);
+        }
+      } catch (_) {}
+
+      if (user?.token) {
+        try {
+          const cadRes = await fetch(`${API_BASE_URL}/api/orchestrator/cadence`, {
+            headers: { Authorization: `Bearer ${user.token}` }
+          });
+          if (cadRes.ok && !cancelled) {
+            const cadData = await cadRes.json();
+            if (Array.isArray(cadData.routines)) setCadenceRoutines(cadData.routines);
+          }
+        } catch (_) {}
+      } else {
+        setCadenceRoutines([]);
+      }
+    };
+    loadAdaptiveInsights();
+    return () => { cancelled = true; };
+  }, [user?.token, activeChatId]);
+
+  const handleDismissSuggestion = async (action, contextLabel = 'nba_chip', streamIndex = null) => {
+    if (streamIndex !== null) {
+      setStream(prev => prev.map((it, idx) =>
+        idx === streamIndex && Array.isArray(it.nextBestActions)
+          ? { ...it, nextBestActions: it.nextBestActions.filter(n => n.action !== action) }
+          : it
+      ));
+    } else {
+      setCadenceRoutines(prev => prev.filter(r => r.workflowSignature !== action && `cadence_${r.workflowSignature}` !== action));
+    }
+
+    if (user?.token && action) {
+      try {
+        await fetch(`${API_BASE_URL}/api/orchestrator/nba/deny`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${user.token}`
+          },
+          body: JSON.stringify({
+            action,
+            context: contextLabel,
+            reason: 'User dismissed suggestion from UI'
+          })
+        });
+      } catch (err) {
+        console.warn('[AdaptiveLearning] Failed to persist dismissal:', err.message);
+      }
+    }
+  };
   const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
   const isNewlyCreatedChat = useRef(false);
 
+  // Auto-resize textarea to expand with multi-line prompts up to 220px limit
+  const adjustTextareaHeight = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const minHeight = 56;
+    const maxHeight = 220;
+    const scrollHeight = el.scrollHeight;
+    if (scrollHeight > maxHeight) {
+      el.style.height = `${maxHeight}px`;
+      el.style.overflowY = 'auto';
+    } else {
+      el.style.height = `${Math.max(minHeight, scrollHeight)}px`;
+      el.style.overflowY = 'hidden';
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    adjustTextareaHeight();
+  }, [prompt, adjustTextareaHeight]);
+
   const incomingBuffer = useRef([]);
   const [isProcessingBuffer, setIsProcessingBuffer] = useState(false);
   const abortControllerRef = useRef(null);
+  const intentAbortControllerRef = useRef(null);
+  const userStoppedRef = useRef(false);
 
   useEffect(() => {
     return () => {
+      if (intentAbortControllerRef.current) {
+        intentAbortControllerRef.current.abort('Component unmounted');
+      }
       if (abortControllerRef.current) {
         abortControllerRef.current.abort('Component unmounted');
       }
@@ -835,6 +968,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       user?.slackConnected ||
       user?.slackBotAccessToken ||
       user?.slackUserId ||
+      user?.slackIntegration?.connected ||
       user?.slackIntegration?.accessToken ||
       localStorage.getItem('nurotra_slack_linked') === 'true'
     );
@@ -846,6 +980,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       user?.slackConnected ||
       user?.slackBotAccessToken ||
       user?.slackUserId ||
+      user?.slackIntegration?.connected ||
       user?.slackIntegration?.accessToken
     ) {
       setIsSlackConnected(true);
@@ -1051,6 +1186,8 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
           summary: data.content,
           isScheduled: data.data?.isScheduled,
           deliverables: data.data?.deliverables || [],
+          nextBestActions: data.data?.nextBestActions || [],
+          workflowSignature: data.data?.workflowSignature || null,
           result: { message: data.content }
         }];
       });
@@ -1308,6 +1445,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
       url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null
     }));
     setStream(prev => [...prev, { type: 'user', content: payloadPrompt, attachments: attachmentPreviews }]);
+    userStoppedRef.current = false;
     setIsLoading(true);
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1319,6 +1457,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
 
     try {
       const intentController = new AbortController();
+      intentAbortControllerRef.current = intentController;
       const intentTimeoutId = setTimeout(() => intentController.abort(), 12000);
       const intentRes = await fetch(`${API_BASE_URL}/api/orchestrator/intent`, {
         method: 'POST',
@@ -1336,6 +1475,9 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         signal: intentController.signal
       });
       clearTimeout(intentTimeoutId);
+      if (intentAbortControllerRef.current === intentController) {
+        intentAbortControllerRef.current = null;
+      }
 
       if (intentRes.ok) {
         guardDecision = await intentRes.json();
@@ -1351,16 +1493,32 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
         }
       }
     } catch (intentErr) {
+      if (intentAbortControllerRef.current) {
+        intentAbortControllerRef.current = null;
+      }
+      if (userStoppedRef.current || intentErr.name === 'AbortError') {
+        if (userStoppedRef.current) {
+          setIsLoading(false);
+          return;
+        }
+      }
       // Guard Layer failed — fall through to NOO execution gracefully
       console.warn('[Guard] Intent classification failed, routing directly to NOO:', intentErr.message);
       guardDecision = null;
+    }
+
+    if (userStoppedRef.current) {
+      setIsLoading(false);
+      return;
     }
 
     // ─────────────────────────────────────────────────────────────────────
     // STAGE 2A: DIRECT RESPONSE — Small talk, basic Q&A, or out-of-scope.
     // Short-circuit here. Do NOT start the execution pipeline.
     // ─────────────────────────────────────────────────────────────────────
-    if (guardDecision && guardDecision.response_strategy !== 'ROUTE_TO_SYSTEM') {
+    // Safety defense: Never allow clear task actions or clarification answers to be silenced by guard false-positives
+    const isTaskAction = /^\s*["']?\s*(draft|send|create|make|build|generate|write|email|summarize|prepare|schedule|outline|dispatch|find|search|course|instructor|code\s*[-:]|name\s*[-:])\b/i.test(payloadPrompt);
+    if (guardDecision && guardDecision.response_strategy !== 'ROUTE_TO_SYSTEM' && !isTaskAction) {
       const reply = guardDecision.response || "I'm not sure how to help with that. Try asking me to create a document, manage a workflow, or send a communication.";
       setStream(prev => [...prev, { type: 'orchestrator', content: reply }]);
       setIsLoading(false);
@@ -1500,11 +1658,42 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
   };
 
 
+  const handleStopExecution = () => {
+    userStoppedRef.current = true;
+
+    if (intentAbortControllerRef.current) {
+      intentAbortControllerRef.current.abort('Stopped by user');
+      intentAbortControllerRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort('Stopped by user');
+      abortControllerRef.current = null;
+    }
+
+    incomingBuffer.current = [];
+    setIsLoading(false);
+    setIsExecuting(false);
+    setIsProcessingBuffer(false);
+
+    setStream(prev => {
+      const updated = prev.map(item =>
+        item.type === 'execution_card' && !item.isComplete
+          ? { ...item, isComplete: true, status: 'Stopped' }
+          : item
+      );
+      return [...updated, { type: 'orchestrator', content: 'Execution stopped by user.' }];
+    });
+  };
+
   const handleSend = () => {
+    if (isLoading || isExecuting) {
+      handleStopExecution();
+      return;
+    }
     if (isListening) stopListening();
     const p = prompt.trim();
     // Allow sending with just attachments (no text required)
-    if ((!p && attachments.length < 1) || isLoading || isExecuting) return;
+    if (!p && attachments.length < 1) return;
     executePrompt(p || '[Attached files]');
   };
 
@@ -1529,6 +1718,80 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               <h2 className="hero-sub" style={{ fontSize: 'var(--nuro-text-hero, clamp(2.25rem, 5vw, 3.25rem))', fontWeight: 'var(--nuro-weight-bold, 700)', marginBottom: '40px', letterSpacing: '-0.025em', color: 'var(--nuro-deep-blue)', textAlign: 'center' }}>
                 Ready to Lock In!
               </h2>
+
+              {/* ── ADAPTIVE LEARNING: Proactive Cadence Routine Banner ── */}
+              {cadenceRoutines.length > 0 && (
+                <div style={{
+                  marginBottom: '22px',
+                  padding: '14px 18px',
+                  borderRadius: '14px',
+                  background: 'rgba(24, 72, 122, 0.05)',
+                  border: '1px solid rgba(24, 72, 122, 0.18)'
+                }}>
+                  <div style={{ fontSize: '0.76rem', fontWeight: '700', color: 'var(--nuro-deep-blue)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Clock size={14} /> Proactive Routine Suggestion
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {cadenceRoutines.map((routine, rIdx) => (
+                      <div key={rIdx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: 'var(--nuro-white)', padding: '10px 14px', borderRadius: '10px', border: '1px solid rgba(24, 72, 122, 0.12)' }}>
+                        <button
+                          type="button"
+                          onClick={() => !isExecuting && !isLoading && executePrompt(routine.proactivePrompt)}
+                          style={{ background: 'none', border: 'none', textAlign: 'left', color: 'var(--nuro-black)', fontSize: '0.9rem', fontWeight: '500', cursor: 'pointer', flex: 1, padding: 0 }}
+                        >
+                          {routine.proactivePrompt} <span style={{ fontSize: '0.75rem', color: 'var(--nuro-deep-blue)', fontWeight: '700', marginLeft: '6px' }}>({routine.confidence}% match)</span>
+                        </button>
+                        <button
+                          type="button"
+                          title="Dismiss routine suggestion"
+                          onClick={() => handleDismissSuggestion(`cadence_${routine.workflowSignature}`, 'cadence_routine')}
+                          style={{ background: 'none', border: 'none', color: 'var(--nuro-warm-gray)', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ── ADAPTIVE LEARNING: Verified 1-Click Templates (Cross-User Collective Intelligence) ── */}
+              {verifiedTemplates.length > 0 && (
+                <div style={{ marginBottom: '26px' }}>
+                  <div style={{ fontSize: '0.76rem', fontWeight: '700', color: 'var(--nuro-deep-blue)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={14} /> Verified 1-Click Workflow Templates
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+                    {verifiedTemplates.slice(0, 4).map((tpl, tIdx) => (
+                      <button
+                        key={tpl.signature || tIdx}
+                        type="button"
+                        onClick={() => !isExecuting && !isLoading && executePrompt(tpl.starterPrompt)}
+                        style={{
+                          textAlign: 'left',
+                          background: 'var(--nuro-white)',
+                          border: '1px solid rgba(24, 72, 122, 0.14)',
+                          borderRadius: '12px',
+                          padding: '12px 14px',
+                          cursor: 'pointer',
+                          transition: 'all 0.2s ease',
+                          boxShadow: '0 2px 10px rgba(17, 17, 17, 0.03)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                          <span style={{ fontSize: '0.88rem', fontWeight: '600', color: 'var(--nuro-black)' }}>{tpl.title}</span>
+                          <span style={{ fontSize: '0.68rem', fontWeight: '700', padding: '2px 7px', borderRadius: '8px', background: 'var(--nuro-pale-blue)', color: 'var(--nuro-deep-blue)' }}>
+                            {tpl.recommendedFormat || 'DOCX'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--nuro-warm-gray)', textTransform: 'capitalize' }}>
+                          {tpl.profession || 'general'} {tpl.uniqueUserCount > 0 ? `• Verified by ${tpl.uniqueUserCount} users` : '• 1-Click Launch'}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <ul className="feature-roadmap" style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {[
@@ -1835,32 +2098,172 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                             </div>
                           </div>
 
-                          <div style={{ display: 'flex', marginTop: '6px' }}>
-                            <button
-                              onClick={() => workspaceService.downloadFile(doc.id, doc.name)}
-                              style={{
-                                flex: 1,
-                                padding: '12px',
-                                borderRadius: '12px',
-                                background: 'var(--nuro-black)',
-                                color: '#ffffff',
-                                border: 'none',
-                                fontSize: '0.88rem',
-                                fontWeight: '600',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: '8px',
-                                transition: 'all 0.2s ease'
-                              }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nuro-deep-blue)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-black)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                            >
-                              <ArrowUp size={16} style={{ transform: 'rotate(180deg)' }} />
-                              Download Report
-                            </button>
-                          </div>
+                          {(() => {
+                            const dId = doc.id || doc._id;
+                            const dName = doc.name || 'Document';
+                            const dType = String(doc.type || '').toLowerCase();
+                            const isPPT = dType.includes('ppt') || dType.includes('presentation') || /\.(pptx?)$/i.test(dName);
+                            const isExcel = dType.includes('excel') || dType.includes('xlsx') || /\.(xlsx?)$/i.test(dName);
+
+                            return (
+                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '6px' }}>
+                                {isPPT ? (
+                                  <>
+                                    <button
+                                      onClick={() => workspaceService.downloadFile(dId, dName, 'pptx')}
+                                      style={{
+                                        padding: '11px',
+                                        borderRadius: '12px',
+                                        background: 'var(--nuro-black)',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: 'all 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nuro-deep-blue)'; }}
+                                      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-black)'; }}
+                                      title="Download PowerPoint Presentation"
+                                    >
+                                      <FileText size={15} />
+                                      PPT
+                                    </button>
+                                    <button
+                                      onClick={() => workspaceService.downloadFile(dId, dName, 'pdf')}
+                                      style={{
+                                        padding: '11px',
+                                        borderRadius: '12px',
+                                        background: 'var(--nuro-pale-blue, #E8F0F8)',
+                                        color: 'var(--nuro-deep-blue, #18487A)',
+                                        border: '1px solid rgba(24, 72, 122, 0.25)',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: 'all 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => { e.currentTarget.style.background = '#d9e7f5'; }}
+                                      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-pale-blue, #E8F0F8)'; }}
+                                      title="Download as PDF"
+                                    >
+                                      <Download size={15} />
+                                      PDF
+                                    </button>
+                                  </>
+                                ) : isExcel ? (
+                                  <>
+                                    <button
+                                      onClick={() => workspaceService.downloadFile(dId, dName, 'xlsx')}
+                                      style={{
+                                        padding: '11px',
+                                        borderRadius: '12px',
+                                        background: 'var(--nuro-black)',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: 'all 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nuro-deep-blue)'; }}
+                                      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-black)'; }}
+                                      title="Download Excel Spreadsheet"
+                                    >
+                                      <FileText size={15} />
+                                      Excel
+                                    </button>
+                                    <button
+                                      onClick={() => workspaceService.downloadFile(dId, dName, 'pdf')}
+                                      style={{
+                                        padding: '11px',
+                                        borderRadius: '12px',
+                                        background: 'var(--nuro-pale-blue, #E8F0F8)',
+                                        color: 'var(--nuro-deep-blue, #18487A)',
+                                        border: '1px solid rgba(24, 72, 122, 0.25)',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: 'all 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => { e.currentTarget.style.background = '#d9e7f5'; }}
+                                      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-pale-blue, #E8F0F8)'; }}
+                                      title="Download as PDF"
+                                    >
+                                      <Download size={15} />
+                                      PDF
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button
+                                      onClick={() => workspaceService.downloadFile(dId, dName, 'docx')}
+                                      style={{
+                                        padding: '11px',
+                                        borderRadius: '12px',
+                                        background: 'var(--nuro-black)',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: 'all 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nuro-deep-blue)'; }}
+                                      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-black)'; }}
+                                      title="Download Word Document"
+                                    >
+                                      <FileText size={15} />
+                                      Docs
+                                    </button>
+                                    <button
+                                      onClick={() => workspaceService.downloadFile(dId, dName, 'pdf')}
+                                      style={{
+                                        padding: '11px',
+                                        borderRadius: '12px',
+                                        background: 'var(--nuro-pale-blue, #E8F0F8)',
+                                        color: 'var(--nuro-deep-blue, #18487A)',
+                                        border: '1px solid rgba(24, 72, 122, 0.25)',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: 'all 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => { e.currentTarget.style.background = '#d9e7f5'; }}
+                                      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--nuro-pale-blue, #E8F0F8)'; }}
+                                      title="Download as PDF"
+                                    >
+                                      <Download size={15} />
+                                      PDF
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </motion.div>
                       ))}
                     </div>
@@ -1873,6 +2276,99 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     {agentResults.map((entry, idx) => (
                       <AgentResultCard key={idx} entry={entry} />
                     ))}
+                  </div>
+                )}
+
+                {/* ── ADAPTIVE LEARNING: Next-Best-Action (NBA) Suggestion Chips (Phase 5) ── */}
+                {item.nextBestActions && item.nextBestActions.length > 0 && (
+                  <div style={{
+                    marginTop: '24px',
+                    padding: '16px 20px',
+                    borderRadius: '16px',
+                    background: 'linear-gradient(135deg, rgba(24, 72, 122, 0.04) 0%, rgba(24, 72, 122, 0.08) 100%)',
+                    border: '1px solid rgba(24, 72, 122, 0.15)'
+                  }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      color: 'var(--nuro-deep-blue, #18487A)',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                      marginBottom: '12px'
+                    }}>
+                      <span style={{ fontSize: '1rem' }}>⚡</span> Recommended Next Actions (1-Click)
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                      {item.nextBestActions.map((nba, nIdx) => (
+                        <div key={nIdx} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <button
+                          key={nIdx}
+                          type="button"
+                          onClick={() => {
+                            if (!isExecuting && !isLoading) {
+                              executePrompt(nba.promptSuggestion || nba.label);
+                            }
+                          }}
+                          disabled={isExecuting || isLoading}
+                          style={{
+                            padding: '9px 16px',
+                            borderRadius: '20px',
+                            background: '#ffffff',
+                            color: 'var(--nuro-deep-blue, #18487A)',
+                            border: '1px solid rgba(24, 72, 122, 0.25)',
+                            fontSize: '0.86rem',
+                            fontWeight: '600',
+                            cursor: (isExecuting || isLoading) ? 'not-allowed' : 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            boxShadow: '0 2px 8px rgba(24, 72, 122, 0.06)',
+                            transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                            opacity: (isExecuting || isLoading) ? 0.6 : 1
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!isExecuting && !isLoading) {
+                              e.currentTarget.style.background = 'var(--nuro-deep-blue, #18487A)';
+                              e.currentTarget.style.color = '#ffffff';
+                              e.currentTarget.style.transform = 'translateY(-1px)';
+                              e.currentTarget.style.boxShadow = '0 4px 12px rgba(24, 72, 122, 0.2)';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!isExecuting && !isLoading) {
+                              e.currentTarget.style.background = '#ffffff';
+                              e.currentTarget.style.color = 'var(--nuro-deep-blue, #18487A)';
+                              e.currentTarget.style.transform = 'translateY(0)';
+                              e.currentTarget.style.boxShadow = '0 2px 8px rgba(24, 72, 122, 0.06)';
+                            }
+                          }}
+                        >
+                          <span>{nba.label}</span>
+                          <span style={{
+                            fontSize: '0.72rem',
+                            padding: '2px 6px',
+                            borderRadius: '10px',
+                            background: 'rgba(24, 72, 122, 0.08)',
+                            color: 'inherit'
+                          }}>
+                            {nba.confidence}% match
+                          </span>
+                        </button>
+                          <button
+                            type="button"
+                            title="Dismiss & never suggest again"
+                            onClick={(e) => { e.stopPropagation(); handleDismissSuggestion(nba.action, item.workflowSignature || 'nba_chip', index); }}
+                            disabled={isExecuting || isLoading}
+                            style={{ background: 'rgba(24, 72, 122, 0.08)', border: '1px solid rgba(24, 72, 122, 0.18)', borderRadius: '50%', width: '26px', height: '26px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--nuro-warm-gray)', cursor: 'pointer' }}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </motion.div>
@@ -1942,9 +2438,23 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
               className="master-textarea"
               placeholder={isTranscribing ? "Transcribing your voice..." : (isListening ? "Listening... Speak now (click mic again to stop)" : "What are we Executing today with Nurotra...")}
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                adjustTextareaHeight();
+              }}
               disabled={isLoading || isExecuting || isTranscribing}
-              style={{ background: 'transparent', border: 'none', color: 'var(--nuro-black)', width: '100%', resize: 'none', minHeight: '60px', outline: 'none', fontSize: '1.05rem', fontFamily: 'inherit' }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--nuro-black)',
+                width: '100%',
+                resize: 'none',
+                minHeight: '56px',
+                maxHeight: '220px',
+                outline: 'none',
+                fontSize: '1.05rem',
+                fontFamily: 'inherit'
+              }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
             />
 
@@ -1982,7 +2492,7 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     Connect Gmail
                   </button>
                 )}
-                {(isSlackConnected || user?.slackIntegration?.accessToken || user?.isSlackConnected || user?.slackConnected || user?.slackBotAccessToken || user?.slackUserId) ? (
+                {(isSlackConnected || user?.slackIntegration?.connected || user?.slackIntegration?.accessToken || user?.isSlackConnected || user?.slackConnected || user?.slackBotAccessToken || user?.slackUserId) ? (
                   <button
                     className="intent-btn"
                     onClick={handleSlackClick}
@@ -2041,37 +2551,68 @@ const OrchestratorChat = ({ activeChatId, setActiveChatId, onChatCreated }) => {
                     <Mic size={18} />
                   )}
                 </button>
-                <button
-                  className="send-btn"
-                  onClick={handleSend}
-                  disabled={(!prompt.trim() && attachments.length < 1) || isLoading || isExecuting}
-                  style={{
-                    background: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? 'var(--nuro-black)' : 'rgba(24, 72, 122, 0.08)',
-                    color: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? '#ffffff' : 'var(--nuro-warm-gray)',
-                    border: 'none',
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    transition: 'all 0.25s ease',
-                    cursor: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? 'pointer' : 'not-allowed',
-                    boxShadow: ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) ? '0 4px 14px rgba(17, 17, 17, 0.2)' : 'none'
-                  }}
-                  onMouseEnter={(e) => {
-                    if ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) {
-                      e.currentTarget.style.background = 'var(--nuro-deep-blue)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if ((prompt.trim() || attachments.length > 0) && !isLoading && !isExecuting) {
-                      e.currentTarget.style.background = 'var(--nuro-black)';
-                    }
-                  }}
-                >
-                  {isLoading || isExecuting ? <Loader2 size={18} className="animate-spin" /> : <ArrowUp size={18} />}
-                </button>
+                {(() => {
+                  const isBusy = isLoading || isExecuting;
+                  const canSend = (prompt.trim().length > 0 || attachments.length > 0) && !isBusy;
+                  return (
+                    <button
+                      type="button"
+                      className="send-btn"
+                      onClick={isBusy ? handleStopExecution : handleSend}
+                      disabled={!isBusy && !canSend}
+                      title={isBusy ? 'Stop execution' : 'Send message'}
+                      aria-label={isBusy ? 'Stop execution' : 'Send message'}
+                      style={{
+                        background: isBusy
+                          ? 'rgba(220, 38, 38, 0.1)'
+                          : (canSend ? 'var(--nuro-black)' : 'rgba(24, 72, 122, 0.08)'),
+                        color: isBusy
+                          ? '#dc2626'
+                          : (canSend ? '#ffffff' : 'var(--nuro-warm-gray)'),
+                        border: isBusy ? '1.5px solid rgba(220, 38, 38, 0.35)' : 'none',
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transition: 'all 0.25s ease',
+                        cursor: (isBusy || canSend) ? 'pointer' : 'not-allowed',
+                        boxShadow: isBusy
+                          ? '0 2px 10px rgba(220, 38, 38, 0.16)'
+                          : (canSend ? '0 4px 14px rgba(17, 17, 17, 0.2)' : 'none')
+                      }}
+                      onMouseEnter={(e) => {
+                        if (isBusy) {
+                          e.currentTarget.style.background = 'rgba(220, 38, 38, 0.18)';
+                        } else if (canSend) {
+                          e.currentTarget.style.background = 'var(--nuro-deep-blue)';
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (isBusy) {
+                          e.currentTarget.style.background = 'rgba(220, 38, 38, 0.1)';
+                        } else if (canSend) {
+                          e.currentTarget.style.background = 'var(--nuro-black)';
+                        }
+                      }}
+                    >
+                      {isBusy ? (
+                        <span
+                          style={{
+                            width: '13px',
+                            height: '13px',
+                            borderRadius: '3px',
+                            backgroundColor: '#dc2626',
+                            display: 'block'
+                          }}
+                        />
+                      ) : (
+                        <ArrowUp size={18} />
+                      )}
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           </div>

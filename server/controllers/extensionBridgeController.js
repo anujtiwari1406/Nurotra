@@ -57,9 +57,13 @@ exports.extensionAuth = async (req, res) => {
         const user = await User.findById(decoded.id).select('_id name email');
         if (!user) return res.status(401).json({ success: false, message: 'User not found.' });
 
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({ success: false, message: 'Server JWT_SECRET is not configured.' });
+        }
+
         // Issue a simpler, long-lived extension token (SHA256 of userId + secret)
         const extensionToken = crypto
-            .createHmac('sha256', process.env.JWT_SECRET || 'nurotra_ext_secret')
+            .createHmac('sha256', process.env.JWT_SECRET)
             .update(user._id.toString())
             .digest('hex');
 

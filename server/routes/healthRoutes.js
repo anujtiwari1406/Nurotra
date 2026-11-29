@@ -2,8 +2,27 @@ const express = require('express');
 const router = express.Router();
 const OpenAI = require('openai');
 const axios = require('axios');
+const mongoose = require('mongoose');
+const { protect, admin } = require('../middleware/authMiddleware');
 
+// Fast, lightweight liveness/readiness check for load balancers & orchestrators
 router.get('/', async (req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
+    const status = {
+        server: 'online',
+        uptimeSeconds: Math.floor(process.uptime()),
+        mongodb: {
+            status: dbConnected ? 'connected' : 'disconnected',
+            readyState: mongoose.connection.readyState
+        },
+        timestamp: new Date().toISOString()
+    };
+
+    res.status(dbConnected ? 200 : 503).json(status);
+});
+
+// Deep external dependency check (protected to prevent rate-limit abuse)
+router.get('/deep', protect, admin, async (req, res) => {
     const status = {
         openai: { status: 'unknown', details: null },
         unsplash: { status: 'unknown', details: null },
@@ -39,18 +58,28 @@ router.get('/', async (req, res) => {
     }
 
     // 3. Check MongoDB
-    try {
-        const mongoose = require('mongoose');
-        status.mongodb = {
-            status: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-            readyState: mongoose.connection.readyState
-        };
-    } catch (err) {
-        status.mongodb = { status: 'error', details: err.message };
-    }
+    status.mongodb = {
+        status: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+        readyState: mongoose.connection.readyState
+    };
 
     const overallError = status.openai.status === 'error' || status.mongodb?.status === 'disconnected';
     res.status(overallError ? 503 : 200).json(status);
+});
+
+// ── ADAPTIVE LEARNING: Developer Diagnostics & Health Dashboard Endpoint ──
+router.get('/engine', protect, admin, async (req, res) => {
+    try {
+        const lookbackHours = parseInt(req.query.hours || '24', 10);
+        const frictionIndexService = require('../services/frictionIndexService');
+        const report = await frictionIndexService.getHealthReport(lookbackHours);
+        res.json({
+            status: 'success',
+            report
+        });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: 'Failed to generate engine health report.' });
+    }
 });
 
 module.exports = router;

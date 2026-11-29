@@ -206,18 +206,24 @@ const synthesizeFinalResult = async (prompt, outputs) => {
             cleanOutputs[k] = {
                 success: v?.success,
                 message: v?.message,
+                draft: v?.draftText || v?.action?.draft || (v?.intent === 'draft_message' ? v?.message : undefined),
+                isDraft: v?.isDraft || v?.intent === 'draft_message',
                 data: v?.data?.answer || v?.data?.extractedText || v?.data,
                 fileName: v?.fileName || v?.document?.name,
-                type: v?.type,
-                title: v?.document?.name || v?.fileName
+                type: v?.type || (v?.isDraft ? 'Email Draft' : undefined),
+                title: v?.document?.name || v?.fileName || (v?.isDraft ? 'Email Announcement Draft' : undefined)
             };
         }
 
         const systemPrompt = `You are the Nurotra Mission Supervisor. The workforce has completed a multi-agent mission.
 Your task is to synthesize a professional, comprehensive FINAL SUMMARY for the user based on the original goal and all agent outputs.
-Highlight key findings, created documents, and actions taken. 
-If a document was created, mention its name and purpose.
-Keep the tone executive and high-fidelity. Use markdown for structure.`;
+Highlight key findings, created deliverables, drafted communications, and actions taken. 
+
+CRITICAL DRAFT & COMPLETION RULES:
+1. If an email or announcement was drafted, show the finalized draft clearly in markdown under a "Drafted Communication" section (including Subject, To, and Body) so the user can review it immediately.
+2. NEVER claim that "a formal document was not completed" or that "the workforce sought clarification" if an email draft or deliverable was successfully generated! The workforce DID complete the requested drafting mission.
+3. Under "Next Steps", instruct the user: "To dispatch this email, reply with the recipient's email address (or confirm sending)."
+4. Keep the tone executive, decisive, and high-fidelity. Use markdown for structure.`;
 
         const response = await Promise.race([
             openai.chat.completions.create({

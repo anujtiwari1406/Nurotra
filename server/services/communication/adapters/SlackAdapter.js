@@ -114,23 +114,39 @@ class SlackAdapter extends CommunicationAdapter {
         // Clean natural language command fluff to isolate the core search keywords
         let cleaned = (query || "");
         // 1. Strip leading command directives
-        cleaned = cleaned.replace(/^\s*(please\s+)?(can\s+you\s+)?(fetch|pull|retrieve|get|search|look\s*up|find|check|query)\s+(data|messages?|history|info|chats?|dms?)?\s*(from|in|on)?\s*(my\s+)?slack\s*(history|messages?|dms?|chats?)?\s*(regarding|about|for|on)?\s*/gi, "");
+        cleaned = cleaned.replace(/^\s*(please\s+)?(can\s+you\s+)?(fetch|pull|retrieve|get|search|look\s*up|find|check|query)\s+(all\s+)?(the\s+)?(latest|recent|previous|old|past)?\s*(status\s+updates?|updates?|data|messages?|history|info|details|chats?|dms?)?\s*(from|in|on)?\s*(my\s+)?slack\s*(history|messages?|dms?|chats?)?\s*(regarding|about|for|on)?\s*/gi, "");
         cleaned = cleaned.replace(/^\s*(regarding|about|for|on)\s+/gi, "");
-        // 2. Strip trailing report / document / email directives
-        cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(then\s+)?(create|generate|make|draft|compile|write|build)\s+(a\s+)?(comprehensive\s+)?(report|document|doc|presentation|deck|ppt|slides?|summary|brief|overview|sheet)\b.*/gi, "");
+        // 2. Strip trailing report / document / email / fluff directives
+        cleaned = cleaned.replace(/[,;]?\s*(including|with)\s+(all\s+)?(relevant|recent|latest)?\s*(messages?|updates?|details?|data|info|metrics?)\b.*/gi, "");
+        cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(then\s+)?(create|generate|make|draft|compile|write|build)\s+(a\s+)?(comprehensive\s+|detailed\s+)?(report|document|doc|presentation|deck|ppt|slides?|summary|brief|overview|sheet)\b.*/gi, "");
         cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(then\s+)?(email|send|mail|forward|ping|notify|share)\s+(it|this|them)?\s*(to\s+.*)?$/gi, "");
         cleaned = cleaned.replace(/[,;]?\s*(and\s+)?(tell\s+me|summarize|what\s+is|what\s+are|report\s+back|give\s+me|find\s+out)\b.*/gi, "");
-        // 3. Strip trailing punctuation
-        cleaned = cleaned.replace(/[.,;:!?]+$/, "").trim();
+        // 3. Strip quotes and trailing punctuation
+        cleaned = cleaned.replace(/['"`]/g, "").replace(/[.,;:!?]+$/, "").trim();
 
-        const searchQuery = cleaned.length >= 2 ? cleaned : query;
+        const stopWords = new Set([
+            "retrieve", "fetch", "pull", "get", "search", "find", "check", "query",
+            "data", "latest", "recent", "status", "update", "updates", "from", "slack",
+            "regarding", "about", "for", "including", "all", "relevant", "message",
+            "messages", "history", "info", "details", "the", "and", "with", "into"
+        ]);
+        const meaningfulWords = cleaned
+            .replace(/[^\w\s-]/g, " ")
+            .split(/\s+/)
+            .map(w => w.trim())
+            .filter(w => w.length > 2 && !stopWords.has(w.toLowerCase()));
+
+        const searchQuery = meaningfulWords.length > 0
+            ? meaningfulWords.join(" ")
+            : (cleaned.length >= 2 ? cleaned : query);
         console.log(`[SlackAdapter] Searching Slack with query: "${searchQuery}" (raw query: "${query}")`);
 
         const executeSearch = async (term) => {
             try {
                 const response = await axios.get("https://slack.com/api/search.messages", {
                     params: { query: term, count: 20 },
-                    headers: { "Authorization": `Bearer ${slackToken}` }
+                    headers: { "Authorization": `Bearer ${slackToken}` },
+                    timeout: 20000
                 });
                 if (response.data.ok && response.data.messages?.matches) {
                     return response.data.messages.matches;
@@ -150,42 +166,73 @@ class SlackAdapter extends CommunicationAdapter {
             let matches = await executeSearch(searchQuery);
 
             // Stage 2: If no matches and query has multiple words, fallback to leading key entity words
-            if (matches.length === 0 && searchQuery.includes(" ")) {
-                const words = searchQuery.split(/\s+/).filter(w => w.length > 2);
-                if (words.length >= 2) {
-                    const fallbackTerm = words.slice(0, 2).join(" ");
+            if (matches.length === 0 && meaningfulWords.length >= 2) {
+                const fallbackTerm = meaningfulWords.slice(0, 2).join(" ");
+                if (fallbackTerm.toLowerCase() !== searchQuery.toLowerCase()) {
                     console.log(`[SlackAdapter] Stage 1 returned 0 results. Retrying with fallback term: "${fallbackTerm}"`);
                     matches = await executeSearch(fallbackTerm);
                 }
             }
 
             // Stage 3: Bot-token fallback via conversations.list + conversations.history
-            // (search.messages requires a user xoxp- token; bot xoxb- tokens must read channel history)
+            // (search.messages requires a user xoxp- token; bot xoxb- tokens must read channel/DM history)
             if (matches.length === 0) {
                 try {
-                    const channelsRes = await axios.get("https://slack.com/api/conversations.list", {
-                        params: { types: "public_channel,private_channel", limit: 15, exclude_archived: true },
-                        headers: { "Authorization": `Bearer ${slackToken}` }
+                    let channelsRes = await axios.get("https://slack.com/api/conversations.list", {
+                        params: { types: "public_channel,private_channel,mpim,im", limit: 100, exclude_archived: true },
+                        headers: { "Authorization": `Bearer ${slackToken}` },
+                        timeout: 20000
                     });
-                    if (channelsRes.data.ok && Array.isArray(channelsRes.data.channels)) {
-                        const keywords = searchQuery.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+                    // Graceful fallback if DM scopes (im:read / mpim:read) are not granted on the token
+                    if (!channelsRes.data?.ok) {
+                        channelsRes = await axios.get("https://slack.com/api/conversations.list", {
+                            params: { types: "public_channel,private_channel", limit: 100, exclude_archived: true },
+                            headers: { "Authorization": `Bearer ${slackToken}` },
+                            timeout: 20000
+                        });
+                    }
+                    if (channelsRes.data?.ok && Array.isArray(channelsRes.data.channels)) {
+                        const keywords = meaningfulWords.map(w => w.toLowerCase());
+                        const candidateChannels = channelsRes.data.channels
+                            .filter(ch => ch.is_im || ch.is_mpim || ch.is_member !== false)
+                            .slice(0, 25);
+
                         const collected = [];
-                        for (const ch of channelsRes.data.channels.slice(0, 6)) {
-                            const histRes = await axios.get("https://slack.com/api/conversations.history", {
-                                params: { channel: ch.id, limit: 15 },
-                                headers: { "Authorization": `Bearer ${slackToken}` }
-                            }).catch(() => null);
-                            const msgs = histRes?.data?.ok ? (histRes.data.messages || []) : [];
-                            for (const m of msgs) {
-                                if (!m.text) continue;
-                                const lowerText = m.text.toLowerCase();
-                                const isMatch = keywords.length === 0 || keywords.some(kw => lowerText.includes(kw));
-                                if (isMatch) {
-                                    collected.push({ username: m.user || ch.name || 'Slack', text: `[#${ch.name}] ${m.text}` });
+                        // Batch in chunks of 5 to respect Slack rate limits while keeping latency low
+                        for (let idx = 0; idx < candidateChannels.length; idx += 5) {
+                            const batch = candidateChannels.slice(idx, idx + 5);
+                            const histResults = await Promise.all(
+                                batch.map(ch =>
+                                    axios.get("https://slack.com/api/conversations.history", {
+                                        params: { channel: ch.id, limit: 30 },
+                                        headers: { "Authorization": `Bearer ${slackToken}` },
+                                        timeout: 20000
+                                    }).then(res => ({ ch, res })).catch(() => ({ ch, res: null }))
+                                )
+                            );
+
+                            for (const { ch, res } of histResults) {
+                                const msgs = res?.data?.ok ? (res.data.messages || []) : [];
+                                const channelLabel = ch.is_im ? 'DM' : `#${ch.name || ch.id}`;
+                                for (const m of msgs) {
+                                    if (!m.text) continue;
+                                    const lowerText = m.text.toLowerCase();
+                                    const hitCount = keywords.length === 0
+                                        ? 1
+                                        : keywords.reduce((acc, kw) => acc + (lowerText.includes(kw) ? 1 : 0), 0);
+                                    if (hitCount > 0) {
+                                        collected.push({
+                                            username: m.user || channelLabel,
+                                            text: `[${channelLabel}] ${m.text}`,
+                                            score: hitCount
+                                        });
+                                    }
                                 }
                             }
                         }
+
                         if (collected.length > 0) {
+                            collected.sort((a, b) => b.score - a.score);
                             matches = collected.slice(0, 20);
                             console.log(`[SlackAdapter] Stage 3 channel-history fallback found ${matches.length} message(s).`);
                         }
