@@ -113,8 +113,8 @@ const rescueToFormat = (docData, targetExt) => {
     const { rawStructure, type, content } = docData;
     let rescued = rawStructure ? JSON.parse(JSON.stringify(rawStructure)) : {};
 
-    // Ensure basic structure for Word
-    if (targetExt === '.docx') {
+    // Ensure basic structure for Word or PDF
+    if (targetExt === '.docx' || targetExt === '.pdf') {
         if (!rescued.sections || !Array.isArray(rescued.sections)) {
             rescued.sections = [{
                 heading: String(rescued.title || docData.name || "Document"),

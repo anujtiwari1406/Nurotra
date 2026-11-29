@@ -843,24 +843,88 @@ const TimeAgentPage = () => {
                                                     ) : (
                                                         <>
                                                             {msg.text}
-                                                            {msg.document && (
-                                                                <div className="ta-document-card">
-                                                                    <div className="ta-doc-icon">
-                                                                        <FileText size={18} />
+                                                            {msg.document && (() => {
+                                                                const doc = msg.document;
+                                                                const docId = doc.id || doc._id;
+                                                                const docName = doc.name || 'Document';
+                                                                const docType = String(doc.type || '').toLowerCase();
+                                                                const isPPT = docType.includes('ppt') || docType.includes('presentation') || /\.(pptx?)$/i.test(docName);
+                                                                const isExcel = docType.includes('excel') || docType.includes('xlsx') || /\.(xlsx?)$/i.test(docName);
+
+                                                                return (
+                                                                    <div className="ta-document-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                                            <div className="ta-doc-icon">
+                                                                                <FileText size={18} />
+                                                                            </div>
+                                                                            <div className="ta-doc-info">
+                                                                                <div className="ta-doc-name">{docName}</div>
+                                                                                <div className="ta-doc-type">{isPPT ? 'PRESENTATION' : isExcel ? 'SPREADSHEET' : 'DOCUMENT'} READY</div>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                            {isPPT ? (
+                                                                                <>
+                                                                                    <button
+                                                                                        className="ta-doc-download"
+                                                                                        onClick={() => workspaceService.downloadFile(docId, docName, 'pptx')}
+                                                                                        title="Download PowerPoint (.pptx)"
+                                                                                        style={{ padding: '6px 10px', fontSize: '0.75rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                                    >
+                                                                                        <Download size={13} /> PPT
+                                                                                    </button>
+                                                                                    <button
+                                                                                        className="ta-doc-download"
+                                                                                        onClick={() => workspaceService.downloadFile(docId, docName, 'pdf')}
+                                                                                        title="Download PDF (.pdf)"
+                                                                                        style={{ padding: '6px 10px', fontSize: '0.75rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                                    >
+                                                                                        <Download size={13} /> PDF
+                                                                                    </button>
+                                                                                </>
+                                                                            ) : isExcel ? (
+                                                                                <>
+                                                                                    <button
+                                                                                        className="ta-doc-download"
+                                                                                        onClick={() => workspaceService.downloadFile(docId, docName, 'xlsx')}
+                                                                                        title="Download Excel (.xlsx)"
+                                                                                        style={{ padding: '6px 10px', fontSize: '0.75rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                                    >
+                                                                                        <Download size={13} /> Excel
+                                                                                    </button>
+                                                                                    <button
+                                                                                        className="ta-doc-download"
+                                                                                        onClick={() => workspaceService.downloadFile(docId, docName, 'pdf')}
+                                                                                        title="Download PDF (.pdf)"
+                                                                                        style={{ padding: '6px 10px', fontSize: '0.75rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                                    >
+                                                                                        <Download size={13} /> PDF
+                                                                                    </button>
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <button
+                                                                                        className="ta-doc-download"
+                                                                                        onClick={() => workspaceService.downloadFile(docId, docName, 'docx')}
+                                                                                        title="Download Word (.docx)"
+                                                                                        style={{ padding: '6px 10px', fontSize: '0.75rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                                    >
+                                                                                        <Download size={13} /> Docs
+                                                                                    </button>
+                                                                                    <button
+                                                                                        className="ta-doc-download"
+                                                                                        onClick={() => workspaceService.downloadFile(docId, docName, 'pdf')}
+                                                                                        title="Download PDF (.pdf)"
+                                                                                        style={{ padding: '6px 10px', fontSize: '0.75rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                                    >
+                                                                                        <Download size={13} /> PDF
+                                                                                    </button>
+                                                                                </>
+                                                                            )}
+                                                                        </div>
                                                                     </div>
-                                                                    <div className="ta-doc-info">
-                                                                        <div className="ta-doc-name">{msg.document.name}</div>
-                                                                        <div className="ta-doc-type">{(msg.document.type || "document").toUpperCase()} ready</div>
-                                                                        <div className="ta-doc-type">{(msg.document?.type || 'DOC').toUpperCase()} ready</div>
-                                                                    </div>
-                                                                    <button
-                                                                        className="ta-doc-download"
-                                                                        onClick={() => workspaceService.downloadFile(msg.document.id, msg.document.name)}
-                                                                    >
-                                                                        <Download size={16} />
-                                                                    </button>
-                                                                </div>
-                                                            )}
+                                                                );
+                                                            })()}
                                                         </>
                                                     )}
                                                 </div>

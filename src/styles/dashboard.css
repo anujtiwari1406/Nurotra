@@ -154,7 +154,7 @@ body {
   font-weight: 600;
   display: flex;
   align-items: center;
-  /* âœ… aligns text with icon */
+  /* ✅ aligns text with icon */
   line-height: 1;
 }
 
@@ -452,7 +452,7 @@ body {
   overflow: hidden;
   background: var(--card-bg);
   border: 1px solid var(--border-subtle);
-  /* âœ… REAL BORDER */
+  /* ✅ REAL BORDER */
 }
 
 :root[data-theme="dark"] .neon-card {

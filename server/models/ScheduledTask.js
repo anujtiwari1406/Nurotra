@@ -25,6 +25,17 @@ const ScheduledTaskSchema = new mongoose.Schema({
         unique: true,
         sparse: true,
         index: true
+    },
+    
+    // Approval Lifecycle Fields
+    requiresApproval: { type: Boolean, default: false, index: true },
+    approvalEmailSentAt: { type: Date, default: null },
+    approvalDecisionAt: { type: Date, default: null },
+    approvedContentHash: { type: String, default: null },
+    emailDetails: {
+        to: { type: String, default: "" },
+        subject: { type: String, default: "" },
+        body: { type: String, default: "" }
     }
 });
 

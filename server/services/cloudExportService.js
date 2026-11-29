@@ -22,7 +22,7 @@ const ExcelJS = require('exceljs');
 const qrcode = require('qrcode');
 const fs = require('fs');
 const path = require('path');
-const { resolveVisual } = require('./visualResolver');
+const { resolveVisual, selectBalancedImageIndices } = require('./visualResolver');
 
 /**
  * Robustly fetches an image and returns it as a Base64 string for embedding.
@@ -329,17 +329,42 @@ const rescueToFormat = (docData, ext) => {
         }
     }
 
-    if (ext === '.docx') {
+    if (ext === '.docx' || ext === '.pdf') {
         // [CRITICAL FIX] If we have hydrated slides (which contain image_urls), 
         // we MUST map them to sections to ensure images are included in the buffer.
         // Previously, this skipped if 'sections' already existed, which resulted in 
         // image-less documents during communication fallbacks.
         if ((!rescued.sections || rescued.sections.length === 0) && rescued.slides && (Array.isArray(rescued.slides) && rescued.slides.length > 0)) {
-            rescued.sections = rescued.slides.map(s => {
+            rescued.sections = rescued.slides.map((s, idx) => {
                 const rawTextSources = s.paragraphs || s.bullets || s.bullet_points || s.content || s.text || [];
                 const textArray = Array.isArray(rawTextSources) ? rawTextSources : [rawTextSources];
-                const blocks = textArray.filter(b => typeof b === 'string' && b.trim().length > 0).map(b => ({ type: 'paragraph', text: String(b) }));
-                
+                const blocks = [];
+
+                if (idx > 0 && ext === '.pdf') {
+                    blocks.push({ type: 'page_break' });
+                }
+
+                if (s.subtitle) {
+                    blocks.push({ type: 'styled_paragraph', text: String(s.subtitle) });
+                }
+
+                const bullets = s.bullets || s.bullet_points;
+                if (bullets && Array.isArray(bullets) && bullets.length > 0) {
+                    blocks.push({ type: 'bullet', items: bullets.map(b => String(b)) });
+                }
+
+                textArray.filter(b => typeof b === 'string' && b.trim().length > 0 && (!bullets || !bullets.includes(b))).forEach(b => {
+                    blocks.push({ type: 'paragraph', text: String(b) });
+                });
+
+                if (s.bigFact) {
+                    blocks.push({ type: 'styled_paragraph', text: `${s.bigFact.value || ''} — ${s.bigFact.label || ''}` });
+                }
+
+                if (s.quote || s.quote_text) {
+                    blocks.push({ type: 'styled_paragraph', text: `"${s.quote || s.quote_text}"` });
+                }
+
                 // Use the hydrated Unsplash image_url if available
                 const imageUrl = s.image_url || null;
                 const imageQuery = s.image_query || s.imageQuery || null;
@@ -364,7 +389,7 @@ const rescueToFormat = (docData, ext) => {
                 }
 
                 return {
-                    heading: s.title || s.heading || "Section",
+                    heading: s.title || s.heading || `Slide ${idx + 1}`,
                     level: 1,
                     blocks,
                     image_url: imageUrl,
@@ -387,11 +412,33 @@ const rescueToFormat = (docData, ext) => {
         }
 
         if (!rescued.sections || !Array.isArray(rescued.sections) || rescued.sections.length === 0) {
-            rescued.sections = [{
-                heading: String(rescued.title || docData.name || "Document"),
-                level: 1,
-                blocks: [{ type: 'paragraph', text: String(content || "") }]
-            }];
+            const rawContent = content || rescued.content || docData.content || "";
+            if (rawContent && rawContent.includes('#')) {
+                const parts = rawContent.split(/\n(?=#{1,3}\s)/);
+                rescued.sections = parts.map((part, pIdx) => {
+                    const lines = part.trim().split('\n');
+                    const headingLine = lines[0] || "";
+                    const heading = headingLine.replace(/^#{1,3}\s+/, '').trim();
+                    const body = lines.slice(1).join('\n').trim();
+                    const bodyBlocks = body.split('\n\n').filter(p => p.trim()).map(p => {
+                        if (/^[-*]\s+/.test(p)) {
+                            return { type: 'bullet', items: p.split('\n').map(li => li.replace(/^[-*]\s+/, '').trim()).filter(Boolean) };
+                        }
+                        return { type: 'paragraph', text: p.trim() };
+                    });
+                    return {
+                        heading: heading || (pIdx === 0 ? String(rescued.title || docData.name || "Overview") : `Section ${pIdx + 1}`),
+                        level: headingLine.startsWith('##') ? 2 : 1,
+                        blocks: bodyBlocks.length > 0 ? bodyBlocks : [{ type: 'paragraph', text: body || "" }]
+                    };
+                });
+            } else {
+                rescued.sections = [{
+                    heading: String(rescued.title || docData.name || "Document"),
+                    level: 1,
+                    blocks: [{ type: 'paragraph', text: String(rawContent || "") }]
+                }];
+            }
         }
     }
     if (ext === '.xlsx' && (!rescued.sheets || !Array.isArray(rescued.sheets) || rescued.sheets.length === 0)) {
@@ -577,32 +624,39 @@ const generateWordBuffer = async (data) => {
             }
         });
 
-        // Collect existing image URLs to avoid duplicates
-        sections.forEach(sec => {
-            if (sec.blocks && Array.isArray(sec.blocks)) {
-                sec.blocks.forEach(b => {
-                    if (b.type === 'image' && b.url && !b.url.includes('example.com')) {
-                        usedImageUrls.add(b.url);
-                        totalImages++;
-                    }
-                });
-            } else if (!sec.blocks) {
+        const selectedImageIndices = selectBalancedImageIndices(sections, { maxImages: 4, minSpacing: 3 });
+
+        // Prune excess image blocks on non-selected sections and collect existing image URLs to avoid duplicates
+        sections.forEach((sec, idx) => {
+            if (!sec.blocks || !Array.isArray(sec.blocks)) {
                 sec.blocks = [];
+                return;
             }
+            if (!selectedImageIndices.has(idx)) {
+                sec.blocks = sec.blocks.filter(b => b.type !== 'image');
+                return;
+            }
+            sec.blocks.forEach(b => {
+                if (b.type === 'image' && b.url && !b.url.includes('example.com')) {
+                    usedImageUrls.add(b.url);
+                    totalImages++;
+                }
+            });
         });
 
-        // Ensure key sections have authentic images (Unsplash/Wikimedia first, AI fallback)
+        // Ensure balanced key sections have authentic images (Unsplash/Wikimedia first, AI fallback)
         for (let i = 0; i < sections.length; i++) {
+            if (!selectedImageIndices.has(i)) continue;
             const sec = sections[i];
             if (!sec.blocks) sec.blocks = [];
             const hasImageBlock = sec.blocks.some(b => b.type === 'image' && b.url && !b.url.includes('example.com'));
             
-            // If section doesn't have an image block yet, check if it should have one
+            // If selected section doesn't have an image block yet, hydrate one
             if (!hasImageBlock) {
                 const queryCandidate = sec.image_query 
                     || sec.imageQuery
                     || (sec.image_url && sec.image_url.includes('pollinations.ai/prompt/') ? decodeURIComponent(sec.image_url.split('/prompt/')[1]?.split('?')[0] || '') : null)
-                    || (totalImages < 3 && i <= 3 && sec.heading && !/^(conclusion|summary|references|appendix)/i.test(sec.heading) ? `${sec.heading} ${data.topic || resolvedTitle || ''}` : null);
+                    || (sec.heading ? `${sec.heading} ${data.topic || resolvedTitle || ''}` : null);
 
                 if (queryCandidate) {
                     try {
@@ -633,7 +687,8 @@ const generateWordBuffer = async (data) => {
             }
         }
 
-        for (const sec of sections) {
+        for (let secIdx = 0; secIdx < sections.length; secIdx++) {
+            const sec = sections[secIdx];
             if (sec.heading) {
                 docChildren.push(new Paragraph({
                     text: String(sec.heading),
@@ -728,7 +783,8 @@ const generateWordBuffer = async (data) => {
                                 docChildren.push(new Paragraph({ text: "", spacing: { after: 800 } }));
                                 if (block.logo_url) {
                                     const img = await fetchImageAsBuffer(block.logo_url);
-                                    if (img) docChildren.push(new Paragraph({ children: [new ImageRun({ data: img, transformation: { width: 150, height: 80 } })], alignment: AlignmentType.CENTER }));
+                                    const imgBuf = img?.buffer || (Buffer.isBuffer(img) ? img : null);
+                                    if (imgBuf) docChildren.push(new Paragraph({ children: [new ImageRun({ data: imgBuf, transformation: { width: 150, height: 80 } })], alignment: AlignmentType.CENTER }));
                                 }
                                 docChildren.push(new Paragraph({ children: [new TextRun({ text: block.title || title || "Report", bold: true, size: 56 })], alignment: AlignmentType.CENTER }));
                                 if (block.subtitle) docChildren.push(new Paragraph({ children: [new TextRun({ text: block.subtitle, size: 32, italics: true })], alignment: AlignmentType.CENTER }));
@@ -824,9 +880,9 @@ const generateWordBuffer = async (data) => {
                     } catch (e) { console.warn("Skip block", e.message); }
                 }
 
-                // SAFETY NET: If this section has an image_url or image_query but no image block was rendered,
-                // inject it now. This guarantees that sections needing visuals always embed them.
-                if (!sectionHasImage && (sec.image_url || sec.image_query)) {
+                // SAFETY NET: If this selected section has an image_url or image_query but no image block was rendered,
+                // inject it now. This guarantees that selected sections needing visuals always embed them.
+                if (selectedImageIndices.has(secIdx) && !sectionHasImage && (sec.image_url || sec.image_query)) {
                     try {
                         let finalUrl = sec.image_url;
                         if (!finalUrl || finalUrl.includes('example.com') || finalUrl.includes('loremflickr')) {
@@ -912,21 +968,117 @@ const generateExcelBuffer = async (data) => {
     const workbook = new ExcelJS.Workbook();
     const sheets = data.sheets || [{ name: 'Data', rows: [["No content"]] }];
     const usedSheetNames = new Set();
+    const usedTableNames = new Set();
 
-    for (const s of sheets) {
+    // Professional tab palette
+    const tabPalette = ['FF1B365D', 'FF007A78', 'FF4A154B', 'FF1A365D', 'FF7B341E', 'FF2C5282'];
+
+    // Helper: format, convert and type each data cell
+    const formatCellTypeAndStyle = (cell) => {
+        if (cell.value === null || cell.value === undefined) return;
+        let val = cell.value;
+
+        // Skip if already an object formula
+        if (typeof val === 'object' && val !== null && val.formula) return;
+
+        if (typeof val === 'string') {
+            const trimmed = val.trim();
+
+            // 1. Formula string e.g. "=SUM(G2:G26)" or "=C2-D2"
+            if (trimmed.startsWith('=')) {
+                cell.value = { formula: trimmed.substring(1).trim() };
+                cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                return;
+            }
+
+            // 2. Currency e.g. "$16,625", "$1,250.00", "($500)"
+            const curMatch = trimmed.match(/^([$€£¥₹])\s*\(?([-\d,]+(\.\d+)?)\)?$/);
+            if (curMatch) {
+                const num = parseFloat(curMatch[2].replace(/,/g, ''));
+                if (!isNaN(num)) {
+                    const isNeg = trimmed.includes('(') || curMatch[2].startsWith('-');
+                    cell.value = isNeg ? -Math.abs(num) : num;
+                    cell.numFmt = curMatch[3] !== undefined ? '"$"#,##0.00;[Red]("$"#,##0.00);"-"' : '"$"#,##0;[Red]("$"#,##0);"-"';
+                    cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                    return;
+                }
+            }
+
+            // 3. Percentage e.g. "78%", "5.5%"
+            const pctMatch = trimmed.match(/^([-\d,]+(\.\d+)?)%$/);
+            if (pctMatch) {
+                const num = parseFloat(pctMatch[1].replace(/,/g, ''));
+                if (!isNaN(num)) {
+                    cell.value = num / 100;
+                    cell.numFmt = (pctMatch[2] !== undefined && pctMatch[2].length > 1) ? '0.0%' : '0%';
+                    cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                    return;
+                }
+            }
+
+            // 4. Pure integer or decimal number (avoid converting Order IDs like "ORD-1001" or dates "2025-01-04")
+            if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed) || (/^-?\d+(\.\d+)?$/.test(trimmed) && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed))) {
+                const num = parseFloat(trimmed.replace(/,/g, ''));
+                if (!isNaN(num)) {
+                    cell.value = num;
+                    if (trimmed.includes('.')) {
+                        cell.numFmt = '#,##0.00';
+                    } else if (Math.abs(num) >= 1000) {
+                        cell.numFmt = '#,##0';
+                    }
+                    cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                    return;
+                }
+            }
+
+            // 5. Date YYYY-MM-DD
+            if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                return;
+            }
+
+            cell.alignment = { horizontal: 'left', vertical: 'middle' };
+        } else if (typeof val === 'number') {
+            cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        }
+    };
+
+    for (let sheetIdx = 0; sheetIdx < sheets.length; sheetIdx++) {
+        const s = sheets[sheetIdx];
+
         // 1. Sanitize & Ensure Unique Sheet Name
         let baseName = String(s.name || 'Sheet').substring(0, 31).replace(/[\[\]\?\*\/\\\:]/g, '');
         let sheetName = baseName;
         let counter = 1;
-        while (usedSheetNames.has(sheetName)) {
+        while (usedSheetNames.has(sheetName.toLowerCase())) {
             sheetName = (baseName.substring(0, 26) + ` (${counter++})`).replace(/[\[\]\?\*\/\\\:]/g, '');
         }
-        usedSheetNames.add(sheetName);
+        usedSheetNames.add(sheetName.toLowerCase());
 
-        const sheet = workbook.addWorksheet(sheetName);
+        const sheet = workbook.addWorksheet(sheetName, {
+            properties: { tabColor: { argb: tabPalette[sheetIdx % tabPalette.length] } }
+        });
+
+        // Freeze top header row so headers stay visible on scroll
+        sheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 1, activeCell: 'A2' }];
 
         // 2. Prepare Headers and Rows
-        const headers = (s.headers && Array.isArray(s.headers) && s.headers.length > 0) ? s.headers : ['Data'];
+        const rawHeaders = (s.headers && Array.isArray(s.headers) && s.headers.length > 0) ? s.headers : ['Data'];
+        
+        // Deduplicate column headers so ExcelJS addTable never throws on duplicate names
+        const seenCols = new Set();
+        const headers = rawHeaders.map((h, i) => {
+            let col = String(h || `Column_${i + 1}`).trim();
+            if (!col) col = `Column_${i + 1}`;
+            let uniqueCol = col;
+            let dup = 1;
+            while (seenCols.has(uniqueCol.toLowerCase())) {
+                uniqueCol = `${col} (${dup++})`;
+            }
+            seenCols.add(uniqueCol.toLowerCase());
+            return uniqueCol;
+        });
+
         const rows = (s.rows && Array.isArray(s.rows) && s.rows.length > 0)
             ? s.rows.map(r => Array.isArray(r) ? r : Object.values(r))
             : [['No data available']];
@@ -938,9 +1090,15 @@ const generateExcelBuffer = async (data) => {
             return arr.slice(0, headers.length);
         });
 
-        // 3. Create a formal Excel Table (ListObject) - Power BI LOVES this
-        // Table names must be alphanumeric and unique in the workbook
-        const tableName = `Table_${sheetName.replace(/[^a-zA-Z0-9]/g, '_')}`;
+        // 3. Unique Table Name across entire workbook
+        let baseTableName = `Table_${sheetName.replace(/[^a-zA-Z0-9]/g, '_')}`;
+        if (!baseTableName.startsWith('Table_')) baseTableName = 'Table_' + baseTableName;
+        let tableName = baseTableName;
+        let tblCounter = 1;
+        while (usedTableNames.has(tableName.toLowerCase())) {
+            tableName = `${baseTableName}_${tblCounter++}`;
+        }
+        usedTableNames.add(tableName.toLowerCase());
 
         try {
             sheet.addTable({
@@ -952,27 +1110,68 @@ const generateExcelBuffer = async (data) => {
                     theme: 'TableStyleMedium2',
                     showRowStripes: true,
                 },
-                columns: headers.map(h => ({ name: String(h || 'Column') })),
+                columns: headers.map(h => ({ name: h, filterButton: true })),
                 rows: sanitizedRows,
             });
-
-            // Auto-fit column widths (heuristic)
-            sheet.columns.forEach(column => {
-                let maxLen = 10;
-                column.eachCell({ includeEmpty: true }, (cell) => {
-                    const len = cell.value ? String(cell.value).length : 0;
-                    if (len > maxLen) maxLen = len;
-                });
-                column.width = Math.min(maxLen + 2, 50);
-            });
-
         } catch (tableErr) {
-            console.warn(`[Excel Export] Table generation failed for ${sheetName}, falling back to raw cells:`, tableErr.message);
-            // Fallback to raw cell population if table logic fails
+            console.warn(`[Excel Export] Table generation failed for ${sheetName}, falling back to styled cells:`, tableErr.message);
             const headerRow = sheet.addRow(headers);
-            headerRow.font = { bold: true };
+            headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B365D' } };
             sanitizedRows.forEach(r => sheet.addRow(r));
         }
+
+        // 4. Header & Data Cell Styling & Typing Pass
+        sheet.getRow(1).height = 28;
+
+        sheet.eachRow((row, rowNumber) => {
+            if (rowNumber > 1) {
+                row.height = 20;
+
+                // Format each cell
+                row.eachCell({ includeEmpty: true }, (cell) => {
+                    formatCellTypeAndStyle(cell);
+                });
+
+                // Check for summary/total rows
+                let isSummaryRow = false;
+                row.eachCell((cell) => {
+                    const text = String(cell.value || '').toLowerCase();
+                    if (text === 'total' || text.startsWith('total ') || text.includes('grand total') || text.startsWith('average')) {
+                        isSummaryRow = true;
+                    }
+                });
+
+                if (isSummaryRow) {
+                    row.font = { bold: true };
+                    row.eachCell((cell) => {
+                        cell.border = {
+                            top: { style: 'thin', color: { argb: 'FF999999' } },
+                            bottom: { style: 'double', color: { argb: 'FF333333' } }
+                        };
+                    });
+                }
+            }
+        });
+
+        // 5. Auto-fit column widths (with comfortable padding)
+        sheet.columns.forEach(column => {
+            let maxLen = 12;
+            column.eachCell({ includeEmpty: true }, (cell) => {
+                let cellStr = '';
+                if (cell.value !== null && cell.value !== undefined) {
+                    if (typeof cell.value === 'object' && cell.value.formula) {
+                        cellStr = String(cell.value.formula || '');
+                    } else if (cell.numFmt && String(cell.numFmt).includes('$')) {
+                        cellStr = '$' + String(cell.value);
+                    } else {
+                        cellStr = String(cell.value);
+                    }
+                }
+                if (cellStr.length > maxLen) maxLen = cellStr.length;
+            });
+            column.width = Math.min(Math.max(maxLen + 4, 14), 50);
+        });
     }
 
     return await workbook.xlsx.writeBuffer();
@@ -2003,9 +2202,129 @@ const generatePPTBuffer = async (data) => {
 // MAIN EXPORT
 // ==========================================
 
-const PDFDocument = require("pdfkit-table");
+const PDFDocument = require("pdfkit");
 
-// ... existing helpers ...
+const cleanPDFText = (txt) => {
+    if (!txt) return '';
+    return String(txt)
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/_([^_]+)_/g, '$1')
+        .replace(/`([^`]+)`/g, '$1');
+};
+
+const renderPDFTable = (doc, block) => {
+    if (!block.headers || !block.rows || !block.headers.length) return;
+
+    const headers = block.headers.map(h => cleanPDFText(typeof h === 'string' ? h : (h?.label || h?.property || String(h || ''))));
+    const rows = block.rows.map(row => (Array.isArray(row) ? row : Object.values(row)).map(c => cleanPDFText(String(c ?? ''))));
+
+    const leftMargin = doc.page.margins.left || 50;
+    const rightMargin = doc.page.margins.right || 50;
+    const bottomMargin = doc.page.margins.bottom || 50;
+    const pageWidth = doc.page.width;
+    const pageHeight = doc.page.height;
+    const availableWidth = pageWidth - leftMargin - rightMargin;
+    const colCount = Math.max(headers.length, 1);
+    const colWidth = availableWidth / colCount;
+    const cellPadding = 6;
+
+    // Check if we have enough room for header and at least 1 row
+    const minRequiredHeight = 70;
+    if (doc.y + minRequiredHeight > pageHeight - bottomMargin) {
+        doc.addPage();
+    }
+
+    const drawHeader = () => {
+        const headerY = doc.y;
+        doc.font('Helvetica-Bold').fontSize(10);
+
+        let maxHeaderH = 22;
+        for (const h of headers) {
+            const hHeight = doc.heightOfString(h, { width: colWidth - cellPadding * 2 });
+            if (hHeight + cellPadding * 2 > maxHeaderH) {
+                maxHeaderH = hHeight + cellPadding * 2;
+            }
+        }
+
+        doc.save();
+        doc.fillColor('#2d3436');
+        doc.rect(leftMargin, headerY, availableWidth, maxHeaderH).fill();
+        doc.restore();
+
+        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(10);
+        headers.forEach((h, i) => {
+            const cellX = leftMargin + i * colWidth + cellPadding;
+            const textY = headerY + cellPadding;
+            doc.text(h, cellX, textY, {
+                width: colWidth - cellPadding * 2,
+                align: 'left'
+            });
+        });
+
+        doc.y = headerY + maxHeaderH;
+        doc.x = leftMargin;
+    };
+
+    drawHeader();
+
+    // Draw rows
+    doc.font('Helvetica').fontSize(9);
+    for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const row = rows[rIdx];
+
+        doc.font('Helvetica').fontSize(9);
+        let maxRowH = 20;
+        for (let cIdx = 0; cIdx < colCount; cIdx++) {
+            const cellText = row[cIdx] || '';
+            const cellH = doc.heightOfString(cellText, { width: colWidth - cellPadding * 2 });
+            if (cellH + cellPadding * 2 > maxRowH) {
+                maxRowH = cellH + cellPadding * 2;
+            }
+        }
+
+        if (doc.y + maxRowH > pageHeight - bottomMargin) {
+            doc.addPage();
+            drawHeader();
+            doc.font('Helvetica').fontSize(9);
+        }
+
+        const rowY = doc.y;
+
+        // Subtle alternating row background
+        if (rIdx % 2 === 1) {
+            doc.save();
+            doc.fillColor('#f8f9fa');
+            doc.rect(leftMargin, rowY, availableWidth, maxRowH).fill();
+            doc.restore();
+        }
+
+        // Row bottom border
+        doc.save();
+        doc.strokeColor('#e9ecef').lineWidth(0.5);
+        doc.moveTo(leftMargin, rowY + maxRowH).lineTo(leftMargin + availableWidth, rowY + maxRowH).stroke();
+        doc.restore();
+
+        // Draw cell texts
+        doc.fillColor('#2d3436');
+        for (let cIdx = 0; cIdx < colCount; cIdx++) {
+            const cellText = row[cIdx] || '';
+            const cellX = leftMargin + cIdx * colWidth + cellPadding;
+            const textY = rowY + cellPadding;
+            doc.text(cellText, cellX, textY, {
+                width: colWidth - cellPadding * 2,
+                align: 'left'
+            });
+        }
+
+        doc.y = rowY + maxRowH;
+        doc.x = leftMargin;
+    }
+
+    doc.moveDown(0.8);
+    doc.x = leftMargin;
+};
 
 const generatePDFBuffer = async (data) => {
     return new Promise(async (resolve, reject) => {
@@ -2017,25 +2336,27 @@ const generatePDFBuffer = async (data) => {
 
             const { title, sections, watermark, header, footer } = data;
 
-            // Helper for page numbers and footers
-            doc.on('pageAdded', () => {
-                if (watermark) {
-                    doc.save();
-                    doc.opacity(0.1).fontSize(50).fillColor('red');
-                    doc.rotate(-45, { origin: [300, 400] });
-                    doc.text(watermark, 100, 400, { align: 'center', width: 400 });
-                    doc.restore();
-                }
-            });
-
-            // Watermark for first page
-            if (watermark) {
+            // Safe watermark helper preserving cursor position
+            const renderWatermark = () => {
+                if (!watermark) return;
+                const savedX = doc.x;
+                const savedY = doc.y;
                 doc.save();
-                doc.opacity(0.1).fontSize(50).fillColor('red');
+                doc.opacity(0.08).fontSize(50).font('Helvetica-Bold').fillColor('#e74c3c');
                 doc.rotate(-45, { origin: [300, 400] });
                 doc.text(watermark, 100, 400, { align: 'center', width: 400 });
                 doc.restore();
-            }
+                doc.x = savedX;
+                doc.y = savedY;
+            };
+
+            // Helper for page numbers and footers
+            doc.on('pageAdded', () => {
+                renderWatermark();
+            });
+
+            // Watermark for first page
+            renderWatermark();
 
             // Title
             let resolvedTitle = title;
@@ -2046,15 +2367,18 @@ const generatePDFBuffer = async (data) => {
                     || (sections && sections[0] && sections[0].heading ? String(sections[0].heading).replace(/^introduction\s+(to\s+)?/i, '').split(':')[0].trim() : null);
             }
             if (resolvedTitle) {
-                doc.fontSize(24).font('Helvetica-Bold').fillColor('#2d3436').text(String(resolvedTitle), { align: 'center' });
-                doc.moveDown(2);
+                doc.fontSize(24).font('Helvetica-Bold').fillColor('#2d3436').text(cleanPDFText(resolvedTitle), { align: 'center' });
+                doc.moveDown(1.5);
             }
 
             if (sections && Array.isArray(sections)) {
                 for (const sec of sections) {
                     if (sec.heading) {
                         const fontSize = sec.level === 1 ? 18 : 14;
-                        doc.fontSize(fontSize).font('Helvetica-Bold').fillColor('#2d3436').text(sec.heading);
+                        if (doc.y + 60 > doc.page.height - doc.page.margins.bottom) {
+                            doc.addPage();
+                        }
+                        doc.fontSize(fontSize).font('Helvetica-Bold').fillColor('#2d3436').text(cleanPDFText(sec.heading));
                         doc.moveDown(0.5);
                     }
 
@@ -2065,80 +2389,115 @@ const generatePDFBuffer = async (data) => {
                                     doc.addPage();
                                     doc.moveDown(4);
                                     if (block.logo_url) {
-                                        const logo = await fetchImageAsBuffer(block.logo_url);
-                                        if (logo) doc.image(logo, { fit: [150, 80], align: 'center' });
+                                        try {
+                                            const logoResult = await fetchImageAsBuffer(block.logo_url);
+                                            const logoBuffer = logoResult?.buffer || (Buffer.isBuffer(logoResult) ? logoResult : null);
+                                            if (logoBuffer) {
+                                                try {
+                                                    doc.image(logoBuffer, { fit: [150, 80], align: 'center' });
+                                                    doc.x = doc.page.margins.left;
+                                                } catch (renderErr) {
+                                                    console.warn('[PDFExport] Logo rendering failed:', renderErr.message);
+                                                }
+                                            }
+                                        } catch (logoErr) {
+                                            console.warn('[PDFExport] Logo fetch failed:', logoErr.message);
+                                        }
                                     }
-                                    doc.fontSize(32).font('Helvetica-Bold').text(block.title || title || 'Report', { align: 'center' });
-                                    if (block.subtitle) doc.fontSize(16).font('Helvetica-Oblique').text(block.subtitle, { align: 'center' });
+                                    doc.fontSize(32).font('Helvetica-Bold').text(cleanPDFText(block.title || title || 'Report'), { align: 'center' });
+                                    if (block.subtitle) doc.fontSize(16).font('Helvetica-Oblique').text(cleanPDFText(block.subtitle), { align: 'center' });
                                     doc.addPage();
                                     break;
                                 case 'author_section':
-                                    doc.fontSize(12).font('Helvetica-Bold').fillColor('#2f4f8f').text(block.author || 'Author');
-                                    if (block.role) doc.fontSize(10).font('Helvetica-Oblique').fillColor('#636e72').text(block.role);
+                                    doc.fontSize(12).font('Helvetica-Bold').fillColor('#2f4f8f').text(cleanPDFText(block.author || 'Author'));
+                                    if (block.role) doc.fontSize(10).font('Helvetica-Oblique').fillColor('#636e72').text(cleanPDFText(block.role));
                                     doc.moveDown(0.5);
                                     if (block.blocks) {
                                         for (const sub of block.blocks) {
-                                            if (sub.type === 'paragraph') doc.fontSize(11).font('Helvetica').fillColor('#000').text(sub.text);
+                                            if (sub.type === 'paragraph') doc.fontSize(11).font('Helvetica').fillColor('#000').text(cleanPDFText(sub.text));
                                         }
                                     }
                                     break;
                                 case 'toc':
-                                    doc.fontSize(18).font('Helvetica-Bold').text(block.title || 'Table of Contents');
+                                    doc.fontSize(18).font('Helvetica-Bold').text(cleanPDFText(block.title || 'Table of Contents'));
                                     doc.moveDown(0.5);
                                     doc.fontSize(12).font('Helvetica').text("[Generated structure will follow...]");
                                     doc.moveDown();
                                     break;
                                 case 'paragraph':
                                 case 'styled_paragraph': {
-                                    const fontSize = block.style?.fontSize ? Math.floor(block.style.fontSize / 2) : 12;
-                                    doc.fontSize(fontSize).font('Helvetica').fillColor('#333').text(block.text || '', { align: 'justify' });
+                                    const fontSize = block.style?.fontSize ? Math.floor(block.style.fontSize / 2) : 11;
+                                    if (doc.y + 25 > doc.page.height - doc.page.margins.bottom) {
+                                        doc.addPage();
+                                    }
+                                    doc.fontSize(fontSize).font('Helvetica').fillColor('#2d3436').text(cleanPDFText(block.text || ''), { align: 'justify', lineGap: 2 });
                                     break;
                                 }
                                 case 'bullet':
                                     (block.items || []).forEach(item => {
-                                        doc.fontSize(12).font('Helvetica').fillColor('#333').text(`• ${item}`, { indent: 20 });
+                                        if (doc.y + 20 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+                                        doc.fontSize(11).font('Helvetica').fillColor('#2d3436').text(`• ${cleanPDFText(item)}`, { indent: 20 });
                                     });
                                     break;
                                 case 'numbered':
                                     (block.items || []).forEach((item, idx) => {
-                                        doc.fontSize(12).font('Helvetica').fillColor('#333').text(`${idx + 1}. ${item}`, { indent: 20 });
+                                        if (doc.y + 20 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+                                        doc.fontSize(11).font('Helvetica').fillColor('#2d3436').text(`${idx + 1}. ${cleanPDFText(item)}`, { indent: 20 });
                                     });
                                     break;
                                 case 'subheading':
-                                    doc.fontSize(14).font('Helvetica-Bold').fillColor('#2d3436').text(block.text || '');
+                                    if (doc.y + 40 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+                                    doc.fontSize(13).font('Helvetica-Bold').fillColor('#2d3436').text(cleanPDFText(block.text || ''));
                                     break;
                                 case 'table':
                                 case 'formula_table':
-                                    if (block.headers && block.rows) {
-                                        const table = {
-                                            headers: block.headers,
-                                            rows: block.rows.map(row => (Array.isArray(row) ? row : Object.values(row)).map(c => String(c ?? '')))
-                                        };
-                                        await doc.table(table, {
-                                            prepareHeader: () => doc.font("Helvetica-Bold").fontSize(10),
-                                            prepareRow: (row, indexColumn, indexRow, rectRow, rectCell) => {
-                                                doc.font("Helvetica").fontSize(10);
-                                                indexColumn === 0 && doc.addBackground(rectRow, 'white', 0.15);
-                                            },
-                                        });
-                                    }
+                                    renderPDFTable(doc, block);
                                     break;
                                 case 'image': {
                                     const imgUrl = block.url || data.image_url;
                                     const isExampleUrl = imgUrl && (imgUrl.includes('example.com') || imgUrl.includes('placeholder') || imgUrl.includes('localhost') || imgUrl.includes('nurotra.com'));
 
                                     if (imgUrl && !isExampleUrl) {
-                                        const imgBuffer = await fetchImageAsBuffer(imgUrl);
-                                        if (imgBuffer) {
-                                            doc.image(imgBuffer, { fit: [500, 300], align: 'center' });
-                                            if (block.caption) {
-                                                doc.fontSize(10).font('Helvetica-Oblique').text(block.caption, { align: 'center' });
+                                        try {
+                                            const imgResult = await fetchImageAsBuffer(imgUrl);
+                                            const rawBuffer = imgResult?.buffer || (Buffer.isBuffer(imgResult) ? imgResult : null);
+                                            if (rawBuffer) {
+                                                try {
+                                                    const maxImgH = 220;
+                                                    const estimatedNeeded = maxImgH + (block.caption ? 35 : 15);
+                                                    if (doc.y + estimatedNeeded > doc.page.height - doc.page.margins.bottom) {
+                                                        doc.addPage();
+                                                    }
+                                                    
+                                                    const imgAvailW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+                                                    doc.image(rawBuffer, { fit: [imgAvailW, maxImgH], align: 'center' });
+                                                    doc.x = doc.page.margins.left;
+                                                    
+                                                    if (block.caption) {
+                                                        doc.moveDown(0.3);
+                                                        doc.fontSize(9).font('Helvetica-Oblique').fillColor('#636e72').text(cleanPDFText(block.caption), {
+                                                            align: 'center',
+                                                            width: imgAvailW
+                                                        });
+                                                        doc.x = doc.page.margins.left;
+                                                    }
+                                                } catch (renderErr) {
+                                                    console.warn('[PDFExport] doc.image rendering failed, falling back to caption:', renderErr.message);
+                                                    if (block.caption) {
+                                                        doc.fontSize(9).font('Helvetica-Oblique').fillColor('#555').text(`[Visual: ${cleanPDFText(block.caption)}]`, { align: 'center' });
+                                                    }
+                                                }
+                                            } else if (block.caption) {
+                                                doc.fontSize(9).font('Helvetica-Oblique').fillColor('#888').text(`[Visual: ${cleanPDFText(block.caption)}]`, { align: 'center' });
                                             }
-                                        } else {
-                                            doc.fontSize(10).font('Helvetica-Oblique').fillColor('red').text(`🖼️ [Image Download Failed: ${imgUrl}]`, { align: 'center' });
+                                        } catch (fetchErr) {
+                                            console.warn('[PDFExport] Image fetch error:', fetchErr.message);
+                                            if (block.caption) {
+                                                doc.fontSize(9).font('Helvetica-Oblique').fillColor('#888').text(`[Visual: ${cleanPDFText(block.caption)}]`, { align: 'center' });
+                                            }
                                         }
-                                    } else {
-                                        doc.fontSize(10).font('Helvetica-Oblique').fillColor('grey').text(`🖼️ [Image Placeholder: ${block.caption || 'Insert image here'}]`, { align: 'center' });
+                                    } else if (block.caption) {
+                                        doc.fontSize(9).font('Helvetica-Oblique').fillColor('#888').text(`[Visual: ${cleanPDFText(block.caption)}]`, { align: 'center' });
                                     }
                                     break;
                                 }
@@ -2146,7 +2505,7 @@ const generatePDFBuffer = async (data) => {
                                     doc.addPage();
                                     break;
                             }
-                            doc.moveDown();
+                            doc.moveDown(0.6);
                         }
                     }
                     if (sec.content) {
@@ -2154,8 +2513,9 @@ const generatePDFBuffer = async (data) => {
                             ['paragraph', 'styled_paragraph', 'bullet', 'numbered', 'table', 'formula_table'].includes(b.type)
                         );
                         if (!hasRenderedText) {
-                            doc.fontSize(12).font('Helvetica').fillColor('#333').text(String(sec.content), { align: 'justify' });
-                            doc.moveDown();
+                            if (doc.y + 30 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+                            doc.fontSize(11).font('Helvetica').fillColor('#2d3436').text(cleanPDFText(String(sec.content)), { align: 'justify', lineGap: 2 });
+                            doc.moveDown(0.6);
                         }
                     }
                 }
@@ -2165,14 +2525,20 @@ const generatePDFBuffer = async (data) => {
             let pages = doc.bufferedPageRange();
             for (let i = 0; i < pages.count; i++) {
                 doc.switchToPage(i);
-                doc.fontSize(8).fillColor('grey').text(
+                doc.page.margins.bottom = 0;
+                doc.fontSize(8).font('Helvetica').fillColor('grey').text(
                     `Page ${i + 1} of ${pages.count}`,
                     50,
-                    doc.page.height - 50,
-                    { align: 'center' }
+                    doc.page.height - 35,
+                    { align: 'center', width: doc.page.width - 100, lineBreak: false }
                 );
                 if (footer) {
-                    doc.text(footer.replace('{{file_name}}', data.fileName || ''), 50, doc.page.height - 65, { align: 'center' });
+                    doc.text(
+                        footer.replace('{{file_name}}', data.fileName || ''),
+                        50,
+                        doc.page.height - 48,
+                        { align: 'center', width: doc.page.width - 100, lineBreak: false }
+                    );
                 }
             }
 
@@ -2194,6 +2560,9 @@ const generateBuffer = async (docData, formatOverride) => {
     // Normalize format input
     let normalizedFormat = formatOverride ? formatOverride.toLowerCase().replace('.', '') : null;
     if (normalizedFormat === 'pbi') normalizedFormat = 'xlsx';
+    if (normalizedFormat === 'doc' || normalizedFormat === 'word' || normalizedFormat === 'docs' || normalizedFormat === 'report') normalizedFormat = 'docx';
+    if (normalizedFormat === 'ppt' || normalizedFormat === 'presentation' || normalizedFormat === 'slides') normalizedFormat = 'pptx';
+    if (normalizedFormat === 'xls' || normalizedFormat === 'excel' || normalizedFormat === 'sheet') normalizedFormat = 'xlsx';
 
     // Choose final format based on override or document default
     const finalFormat = normalizedFormat || (type === 'excel' ? 'xlsx' : type === 'ppt' ? 'pptx' : type === 'dashboard' ? 'xlsx' : 'docx');

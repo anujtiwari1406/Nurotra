@@ -2,6 +2,7 @@ const { google } = require("googleapis");
 const User = require("../models/User");
 
 const { getBackendUrl, getClientUrl } = require("../utils/urlHelper");
+const { generateState, verifyState } = require("../utils/oauthState");
 
 const getOAuthClient = (req) => {
     return new google.auth.OAuth2(
@@ -38,7 +39,7 @@ exports.authGmail = async (req, res) => {
             access_type: "offline",
             prompt: "consent select_account", // Force consent AND account selection
             scope: scopes,
-            state: userId.toString()
+            state: generateState(userId)
         });
 
         console.log(`[GmailAuth] Success! Returning URL...`);
@@ -55,10 +56,10 @@ exports.authGmail = async (req, res) => {
  */
 exports.callbackGmail = async (req, res) => {
     const code = req.query.code;
-    const userId = req.query.state; // We passed userId in state
+    const userId = verifyState(req.query.state);
 
     if (!code || !userId) {
-        return res.status(400).send("Missing code or state parameter.");
+        return res.status(400).send("Missing code or invalid state parameter.");
     }
 
     try {
@@ -98,13 +99,14 @@ exports.callbackGmail = async (req, res) => {
 exports.authZoom = (req, res) => {
     const userId = req.user._id;
     const redirectUri = `${getBackendUrl()}/api/integrations/zoom/callback`;
-    const url = `https://zoom.us/oauth/authorize?response_type=code&client_id=${process.env.ZOOM_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${userId}`;
+    const url = `https://zoom.us/oauth/authorize?response_type=code&client_id=${process.env.ZOOM_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(generateState(userId))}`;
     res.redirect(url);
 };
 
 exports.callbackZoom = async (req, res) => {
-    const { code, state: userId } = req.query;
-    if (!code) return res.status(400).send("No code provided.");
+    const { code } = req.query;
+    const userId = verifyState(req.query.state);
+    if (!code || !userId) return res.status(400).send("Missing code or invalid state.");
 
     try {
         const redirectUri = `${getBackendUrl()}/api/integrations/zoom/callback`;
@@ -151,20 +153,21 @@ exports.authMicrosoft = (req, res) => {
         `&redirect_uri=${encodeURIComponent(redirectUri)}` +
         `&response_mode=query` +
         `&scope=${encodeURIComponent(scope)}` +
-        `&state=${userId}`;
+        `&state=${encodeURIComponent(generateState(userId))}`;
         
     res.redirect(url);
 };
 
 exports.callbackMicrosoft = async (req, res) => {
-    const { code, state: userId, error: msError } = req.query;
+    const { code, error: msError } = req.query;
+    const userId = verifyState(req.query.state);
     
     if (msError) {
         console.error(`[MicrosoftCallback] Error: ${msError}`);
         const clientUrl = getClientUrl();
         return res.redirect(`${clientUrl}/dashboard?microsoft_error=${msError}`);
     }
-    if (!code || !userId) return res.status(400).send("No code provided.");
+    if (!code || !userId) return res.status(400).send("Missing code or invalid state.");
 
     try {
         const redirectUri = `${getBackendUrl()}/api/integrations/microsoft/callback`;
@@ -213,7 +216,7 @@ exports.authGoogleAgent = async (req, res) => {
             access_type: "offline",
             prompt: "consent", 
             scope: scopes,
-            state: userId.toString()
+            state: generateState(userId)
         });
 
         res.json({ url });
@@ -228,8 +231,11 @@ exports.authGoogleAgent = async (req, res) => {
  * Saves tokens specifically to the Integration model (Identity Vault).
  */
 exports.callbackGoogleAgent = async (req, res) => {
-    const { code, state: userId } = req.query;
+    const { code } = req.query;
+    const userId = verifyState(req.query.state);
     const Integration = require("../models/Integration");
+
+    if (!code || !userId) return res.status(400).send("Missing code or invalid state.");
 
     try {
         const oauth2Client = getOAuthClient();
@@ -277,7 +283,7 @@ exports.authSlack = async (req, res) => {
         slackAuthUrl.searchParams.set("scope", "chat:write,im:write,users:read,channels:history");
         slackAuthUrl.searchParams.set("user_scope", "identify,search:read");
         slackAuthUrl.searchParams.set("redirect_uri", redirectUri);
-        slackAuthUrl.searchParams.set("state", userId.toString());
+        slackAuthUrl.searchParams.set("state", generateState(userId));
 
         console.log(`[SlackAuth] Redirecting user ${userId} to Slack OAuth with callback: ${redirectUri}...`);
         res.json({ url: slackAuthUrl.toString() });
@@ -292,7 +298,8 @@ exports.authSlack = async (req, res) => {
  * GET /api/integrations/slack/callback
  */
 exports.callbackSlack = async (req, res) => {
-    const { code, state: userId, error: slackError } = req.query;
+    const { code, error: slackError } = req.query;
+    const userId = verifyState(req.query.state);
 
     if (slackError) {
         console.error(`[SlackCallback] Slack denied access: ${slackError}`);

@@ -22,7 +22,7 @@ const BadgePill = ({ text, color = '#1890ff' }) => (
     <span className="badge-pill" style={{ background: `${color}22`, color, border: `1px solid ${color}44` }}>{text}</span>
 );
 
-const AnalyticsHub = ({ data, onClose, wordReportBuffer, wordReportName }) => {
+const AnalyticsHub = ({ data, onClose, wordReportBuffer, wordReportName, pdfReportBuffer, pdfReportName }) => {
     if (!data) return null;
 
     const meta = data._meta || {};
@@ -47,6 +47,26 @@ const AnalyticsHub = ({ data, onClose, wordReportBuffer, wordReportName }) => {
             URL.revokeObjectURL(url);
         } catch (e) {
             console.error('Download failed:', e);
+        }
+    };
+
+    // Download the PDF report from the base64 buffer sent by the backend
+    const handleDownloadPDF = () => {
+        if (!pdfReportBuffer) return;
+        try {
+            const byteChars = atob(pdfReportBuffer);
+            const byteArr = new Uint8Array(byteChars.length).map((_, i) => byteChars.charCodeAt(i));
+            const blob = new Blob([byteArr], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = pdfReportName || 'Analysis_Report.pdf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (e) {
+            console.error('PDF Download failed:', e);
         }
     };
 
@@ -375,14 +395,31 @@ const AnalyticsHub = ({ data, onClose, wordReportBuffer, wordReportName }) => {
             </div>
 
             {/* Download + timestamp */}
-            <div className="analytics-footer">
-                {wordReportBuffer && (
-                    <button className="analytics-download-btn" onClick={handleDownload}>
-                        <Download size={14} />
-                        <span>Download Word Report</span>
-                        <span className="analytics-download-name">({wordReportName || 'Analysis_Report.docx'})</span>
-                    </button>
-                )}
+            <div className="analytics-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    {wordReportBuffer && (
+                        <button className="analytics-download-btn" onClick={handleDownload} title="Download Word Document">
+                            <Download size={14} />
+                            <span>Download Docs</span>
+                            <span className="analytics-download-name">({wordReportName || 'Analysis_Report.docx'})</span>
+                        </button>
+                    )}
+                    {pdfReportBuffer && (
+                        <button
+                            className="analytics-download-btn"
+                            onClick={handleDownloadPDF}
+                            style={{
+                                background: 'linear-gradient(135deg, rgba(24, 72, 122, 0.85), rgba(15, 45, 80, 0.95))',
+                                border: '1px solid rgba(24, 72, 122, 0.4)'
+                            }}
+                            title="Download PDF Report"
+                        >
+                            <Download size={14} />
+                            <span>Download PDF</span>
+                            <span className="analytics-download-name">({pdfReportName || 'Analysis_Report.pdf'})</span>
+                        </button>
+                    )}
+                </div>
                 <span className="analytics-timestamp">Report generated at {new Date(meta.timestamp || Date.now()).toLocaleString()}</span>
             </div>
         </div>

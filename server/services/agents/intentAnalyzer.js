@@ -51,7 +51,7 @@ Type: ${currentDoc.type || 'Unknown'}
         2. Minimal Friction: If the user provides a topic and a deadline (e.g., "Report on Indian Constitution in 2 min"), is_vague MUST be false.
         3. Implicit Inference: If the user mentions "report", "article", or "constitution", output_format is "docx".
         4. TOPIC EXTRACTION: Be specific. Extract the actual subject (e.g., "Indian Constitution"). If the user is merely answering a clarification question about metadata (e.g., providing an instructor name or course code like "Smith, CS101"), DO NOT extract that as the topic. Leave topic as null unless they explicitly state a subject.
-        5. GALGOTIAS INFERENCE: If the user explicitly mentions words like "galgotias", "lecture", "teaching", "teach", or "classroom", you MUST infer this is for Galgotias University, and set client_context to "Galgotias". Do NOT infer Galgotias for general academic terms like "faculty", "university", or "project" unless explicitly instructed.
+        5. GALGOTIAS INFERENCE: ONLY if the user explicitly mentions "galgotias" (case-insensitive), you MUST infer this is for Galgotias University, and set client_context to "Galgotias". Do NOT infer Galgotias for general academic terms like "lecture", "teaching", "teach", "classroom", "university", or "faculty" unless "galgotias" is explicitly present in the prompt.
         6. CORPORATE TEMPLATES: If the user mentions "McKinsey", "Deloitte", "BCG", "Bain", or "Stripe", you MUST set client_context to that exact company name.
         
         [TEMPORAL CONTEXT]:
@@ -114,8 +114,9 @@ Type: ${currentDoc.type || 'Unknown'}
             parsed.output_format = 'ppt';
         } else if (/\b(doc|docx|report|article|word)\b/i.test(lowerPrompt)) {
             parsed.output_format = 'docx';
-        } else if (/\b(spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt)) {
+        } else if (/\b(spreadsheet|spreadsheets|excel|xlsx?|csv|workbook|data\s*sheet)\b/i.test(lowerPrompt)) {
             parsed.output_format = 'xlsx';
+            parsed.requires_docs = true;
         } else {
             parsed.output_format = null;
         }
@@ -153,13 +154,13 @@ Type: ${currentDoc.type || 'Unknown'}
 
         // Auto-infer topic deterministically when LLM missed it but context is clear
         const inferTopicFromPrompt = () => {
-            if (/student|mark|grade|score/.test(lowerPrompt)) return 'Student Marks Data';
-            if (/employee|salary|payroll/.test(lowerPrompt)) return 'Employee Payroll Data';
-            if (/product|inventory|stock/.test(lowerPrompt)) return 'Product Inventory';
-            if (/sales|revenue/.test(lowerPrompt)) return 'Sales Report';
-            if (/budget|expense|cost/.test(lowerPrompt)) return 'Budget Data';
-            if (/attendance|present|absent/.test(lowerPrompt)) return 'Attendance Record';
-            if (/schedule|timetable|calendar/.test(lowerPrompt)) return 'Schedule';
+            if (/\b(transaction|transactions|orders?|sales|revenue|quota|deals?)\b/i.test(lowerPrompt)) return 'Enterprise Sales Report';
+            if (/\b(student|students|marks?|grades?|scores?)\b/i.test(lowerPrompt)) return 'Student Marks Data';
+            if (/\b(employee|employees|salary|salaries|payroll)\b/i.test(lowerPrompt)) return 'Employee Payroll Data';
+            if (/\b(inventory|warehouse\s*stock|stock\s*levels?|reorder|sku\b)\b/i.test(lowerPrompt)) return 'Product Inventory';
+            if (/\b(budget|expense|expenses|cost|costs|capex|opex)\b/i.test(lowerPrompt)) return 'Budget Data';
+            if (/\b(attendance|present|absent)\b/i.test(lowerPrompt)) return 'Attendance Record';
+            if (/\b(schedule|timetable|calendar)\b/i.test(lowerPrompt)) return 'Schedule';
             if (hasProjectKeywords) return 'Project Data';
             return null;
         };
@@ -195,11 +196,11 @@ Type: ${currentDoc.type || 'Unknown'}
             parsed.is_vague = true;
             parsed.clarification_prompt = "What specifically should the presentation or document be about?";
             parsed.topic = null;
-        } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline && !parsed.requires_docs && !/\b(doc|docx|report|article|word|ppt|pptx|presentation|slides?|deck|spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt)) {
-            // If it's a pure communication task (send email, schedule, replace etc), assume deadline is 'now' if not specified
-            if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft)\b/i.test(lowerPrompt) || parsed.is_revision) {
+        } else if (!parsed.deadline && !historyHasDeadline && !promptHasDeadline) {
+            // If it's a communication, draft, or action task, assume deadline is 'now' if not specified
+            if (/\b(send|email|mail|message|notify|invite|schedule|meet|replace|update|change|add|draft|announcement|broadcast)\b/i.test(lowerPrompt) || parsed.is_revision) {
                 parsed.deadline = "now";
-            } else if (!isSpecificEnough) {
+            } else if (!parsed.requires_docs && !/\b(doc|docx|report|article|word|ppt|pptx|presentation|slides?|deck|spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt) && !isSpecificEnough) {
                 parsed.is_vague = true;
                 parsed.clarification_prompt = "When do you need this completed?";
             }
@@ -216,16 +217,16 @@ Type: ${currentDoc.type || 'Unknown'}
             parsed.output_format = 'ppt';
         } else if (/\b(doc|docx|report|article|word)\b/i.test(lowerPrompt)) {
             parsed.output_format = 'docx';
-        } else if (/\b(spreadsheet|excel|csv|xlsx)\b/i.test(lowerPrompt)) {
+        } else if (/\b(spreadsheet|spreadsheets|excel|xlsx?|csv|workbook|data\s*sheet)\b/i.test(lowerPrompt)) {
             parsed.output_format = 'xlsx';
+            parsed.requires_docs = true;
         } else {
             parsed.output_format = null;
         }
 
-        // 5. Galgotias Metadata Intercept
-        const galgotiasKeywords = ['galgotias', 'lecture'];
+        // 5. Galgotias Metadata Intercept - STRICTLY ONLY for Galgotias University
         const isGalgotias = parsed.client_context?.toLowerCase().includes('galgotias') || 
-                            galgotiasKeywords.some(kw => new RegExp(`\\b${kw}\\b`, 'i').test(lowerPrompt));
+                            /\bgalgotias\b/i.test(lowerPrompt);
 
         if (isGalgotias) {
             parsed.client_context = 'Galgotias';
@@ -251,6 +252,16 @@ Type: ${currentDoc.type || 'Unknown'}
             if (!parsed.galgotias_metadata) parsed.galgotias_metadata = {};
             if (isQRDeniedInPrompt) {
                 parsed.galgotias_metadata.exclude_qr = true;
+            }
+
+            // Deterministic extraction for course code and instructor name from prompt text
+            const courseCodeMatch = lowerPrompt.match(/(?:course\s*code|course|code)\s*[:=\-]?\s*([a-z0-9]+)/i);
+            const instructorMatch = prompt.match(/(?:instructor\s*(?:name)?|faculty|prof(?:essor)?)\s*[:=\-]?\s*([a-zA-Z\s]+?)(?:$|,|\n|\s*(?:course|date|wooclap))/i);
+            if (courseCodeMatch && (!parsed.galgotias_metadata.course_code || parsed.galgotias_metadata.course_code === "null")) {
+                parsed.galgotias_metadata.course_code = courseCodeMatch[1].trim();
+            }
+            if (instructorMatch && (!parsed.galgotias_metadata.instructor || parsed.galgotias_metadata.instructor === "null")) {
+                parsed.galgotias_metadata.instructor = instructorMatch[1].trim();
             }
 
             const gm = parsed.galgotias_metadata || {};

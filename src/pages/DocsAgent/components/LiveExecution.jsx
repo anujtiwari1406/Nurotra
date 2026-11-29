@@ -15,6 +15,8 @@ const LiveExecution = ({
     analyticsData,
     wordReportBuffer,
     wordReportName,
+    pdfReportBuffer,
+    pdfReportName,
     liveUpdates,
     onProjectCreated,
     onDocCreated,
@@ -77,6 +79,8 @@ const LiveExecution = ({
                     data={analyticsData}
                     wordReportBuffer={wordReportBuffer}
                     wordReportName={wordReportName}
+                    pdfReportBuffer={pdfReportBuffer}
+                    pdfReportName={pdfReportName}
                     onClose={() => onCancelExecution && onCancelExecution()}
                 />
             </div>
@@ -245,6 +249,56 @@ const LiveExecution = ({
                             <span className="doc-name-display">{currentDoc.name}</span>
                         </div>
                         <div className="toolbar-actions">
+                            {/* Quick direct download options */}
+                            {(() => {
+                                const dType = String(currentDoc?.type || '').toLowerCase();
+                                const dName = String(currentDoc?.name || '').toLowerCase();
+                                const isPPT = dType.includes('ppt') || dType.includes('presentation') || dName.endsWith('.pptx') || dName.endsWith('.ppt');
+
+                                return (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        {isPPT ? (
+                                            <>
+                                                <button
+                                                    className="tool-btn"
+                                                    onClick={() => handleExport('pptx')}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '5px' }}
+                                                    title="Download PowerPoint Presentation"
+                                                >
+                                                    <Download size={13} /> PPT
+                                                </button>
+                                                <button
+                                                    className="tool-btn"
+                                                    onClick={() => handleExport('pdf')}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '5px' }}
+                                                    title="Download as PDF"
+                                                >
+                                                    <Download size={13} /> PDF
+                                                </button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <button
+                                                    className="tool-btn"
+                                                    onClick={() => handleExport('docx')}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '5px' }}
+                                                    title="Download Word Document"
+                                                >
+                                                    <Download size={13} /> Docs
+                                                </button>
+                                                <button
+                                                    className="tool-btn"
+                                                    onClick={() => handleExport('pdf')}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '5px' }}
+                                                    title="Download as PDF"
+                                                >
+                                                    <Download size={13} /> PDF
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                );
+                            })()}
 
                             <div style={{ position: 'relative' }}>
                                 <button

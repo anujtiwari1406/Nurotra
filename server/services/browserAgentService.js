@@ -132,7 +132,10 @@ class BrowserAgentService {
      */
     async logExecutionStep(userId, message, status = "info", socket = null, screenshot = false, stepsCollector = null) {
         try {
-            const wf = await ActionWorkflow.findOne({ userId, status: { $in: ["running", "waiting", "intervention", "delayed", "retrying"] } }).sort({ startTime: -1 });
+            let wf = null;
+            if (mongoose.Types.ObjectId.isValid(userId)) {
+                wf = await ActionWorkflow.findOne({ userId, status: { $in: ["running", "waiting", "intervention", "delayed", "retrying"] } }).sort({ startTime: -1 });
+            }
             
             // Add to collector for final metadata persistence
             if (stepsCollector) {
@@ -224,17 +227,33 @@ class BrowserAgentService {
         }
 
         if (!this.browser) {
-            console.log("[BrowserAgent] Connecting to remote Browserless instance...");
-            
-            const browserlessUrl = process.env.BROWSERLESS_URL || 'ws://localhost:3000';
-            
-            try {
-                this.browser = await chromium.connect({
-                    wsEndpoint: browserlessUrl
-                });
-            } catch (launchErr) {
-                console.error("[BrowserAgent] FATAL BROWSERLESS CONNECTION ERROR:", launchErr.message);
-                throw launchErr;
+            const browserlessUrl = process.env.BROWSERLESS_URL;
+            if (browserlessUrl) {
+                console.log("[BrowserAgent] Attempting remote Browserless connection with 6s timeout...");
+                try {
+                    this.browser = await Promise.race([
+                        chromium.connect({ wsEndpoint: browserlessUrl }),
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('Browserless connection timed out after 6s')), 6000))
+                    ]);
+                    console.log("[BrowserAgent] Connected to remote Browserless instance successfully.");
+                } catch (bErr) {
+                    console.warn(`[BrowserAgent] Remote Browserless unavailable (${bErr.message}). Falling back to local Chromium...`);
+                    this.browser = null;
+                }
+            }
+
+            if (!this.browser) {
+                console.log("[BrowserAgent] Launching local Chromium instance...");
+                try {
+                    this.browser = await chromium.launch({
+                        headless: true,
+                        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
+                    });
+                    console.log("[BrowserAgent] Local Chromium instance launched successfully.");
+                } catch (launchErr) {
+                    console.error("[BrowserAgent] FATAL CHROMIUM LAUNCH ERROR:", launchErr.message);
+                    throw launchErr;
+                }
             }
         }
 
@@ -376,7 +395,14 @@ class BrowserAgentService {
                 console.log(`[BrowserAgent] Searching for: "${query}" using ${currentProvider}`);
                 await this.logExecutionStep(userId, `Searching ${currentProvider} for: "${query}"`, "info", socket, false, executionSteps);
                 await this.emitFrame(socket, userId, page, `Looking on ${currentProvider} for "${query}"...`);
-                await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+                try {
+                    await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+                } catch (navErr) {
+                    console.warn(`[BrowserAgent] Google search failed (${navErr.message}). Switching to DuckDuckGo...`);
+                    currentProvider = 'DuckDuckGo';
+                    searchUrl = `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
+                    await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+                }
             } else {
                 await this.logExecutionStep(userId, "Already on search results. Resuming analysis...", "info", socket);
             }
@@ -407,7 +433,7 @@ class BrowserAgentService {
                     await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 25000 }).catch(() => {});
                 }
             }
-            await page.waitForTimeout(1500); 
+            await page.waitForTimeout(1000); 
 
             // --- DEEP SEARCH LOGIC (Multi-Site & Self Learning) ---
             await this.emitFrame(socket, userId, page, `Reviewing the findings for "${query}"...`);
@@ -429,7 +455,10 @@ class BrowserAgentService {
             });
 
             // 2. Memory Context & Fast-Track Logic
-            const memory = await NuroMemory.findOne({ userId }).lean();
+            let memory = null;
+            if (mongoose.Types.ObjectId.isValid(userId)) {
+                memory = await NuroMemory.findOne({ userId }).lean().catch(() => null);
+            }
             const failedDomains = memory?.browserIntelligence?.failedDomains || [];
             
             const deepDiveKeywords = ["go deep", "find forms", "apply", "deep dive", "explore", "details", "internship", "job", "scores", "live", "news", "current", "latest", "update", "real-time"];
@@ -758,13 +787,14 @@ class BrowserAgentService {
                             
                             if (isAuthenticated) {
                                 
-                                // --- COOKIE HARVESTING ---
+                                // --- SESSION DETECTION (cookies stay in-memory only, NOT persisted to DB) ---
                                 const allCookies = await page.context().cookies();
+                                // Only store non-sensitive metadata — never persist raw session cookies
                                 await Integration.findOneAndUpdate(
                                     { userId, platform: "google_agent" },
-                                    { "sessionData.cookies": allCookies, "sessionData.lastLogin": new Date() }
+                                    { "sessionData.lastLogin": new Date(), "sessionData.isAgentActive": true }
                                 );
-                                await this.logExecutionStep(userId, "🍪 SESSION HARVESTED: Identity saved to vault. You will not need to log in again.", "success", socket);
+                                await this.logExecutionStep(userId, "🔐 SESSION DETECTED: Google sign-in confirmed for this session.", "success", socket);
                                 
                                 waitingForAuth = false;
                                 wf.status = "running";

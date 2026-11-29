@@ -1,34 +1,120 @@
 const mongoose = require('mongoose');
 
+/**
+ * NuroMemory — Cognitive Profile and Operational Memory for Nurotra Users.
+ * 
+ * Captures:
+ * 1. Cognitive profile (behavioral traits, long-term mission/goals, personal entities)
+ * 2. Adaptive Learning Engine preferences (outputPreferences, workflowAffinities, cadencePatterns, deniedActions)
+ * 3. Execution routing preferences (outputBehavior)
+ * 4. Browser domain intelligence and system intervention history
+ */
 const nuroMemorySchema = new mongoose.Schema({
     userId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
         required: true,
-        unique: true
+        unique: true,
+        index: true
     },
-    // The AI's evolving understanding of the user
-    behavioralPatterns: [{
-        trait: String, // e.g., "Negotiation Anxiety", "Fast Responder"
-        confidence: Number, // 0-100
-        firstDetected: Date,
-        lastDetected: Date
+
+    // ==========================================
+    // 1. ADAPTIVE LEARNING ENGINE (NuroMemory 2.0)
+    // ==========================================
+
+    // Output & Formatting Preferences (Learned from user interaction deltas)
+    outputPreferences: {
+        preferredDocFormat: { 
+            type: String, 
+            enum: ['DOCX', 'PPTX', 'XLSX', 'MD', 'EMAIL'], 
+            default: 'DOCX' 
+        },
+        communicationTone: { 
+            type: String, 
+            enum: ['academic', 'executive_concise', 'detailed', 'casual', 'technical'], 
+            default: 'executive_concise' 
+        },
+        formatting: {
+            includeExecutiveSummary: { type: Boolean, default: true },
+            tabularDataPreferred: { type: Boolean, default: false },
+            bulletLevelDepth: { type: Number, default: 2 },
+            preferredSectionCount: { type: Number, default: null }
+        },
+        learnedFromInteractions: { type: Number, default: 0 } // Counter of outcome signals that trained this
+    },
+
+    // Workflow Affinities (Scoped historical memory per workflow signature)
+    workflowAffinities: [{
+        signature: { type: String, required: true }, // e.g., "client_proposal_drafting", "weekly_client_report"
+        runCount: { type: Number, default: 1 },
+        lastExecuted: { type: Date, default: Date.now },
+        avgSatisfactionScore: { type: Number, default: 80, min: 0, max: 100 },
+        avgExecutionTimeMs: { type: Number, default: 0 },
+        preferredOutputFormat: { type: String, default: 'DOCX' },
+        isHighValue: { type: Boolean, default: false } // Flagged if user paid/exported
     }],
-    // Shared user-defined goals
+
+    // Cadence Patterns (Temporal habit detection, e.g., "every Friday 4pm")
+    cadencePatterns: [{
+        workflowSignature: { type: String, required: true },
+        dayOfWeek: { type: Number, min: 0, max: 6 }, // 0-6 (Sun-Sat)
+        timeWindow: { type: String, enum: ['morning', 'afternoon', 'evening'], default: 'morning' },
+        confidence: { type: Number, default: 15, min: 0, max: 100 }, // Increases with repetition
+        isAutoSuggested: { type: Boolean, default: false }
+    }],
+
+    // Denied Actions (Hard blacklist of actions user rejected — NEVER repeat)
+    deniedActions: [{
+        action: { type: String, required: true }, // Action or suggestion name
+        context: { type: String },                 // Context where it was suggested
+        deniedAt: { type: Date, default: Date.now },
+        reason: { type: String }                   // Why user rejected (if captured)
+    }],
+
+    // Output Placement & Human-In-The-Loop Preferences
+    outputBehavior: {
+        preferredResultPosition: { 
+            type: String, 
+            enum: ['inline', 'document', 'email_draft', 'both'], 
+            default: 'inline' 
+        },
+        preferredHITLSequence: { 
+            type: String, 
+            enum: ['approve_then_send', 'auto_send', 'draft_only'], 
+            default: 'approve_then_send' 
+        },
+        hitlAutoConfirmCount: { type: Number, default: 0 },
+        hitlDraftCount: { type: Number, default: 0 },
+        priorityOrder: [{ 
+            type: String 
+        }] // e.g. ['accuracy', 'speed', 'formatting', 'depth']
+    },
+
+    // ==========================================
+    // 2. COGNITIVE PROFILE & BEHAVIORAL TRAITS
+    // ==========================================
+    behavioralPatterns: [{
+        trait: String, // e.g., "Deadline Stress", "Fast Responder"
+        confidence: { type: Number, default: 50 }, // 0-100
+        firstDetected: { type: Date, default: Date.now },
+        lastDetected: { type: Date, default: Date.now }
+    }],
+
     longTermPlan: {
-        mission: { type: String, default: "" }, // The "User's Plan" (e.g., "Scale my agency")
+        mission: { type: String, default: "" }, // e.g., "Scale my agency"
         activeGoals: [String],
         lastUpdated: { type: Date, default: Date.now }
     },
-    // Non-contact entities (e.g. "School", "Wife", "Company")
+
     personalEntities: [{
         name: String,
         role: String,
         notes: String
     }],
-    // Moving averages for the "Comparison UI"
+
+    // System Metrics & Trust Standing
     metrics: {
-        communicationClarity: { type: Number, default: 50 }, // 0-100
+        communicationClarity: { type: Number, default: 50 },
         reliabilityScore: { type: Number, default: 50 },
         trustIndex: { type: Number, default: 50 },
         expectationAlignment: { type: Number, default: 50 },
@@ -36,112 +122,30 @@ const nuroMemorySchema = new mongoose.Schema({
         experienceIndex: { type: Number, default: 50 },
         safetyComplianceScore: { type: Number, default: 50 }
     },
-    // Deep history of every collaboration analyzed
-    collabHistory: [{
-        collabId: String, // Reference to a Match/Collab ID
-        partnerName: String, // Real name of the collaborator
-        timestamp: { type: Date, default: Date.now },
-        overallScore: Number, // The "Score Ring" value (0-100)
 
-        // New History Fields
-        collabType: { type: String, enum: ['Paid', 'Unpaid', 'Long-term', 'Short-term'], default: 'Short-term' },
-        outcome: { type: String, enum: ['Success', 'Partial', 'Failed'], default: 'Success' },
-        duration: String, // e.g., "2 weeks"
-        satisfactionScore: {
-            brand: { type: Number, default: 80 },
-            influencer: { type: Number, default: 80 }
-        },
-        aiTag: { type: String, enum: ['Smooth', 'Delayed', 'Mismatch'], default: 'Smooth' },
-
-        // Analysis Data
-        positives: [String],
-        negatives: [String],
-        rootCause: String,
-        fixes: [{
-            text: String,
-            actionType: String,
-            target: String
-        }],
-        predictedSuccessProbability: Number,
-        scoreDelta: Number
-    }],
-    // Behavioral Intelligence
-    behavioralMetrics: {
-        avgReplyTimeTrend: [{ date: Date, minutes: Number }], // Trend line data
-        negotiationTime: { type: Number, default: 0 }, // minutes
-        executionDelay: { type: Number, default: 0 }, // minutes from brief to delivery
-        aiInsightNote: String
-    },
-    // Audience & Niche Intelligence
-    audienceAlignment: {
-        primaryFit: String,
-        secondaryFit: String,
-        avoidZone: [String],
-        nicheStats: [{
-            niche: String,
-            successCount: { type: Number, default: 0 },
-            failureCount: { type: Number, default: 0 }
-        }]
-    },
-    // Milestones & Flags
-    milestones: [{
-        label: String,
-        date: { type: Date, default: Date.now },
-        type: { type: String, enum: ['achievement', 'fact', 'alert'], default: 'fact' }
-    }],
-    // Top-level patterns (Auto-generated)
     historicalPatterns: [String],
-    // Read-only AI Memory reflections
     aiLearnings: [String],
 
-    // --- BROWSER INTELLIGENCE (Self-Learning Web Agent) ---
+    // ==========================================
+    // 3. OPERATIONAL LOGS & INTERVENTIONS
+    // ==========================================
     browserIntelligence: {
-        failedDomains: [String], // Domains that blocked bot or had no data
-        successfulDomains: [String], // Domains that yielded great deep-dive data
+        failedDomains: [String],
+        successfulDomains: [String],
         lastUpdated: { type: Date, default: Date.now }
     },
 
-    // --- SAFETY & TRUST PILLARS ---
-    trustSnapshot: {
-        compositeScore: { type: Number, default: 70 },
-        status: { type: String, enum: ['Stable', 'Attention', 'Caution'], default: 'Stable' },
-        statusMessage: { type: String, default: "Your trust standing across identity, behaviour, and reliability." }
-    },
-    trustPillars: {
-        identity: {
-            emailVerified: { type: Boolean, default: false },
-            socialVerified: { type: Boolean, default: false },
-            authenticityRate: { type: Number, default: 50 }, // 0-100
-            identityScore: { type: Number, default: 50 }
-        },
-        behavioralIntegrity: {
-            spamSignal: { type: String, enum: ['Low', 'Medium', 'High'], default: 'Low' },
-            fakeFollowerEstimate: { type: Number, default: 0 }, // %
-            interactionHealth: { type: Number, default: 100 },
-            integrityScore: { type: Number, default: 100 }
-        },
-        transactionalTrust: {
-            paymentSafetyScore: { type: Number, default: 100 },
-            agreementTransparency: { type: Number, default: 100 },
-            disputeRate: { type: Number, default: 0 },
-            transactionalScore: { type: Number, default: 100 }
-        },
-        communitySignal: {
-            reputationHeatmap: [{ day: String, value: Number }], // for social proof visualization
-            socialProofScore: { type: Number, default: 50 }
-        }
-    },
-
-    // Log of when Nuro stepped in
     interventionHistory: [{
         timestamp: { type: Date, default: Date.now },
-        context: String, // "Chat", "Brief", "Offer"
-        trigger: String, // "Tone degradation detected"
+        context: String,
+        trigger: String,
         adviceGiven: String,
-        userAction: String // "Accepted", "Ignored"
+        userAction: String
     }],
-    // Cloud Persistence for UI Tours/Guidance
-    seenGuides: [String] // Array of guide IDs user has already seen
-}, { timestamps: true });
+
+    seenGuides: [String]
+}, { 
+    timestamps: true 
+});
 
 module.exports = mongoose.model('NuroMemory', nuroMemorySchema);

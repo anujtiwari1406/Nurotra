@@ -249,18 +249,187 @@ const resumeTask = async (req, res) => {
 };
 
 /**
+ * Helper to detect if email content is time-sensitive
+ */
+const isPromptTimeSensitive = (text = "") => {
+    if (!text || typeof text !== "string") return false;
+    const timePattern = /\b(in \d+ (minutes?|mins?|hours?)|right now|starting now|happening now|today at \d{1,2}|urgent|immediate|asap|at \d{1,2}:\d{2}\s*(am|pm)?)\b/i;
+    return timePattern.test(text);
+};
+
+/**
  * Handle user consent from email links
  * GET /api/time-agent/consent/:taskId
  */
 const handleConsent = async (req, res) => {
     const { taskId } = req.params;
-    const { decision } = req.query; // 'approve' or 'reject'
+    const { decision, token } = req.query; // 'approve' or 'reject'
 
     try {
+        const ScheduledTask = require('../models/ScheduledTask');
         const TimeTask = require('../models/TimeTask');
         const User = require('../models/User');
-        const orchestratorController = require('./orchestratorController');
+        const { verifyApprovalToken, generateContentHash } = require('../utils/approvalToken');
 
+        // 1. Try finding in ScheduledTask first
+        const schedTask = await ScheduledTask.findById(taskId);
+
+        if (schedTask && schedTask.requiresApproval) {
+            // Verify security token
+            if (token) {
+                const tokenResult = verifyApprovalToken(token);
+                if (!tokenResult.valid) {
+                    if (tokenResult.expired) {
+                        schedTask.status = 'expired';
+                        await schedTask.save();
+                        return res.status(410).send(`
+                            <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                                <h1 style="color: #E74C3C;">Approval Window Expired</h1>
+                                <p style="color: #94a3b8; font-size: 16px;">This approval request expired because more than 1 hour has elapsed since the scheduled time.</p>
+                                <p style="color: #cbd5e1;">Nurotra marked this task as <strong>expired</strong> and this email will never be sent.</p>
+                            </div>
+                        `);
+                    }
+                    return res.status(400).send(`
+                        <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                            <h1 style="color: #E74C3C;">Invalid Approval Token</h1>
+                            <p style="color: #94a3b8;">The authorization token is invalid or has been modified.</p>
+                        </div>
+                    `);
+                }
+
+                // Verify content integrity (sha256 hash match)
+                const currentHash = generateContentHash(
+                    schedTask.emailDetails?.to || "",
+                    schedTask.emailDetails?.subject || "",
+                    schedTask.emailDetails?.body || schedTask.rawPrompt || ""
+                );
+
+                if (tokenResult.contentHash && tokenResult.contentHash !== currentHash) {
+                    return res.status(409).send(`
+                        <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                            <h1 style="color: #F1C40F;">Draft Content Modified</h1>
+                            <p style="color: #94a3b8;">This email draft was modified after this approval link was generated.</p>
+                            <p style="color: #cbd5e1;">Any changes to the recipient or content require reviewing the updated draft.</p>
+                            <div style="margin-top: 30px;">
+                                <a href="/api/time-agent/consent/${schedTask._id}/modify" style="background: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Review Updated Draft</a>
+                            </div>
+                        </div>
+                    `);
+                }
+            }
+
+            // Check if already processed
+            if (['completed', 'failed', 'cancelled', 'expired'].includes(schedTask.status)) {
+                return res.status(400).send(`
+                    <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                        <h1 style="color: #F1C40F;">Task Already Processed</h1>
+                        <p style="color: #94a3b8;">This scheduled email is already marked as: <strong>${schedTask.status}</strong>.</p>
+                    </div>
+                `);
+            }
+
+            if (decision === 'reject') {
+                schedTask.status = 'cancelled';
+                schedTask.approvalDecisionAt = new Date();
+                await schedTask.save();
+
+                return res.send(`
+                    <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                        <h1 style="color: #E74C3C;">Scheduled Task Cancelled</h1>
+                        <p style="color: #94a3b8; font-size: 16px;">Execution for this scheduled email has been cancelled.</p>
+                        <p style="color: #cbd5e1;">Nurotra will never send this email. You may safely close this browser window.</p>
+                    </div>
+                `);
+            } else if (decision === 'approve') {
+                const now = new Date();
+                const scheduledTime = new Date(schedTask.scheduledTime);
+                const oneHourMs = 60 * 60 * 1000;
+
+                const currentHash = generateContentHash(
+                    schedTask.emailDetails?.to || "",
+                    schedTask.emailDetails?.subject || "",
+                    schedTask.emailDetails?.body || schedTask.rawPrompt || ""
+                );
+
+                // Check if beyond the 1-hour grace window
+                if (now.getTime() > scheduledTime.getTime() + oneHourMs) {
+                    schedTask.status = 'expired';
+                    schedTask.approvalDecisionAt = now;
+                    await schedTask.save();
+
+                    return res.status(410).send(`
+                        <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                            <h1 style="color: #E74C3C;">Approval Window Expired</h1>
+                            <p style="color: #94a3b8;">More than 1 hour has passed since the scheduled time (${scheduledTime.toLocaleTimeString()}).</p>
+                            <p style="color: #cbd5e1;">This task has been marked as <strong>expired</strong> and will not be dispatched.</p>
+                        </div>
+                    `);
+                }
+
+                // If approved before scheduled time: queue for scheduled time
+                if (now < scheduledTime) {
+                    schedTask.status = 'approved_scheduled';
+                    schedTask.approvedContentHash = currentHash;
+                    schedTask.approvalDecisionAt = now;
+                    await schedTask.save();
+
+                    return res.send(`
+                        <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                            <div style="font-size: 48px; color: #2ECC71; margin-bottom: 20px;">✓</div>
+                            <h1 style="color: #2ECC71;">Approval Confirmed!</h1>
+                            <p style="color: #94a3b8; font-size: 16px;">Nurotra will automatically dispatch this email to <strong>${schedTask.emailDetails?.to || 'the recipient'}</strong> at:</p>
+                            <div style="background: rgba(30, 41, 59, 0.7); display: inline-block; padding: 12px 24px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); margin: 20px 0; font-size: 18px; font-weight: bold; color: #a5b4fc;">
+                                📅 ${scheduledTime.toLocaleString()}
+                            </div>
+                            <p style="color: #cbd5e1; font-size: 14px;">The task is securely locked and verified. You may close this window.</p>
+                        </div>
+                    `);
+                }
+
+                // If approved within 1-hour grace window (now >= scheduledTime && now <= scheduledTime + 1 hour)
+                const isTimeSensitive = isPromptTimeSensitive(schedTask.emailDetails?.body || schedTask.rawPrompt);
+
+                if (isTimeSensitive) {
+                    schedTask.status = 'needs_reschedule';
+                    await schedTask.save();
+
+                    return res.send(`
+                        <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                            <h1 style="color: #F1C40F;">⚠️ Time-Sensitive Notice</h1>
+                            <p style="color: #94a3b8; font-size: 16px;">The original scheduled time (<strong>${scheduledTime.toLocaleTimeString()}</strong>) has passed, and this message appears time-sensitive.</p>
+                            <p style="color: #cbd5e1; margin-bottom: 30px;">Would you like to reschedule or send it now anyway?</p>
+                            <div style="display: flex; justify-content: center; gap: 15px;">
+                                <a href="/api/time-agent/consent/${schedTask._id}/modify" style="background: #6366f1; color: white; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold;">✏️ Reschedule Email</a>
+                                <form action="/api/time-agent/consent/${schedTask._id}/force-send" method="POST" style="margin: 0;">
+                                    <input type="hidden" name="token" value="${token || ''}">
+                                    <button type="submit" style="background: #2ECC71; color: white; padding: 12px 25px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px;">🚀 Send Now Anyway</button>
+                                </form>
+                            </div>
+                        </div>
+                    `);
+                }
+
+                // If evergreen and within grace window: dispatch immediately
+                schedTask.status = 'approved_scheduled';
+                schedTask.approvedContentHash = currentHash;
+                schedTask.approvalDecisionAt = now;
+                await schedTask.save();
+
+                return res.send(`
+                    <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                        <div style="font-size: 48px; color: #2ECC71; margin-bottom: 20px;">🚀</div>
+                        <h1 style="color: #2ECC71;">Approval Confirmed!</h1>
+                        <p style="color: #94a3b8; font-size: 16px;">The scheduled time has arrived. Nurotra is dispatching your email to <strong>${schedTask.emailDetails?.to || 'the recipient'}</strong> now.</p>
+                        <p style="color: #cbd5e1; font-size: 14px;">You may safely close this browser window.</p>
+                    </div>
+                `);
+            } else {
+                return res.status(400).send("<h1>Invalid decision parameter</h1>");
+            }
+        }
+
+        // 2. Legacy fallback to TimeTask
         const task = await TimeTask.findById(taskId);
         if (!task) {
             return res.status(404).send(`
@@ -281,7 +450,6 @@ const handleConsent = async (req, res) => {
         }
 
         if (decision === 'approve') {
-            // User approved execution
             task.status = 'autonomous_failsafe_triggered';
             task.history.push({ event: 'consent_approved', note: 'User approved task execution via email link.' });
             await task.save();
@@ -295,7 +463,7 @@ const handleConsent = async (req, res) => {
                 }
             };
 
-            // Trigger the mission in the background with full task description and deadline context
+            const orchestratorController = require('./orchestratorController');
             let failsafePrompt = `AUTONOMOUS FAILSAFE EXECUTION: The user authorized the following task. Execute this immediately:
 Task Title: ${task.title}`;
             if (task.description) {
@@ -303,9 +471,6 @@ Task Title: ${task.title}`;
             }
             if (task.deadline) {
                 failsafePrompt += `\nTarget Deadline/Scheduled Time: ${new Date(task.deadline).toLocaleString()}`;
-            }
-            if (task.linkedActionId) {
-                failsafePrompt += `\nBYPASS DIRECTIVE: This task involves an external workflow. Bypass clarification and immediately route to the Action Agent for execution.`;
             }
 
             orchestratorController.runMission({
@@ -326,7 +491,6 @@ Task Title: ${task.title}`;
                 </div>
             `);
         } else if (decision === 'reject') {
-            // User rejected execution
             task.status = 'consent_rejected';
             task.history.push({ event: 'consent_rejected', note: 'User rejected task execution via email link.' });
             await task.save();
@@ -348,26 +512,138 @@ Task Title: ${task.title}`;
 };
 
 /**
+ * Handle force-send when email was marked needs_reschedule
+ * POST /api/time-agent/consent/:taskId/force-send
+ */
+const forceSendConsent = async (req, res) => {
+    const { taskId } = req.params;
+    try {
+        const ScheduledTask = require('../models/ScheduledTask');
+        const { generateContentHash } = require('../utils/approvalToken');
+
+        const schedTask = await ScheduledTask.findById(taskId);
+        if (!schedTask) {
+            return res.status(404).send("<h1>Task not found</h1>");
+        }
+
+        const currentHash = generateContentHash(
+            schedTask.emailDetails?.to || "",
+            schedTask.emailDetails?.subject || "",
+            schedTask.emailDetails?.body || schedTask.rawPrompt || ""
+        );
+
+        schedTask.status = 'approved_scheduled';
+        schedTask.approvedContentHash = currentHash;
+        schedTask.approvalDecisionAt = new Date();
+        await schedTask.save();
+
+        res.send(`
+            <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #0f172a; color: #f8fafc; min-height: 100vh;">
+                <div style="font-size: 48px; color: #2ECC71; margin-bottom: 20px;">🚀</div>
+                <h1 style="color: #2ECC71;">Sending Confirmed!</h1>
+                <p style="color: #94a3b8; font-size: 16px;">Nurotra is dispatching your email to <strong>${schedTask.emailDetails?.to || 'the recipient'}</strong> immediately.</p>
+                <p style="color: #cbd5e1; font-size: 14px;">You can safely close this browser window.</p>
+            </div>
+        `);
+    } catch (err) {
+        console.error("[ForceSend Error]", err);
+        res.status(500).send(`<h1>Error</h1><p>${err.message}</p>`);
+    }
+};
+
+/**
  * Show modification form for scheduled tasks
  * GET /api/time-agent/consent/:taskId/modify
  */
 const showModifyForm = async (req, res) => {
     const { taskId } = req.params;
+    const { token } = req.query;
 
     try {
+        const ScheduledTask = require('../models/ScheduledTask');
         const TimeTask = require('../models/TimeTask');
-        const task = await TimeTask.findById(taskId);
 
-        if (!task) {
-            return res.status(404).send(`
-                <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
-                    <h1 style="color: #E74C3C;">Task Not Found</h1>
-                    <p>We could not find the requested task in our system.</p>
-                </div>
+        // Check ScheduledTask first
+        const schedTask = await ScheduledTask.findById(taskId);
+        if (schedTask && schedTask.requiresApproval) {
+            const tzOffset = schedTask.scheduledTime.getTimezoneOffset() * 60000;
+            const localISOTime = (new Date(schedTask.scheduledTime.getTime() - tzOffset)).toISOString().slice(0, 16);
+
+            return res.send(`
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>Modify Scheduled Email - Nurotra</title>
+                    <style>
+                        body {
+                            margin: 0; padding: 0;
+                            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                            background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
+                            color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh;
+                        }
+                        .container {
+                            background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(16px);
+                            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
+                            padding: 40px; width: 100%; max-width: 520px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); box-sizing: border-box;
+                        }
+                        h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; text-align: center; color: #a5b4fc; }
+                        p.subtitle { font-size: 14px; color: #94a3b8; text-align: center; margin-bottom: 25px; }
+                        .form-group { margin-bottom: 18px; }
+                        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }
+                        input[type="text"], input[type="email"], input[type="datetime-local"], textarea {
+                            width: 100%; padding: 12px; background: rgba(15, 23, 42, 0.6);
+                            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px;
+                            color: #f8fafc; font-size: 14px; box-sizing: border-box;
+                        }
+                        input:focus, textarea:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2); }
+                        textarea { resize: vertical; min-height: 120px; font-family: inherit; }
+                        button {
+                            width: 100%; padding: 14px; background: linear-gradient(135deg, #6366f1, #4f46e5);
+                            border: none; border-radius: 8px; color: #fff; font-size: 15px; font-weight: 600;
+                            cursor: pointer; margin-top: 10px; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+                        }
+                        .note { font-size: 12px; color: #94a3b8; margin-top: 15px; text-align: center; }
+                    </style>
+                </head>
+                <body>
+                    <div class="container">
+                        <h1>Modify Scheduled Email</h1>
+                        <p class="subtitle">Update recipient, content, or scheduled execution time</p>
+                        <form action="/api/time-agent/consent/${schedTask._id}/save" method="POST">
+                            <input type="hidden" name="token" value="${token || ''}">
+                            <div class="form-group">
+                                <label for="to">Recipient Email</label>
+                                <input type="email" id="to" name="to" value="${(schedTask.emailDetails?.to || '').replace(/"/g, '&quot;')}" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="subject">Subject Line</label>
+                                <input type="text" id="subject" name="subject" value="${(schedTask.emailDetails?.subject || '').replace(/"/g, '&quot;')}" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="scheduledTime">Scheduled Execution Time</label>
+                                <input type="datetime-local" id="scheduledTime" name="scheduledTime" value="${localISOTime}" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="body">Email Message Body</label>
+                                <textarea id="body" name="body" required>${(schedTask.emailDetails?.body || schedTask.rawPrompt || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+                            </div>
+                            <button type="submit">Save & Reschedule Email</button>
+                            <p class="note">⚠️ Note: Modifying recipient, content, or time will require approval before sending.</p>
+                        </form>
+                    </div>
+                </body>
+                </html>
             `);
         }
 
-        // Format date for <input type="datetime-local"> (YYYY-MM-DDTHH:MM)
+        // Legacy TimeTask modify form
+        const task = await TimeTask.findById(taskId);
+        if (!task) {
+            return res.status(404).send("<h1>Task Not Found</h1>");
+        }
+
         const tzOffset = task.deadline.getTimezoneOffset() * 60000;
         const localISODeadline = (new Date(task.deadline.getTime() - tzOffset)).toISOString().slice(0, 16);
 
@@ -380,109 +656,37 @@ const showModifyForm = async (req, res) => {
                 <title>Modify Task - Nurotra</title>
                 <style>
                     body {
-                        margin: 0;
-                        padding: 0;
+                        margin: 0; padding: 0;
                         font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                         background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
-                        color: #f8fafc;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        min-height: 100vh;
+                        color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh;
                     }
                     .container {
-                        background: rgba(30, 41, 59, 0.7);
-                        backdrop-filter: blur(16px);
-                        border: 1px solid rgba(255, 255, 255, 0.1);
-                        border-radius: 16px;
-                        padding: 40px;
-                        width: 100%;
-                        max-width: 480px;
-                        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-                        box-sizing: border-box;
+                        background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(16px);
+                        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
+                        padding: 40px; width: 100%; max-width: 480px; box-sizing: border-box;
                     }
-                    h1 {
-                        font-size: 24px;
-                        font-weight: 700;
-                        margin-bottom: 8px;
-                        text-align: center;
-                        color: #a5b4fc;
-                    }
-                    p.subtitle {
-                        font-size: 14px;
-                        color: #94a3b8;
-                        text-align: center;
-                        margin-bottom: 30px;
-                    }
-                    .form-group {
-                        margin-bottom: 20px;
-                    }
-                    label {
-                        display: block;
-                        font-size: 13px;
-                        font-weight: 600;
-                        margin-bottom: 8px;
-                        color: #cbd5e1;
-                    }
+                    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; text-align: center; color: #a5b4fc; }
                     input[type="text"], input[type="datetime-local"], textarea {
-                        width: 100%;
-                        padding: 12px;
-                        background: rgba(15, 23, 42, 0.6);
-                        border: 1px solid rgba(255, 255, 255, 0.15);
-                        border-radius: 8px;
-                        color: #f8fafc;
-                        font-size: 14px;
-                        box-sizing: border-box;
-                        transition: border-color 0.2s, box-shadow 0.2s;
-                    }
-                    input:focus, textarea:focus {
-                        outline: none;
-                        border-color: #6366f1;
-                        box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
-                    }
-                    textarea {
-                        resize: vertical;
-                        min-height: 100px;
+                        width: 100%; padding: 12px; background: rgba(15, 23, 42, 0.6);
+                        border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px;
+                        color: #f8fafc; font-size: 14px; box-sizing: border-box; margin-bottom: 15px;
                     }
                     button {
-                        width: 100%;
-                        padding: 14px;
-                        background: linear-gradient(135deg, #6366f1, #4f46e5);
-                        border: none;
-                        border-radius: 8px;
-                        color: #fff;
-                        font-size: 15px;
-                        font-weight: 600;
-                        cursor: pointer;
-                        transition: opacity 0.2s, transform 0.1s;
-                        margin-top: 10px;
-                        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
-                    }
-                    button:hover {
-                        opacity: 0.95;
-                    }
-                    button:active {
-                        transform: scale(0.98);
+                        width: 100%; padding: 14px; background: #6366f1; border: none; border-radius: 8px; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
                     }
                 </style>
             </head>
             <body>
                 <div class="container">
                     <h1>Modify Task</h1>
-                    <p class="subtitle">Update details and reschedule execution</p>
                     <form action="/api/time-agent/consent/${task._id}/save" method="POST">
-                        <div class="form-group">
-                            <label for="title">Task Title</label>
-                            <input type="text" id="title" name="title" value="${task.title.replace(/"/g, '&quot;')}" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="deadline">New Deadline</label>
-                            <input type="datetime-local" id="deadline" name="deadline" value="${localISODeadline}" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="description">Instructions / Details</label>
-                            <textarea id="description" name="description" placeholder="Specify any additional content, context, or requirements...">${(task.description || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
-                        </div>
+                        <label>Task Title</label>
+                        <input type="text" name="title" value="${task.title.replace(/"/g, '&quot;')}" required>
+                        <label>New Deadline</label>
+                        <input type="datetime-local" name="deadline" value="${localISODeadline}" required>
+                        <label>Instructions</label>
+                        <textarea name="description">${(task.description || '').replace(/</g, '&lt;')}</textarea>
                         <button type="submit">Save & Reschedule Task</button>
                     </form>
                 </div>
@@ -496,17 +700,76 @@ const showModifyForm = async (req, res) => {
 };
 
 /**
- * Save modified task and reset state to pending
+ * Save modified task and reset state to pending_approval
  * POST /api/time-agent/consent/:taskId/save
  */
 const saveModifiedTask = async (req, res) => {
     const { taskId } = req.params;
-    const { title, deadline, description } = req.body;
 
     try {
+        const ScheduledTask = require('../models/ScheduledTask');
         const TimeTask = require('../models/TimeTask');
-        const task = await TimeTask.findById(taskId);
 
+        // Check ScheduledTask first
+        const schedTask = await ScheduledTask.findById(taskId);
+        if (schedTask && schedTask.requiresApproval) {
+            const { to, subject, body, scheduledTime } = req.body;
+
+            schedTask.emailDetails = {
+                to: (to || "").trim(),
+                subject: (subject || "").trim(),
+                body: (body || "").trim()
+            };
+            if (scheduledTime) {
+                schedTask.scheduledTime = new Date(scheduledTime);
+            }
+            schedTask.rawPrompt = body || subject || schedTask.rawPrompt;
+
+            // Invalidate prior approval because content or recipient changed
+            schedTask.approvedContentHash = null;
+            schedTask.status = 'pending_approval';
+            schedTask.approvalEmailSentAt = null; // Worker will re-evaluate timing window
+            schedTask.approvalDecisionAt = null;
+
+            await schedTask.save();
+
+            return res.send(`
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Email Rescheduled - Nurotra</title>
+                    <style>
+                        body {
+                            margin: 0; padding: 0; font-family: 'Inter', sans-serif;
+                            background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
+                            color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; text-align: center;
+                        }
+                        .container {
+                            background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(16px);
+                            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 40px; width: 100%; max-width: 460px;
+                        }
+                        .icon { font-size: 48px; color: #2ECC71; margin-bottom: 15px; }
+                        h1 { font-size: 22px; color: #a5b4fc; margin-bottom: 10px; }
+                        p { color: #94a3b8; font-size: 14px; line-height: 1.6; }
+                    </style>
+                </head>
+                <body>
+                    <div class="container">
+                        <div class="icon">✓</div>
+                        <h1>Email Rescheduled & Updated!</h1>
+                        <p>The email to <strong>${schedTask.emailDetails.to}</strong> has been updated.</p>
+                        <p>New Scheduled Time: <strong>${schedTask.scheduledTime.toLocaleString()}</strong></p>
+                        <p style="font-size: 13px; color: #cbd5e1;">Because the content or time was modified, Nurotra will request approval again before dispatching.</p>
+                    </div>
+                </body>
+                </html>
+            `);
+        }
+
+        // Legacy TimeTask save logic
+        const { title, deadline, description } = req.body;
+        const task = await TimeTask.findById(taskId);
         if (!task) {
             return res.status(404).send("<h1>Task not found</h1>");
         }
@@ -514,7 +777,7 @@ const saveModifiedTask = async (req, res) => {
         task.title = title;
         task.deadline = new Date(deadline);
         task.description = description || "";
-        task.status = 'pending'; // reset status to pending for rescheduling
+        task.status = 'pending';
         task.warningIssued = false;
         task.history.push({ 
             event: 'task_modified', 
@@ -528,66 +791,23 @@ const saveModifiedTask = async (req, res) => {
             <html lang="en">
             <head>
                 <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <title>Success - Nurotra</title>
                 <style>
                     body {
-                        margin: 0;
-                        padding: 0;
-                        font-family: 'Inter', sans-serif;
+                        margin: 0; padding: 0; font-family: 'Inter', sans-serif;
                         background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
-                        color: #f8fafc;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        min-height: 100vh;
-                        text-align: center;
+                        color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; text-align: center;
                     }
                     .container {
-                        background: rgba(30, 41, 59, 0.7);
-                        backdrop-filter: blur(16px);
-                        border: 1px solid rgba(255, 255, 255, 0.1);
-                        border-radius: 16px;
-                        padding: 40px;
-                        width: 100%;
-                        max-width: 440px;
-                        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-                    }
-                    .icon {
-                        font-size: 48px;
-                        color: #2ECC71;
-                        margin-bottom: 20px;
-                    }
-                    h1 {
-                        font-size: 22px;
-                        font-weight: 700;
-                        margin-bottom: 12px;
-                        color: #a5b4fc;
-                    }
-                    p {
-                        color: #94a3b8;
-                        font-size: 14px;
-                        line-height: 1.6;
-                        margin-bottom: 25px;
-                    }
-                    .badge {
-                        background: rgba(99, 102, 241, 0.15);
-                        border: 1px solid rgba(99, 102, 241, 0.3);
-                        color: #a5b4fc;
-                        padding: 8px 16px;
-                        border-radius: 20px;
-                        font-size: 12px;
-                        font-weight: 600;
-                        display: inline-block;
+                        background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(16px);
+                        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 40px; width: 100%; max-width: 440px;
                     }
                 </style>
             </head>
             <body>
                 <div class="container">
-                    <div class="icon">✓</div>
-                    <h1>Task Rescheduled!</h1>
-                    <p>The details and deadline for task <strong>"${title}"</strong> have been successfully updated. The scheduler is now monitoring it for execution.</p>
-                    <div class="badge">Status: Pending Execution</div>
+                    <h1 style="color: #2ECC71;">Task Rescheduled!</h1>
+                    <p style="color: #94a3b8;">Task details have been updated successfully.</p>
                 </div>
             </body>
             </html>
@@ -598,4 +818,12 @@ const saveModifiedTask = async (req, res) => {
     }
 };
 
-module.exports = { planTask, getTasks, resumeTask, handleConsent, showModifyForm, saveModifiedTask };
+module.exports = {
+    planTask,
+    getTasks,
+    resumeTask,
+    handleConsent,
+    forceSendConsent,
+    showModifyForm,
+    saveModifiedTask
+};

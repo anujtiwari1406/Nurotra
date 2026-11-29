@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     Zap, Activity, Database, CheckCircle2, AlertTriangle, 
@@ -21,6 +21,8 @@ const PLATFORM_ICONS = {
 
 const SyncMonitor = () => {
     const [synclogs, setSyncLogs] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const socketRef = useRef(null);
     const [stats, setStats] = useState({
         totalSyncs: 0,
         activeMappings: 0,
@@ -77,6 +79,7 @@ const SyncMonitor = () => {
             timeout: 45000,
             auth: { token }
         });
+        socketRef.current = socket;
         socket.on('sync_activity', (newLog) => {
             setSyncLogs(prev => [newLog, ...prev.slice(0, 19)]);
             setStats(prev => ({
@@ -87,7 +90,10 @@ const SyncMonitor = () => {
         });
 
         return () => {
-            if (socket) socket.disconnect();
+            if (socketRef.current) {
+                socketRef.current.disconnect();
+                socketRef.current = null;
+            }
         };
     }, []);
 
@@ -110,7 +116,7 @@ const SyncMonitor = () => {
                 <div className="sync-stat-card glass simulation-card" onClick={() => {
                     const mockPlatforms = ["Google Sheets", "CRM", "Notion", "Slack"];
                     const p = mockPlatforms[Math.floor(Math.random() * mockPlatforms.length)];
-                    socket?.emit('test_sync', {
+                    socketRef.current?.emit('test_sync', {
                         platform: p,
                         action: 'simulated_sync',
                         status: 'completed',

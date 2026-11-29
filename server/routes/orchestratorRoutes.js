@@ -84,12 +84,54 @@ Output MUST be a valid JSON object matching this schema perfectly:
         // Save User Message
         await orchestratorChatController.saveMessage(activeChatId, req.user?._id, prompt);
 
-        // [FIX] Short-circuit: If user has image attachments + mentions QR/image terms,
-        // bypass the LLM guard entirely and route to system. This prevents the LLM from
-        // generating "I can't process QR codes" rejection responses.
+        // Strip leading/trailing quotes and whitespace for robust regex matching
+        const cleanPrompt = prompt.replace(/^["'`\s]+|["'`\s]+$/g, '').trim();
+
+        // [FIX] Short-circuit 1: If the active chat has a pending clarification or partial_intent,
+        // ANY response from the user in this chat is addressing the ongoing task.
+        const previousPartial = activeChatId ? await orchestratorChatController.getLastPartialIntent(activeChatId) : null;
+        if (previousPartial?.partial_intent) {
+            return res.json({
+                classification: 'TASK_REQUEST',
+                response_strategy: 'ROUTE_TO_SYSTEM',
+                response: '',
+                confidence: 0.99,
+                chatId: activeChatId
+            });
+        }
+
+        // [FIX] Short-circuit 2: If user has image attachments + mentions QR/image terms,
+        // bypass the LLM guard entirely and route to system.
         const hasImageAttachments = hasAttachments && attachmentTypes.some(t => t && t.startsWith('image/'));
         const qrRelatedTerms = /\b(qr|wooclap|barcode|scan|screenshot|attached|image|photo)\b/i;
-        if (hasImageAttachments || (hasAttachments && qrRelatedTerms.test(prompt))) {
+        if (hasImageAttachments || (hasAttachments && qrRelatedTerms.test(cleanPrompt))) {
+            return res.json({
+                classification: 'TASK_REQUEST',
+                response_strategy: 'ROUTE_TO_SYSTEM',
+                response: '',
+                confidence: 0.95,
+                chatId: activeChatId
+            });
+        }
+
+        // [FIX] Short-circuit 3: NBA Action Clicks & Task Commands
+        // Any request to draft, send, generate, create, email, summarize, outline, prepare, or report
+        // is unmistakably a TASK_REQUEST and must NEVER be rejected with "I'm not sure how to help".
+        const taskActionKeywords = /^\s*(draft|send|create|make|build|generate|write|email|summarize|prepare|schedule|dispatch|find|search|outline|conduct|execute)\b/i;
+        const taskContentKeywords = /\b(email|report|presentation|lecture|proposal|sow|contract|spreadsheet|deck|document|docx?|pptx?|xlsx?|summary|quiz|brief|agenda|code|spec|pipeline|consensus|microservices|architecture|sprint|milestone)\b/i;
+        if (taskActionKeywords.test(cleanPrompt) || taskContentKeywords.test(cleanPrompt) || taskActionKeywords.test(prompt) || taskContentKeywords.test(prompt)) {
+            return res.json({
+                classification: 'TASK_REQUEST',
+                response_strategy: 'ROUTE_TO_SYSTEM',
+                response: '',
+                confidence: 0.99,
+                chatId: activeChatId
+            });
+        }
+
+        // [FIX] Short-circuit 4: Clarification details (e.g. "Course Code- ...", "Instructor Name - ...", answers to questions)
+        const clarificationKeywords = /\b(course\s*code|instructor|professor|topic|deadline|by\s+\d+|minutes?|hours?|subject|code\s*[-:]|name\s*[-:])\b/i;
+        if (clarificationKeywords.test(cleanPrompt) || (history && history.length > 0 && /clarif|provid|requir/i.test(JSON.stringify(history.slice(-2))))) {
             return res.json({
                 classification: 'TASK_REQUEST',
                 response_strategy: 'ROUTE_TO_SYSTEM',
@@ -196,6 +238,58 @@ router.post('/transcribe', upload.single('audio'), async (req, res) => {
     } catch (error) {
         console.error('[Orchestrator Transcribe Critical Error]:', error);
         res.status(500).json({ error: error.message || 'Audio transcription failed' });
+    }
+});
+
+// ── ADAPTIVE LEARNING ENGINE: Phase 6 Verified Workflow Templates ──
+// GET /api/orchestrator/templates — Returns verified 1-click workflows for fast onboarding
+router.get('/templates', async (req, res) => {
+    try {
+        const profession = req.query.profession || null;
+        const crossUserInsightService = require('../services/crossUserInsightService');
+        const templates = await crossUserInsightService.getVerifiedTemplates(profession);
+        res.json({ status: 'success', templates });
+    } catch (error) {
+        res.status(500).json({ status: 'error', message: error.message });
+    }
+});
+
+// POST /api/orchestrator/templates/aggregate — Triggers cross-user aggregation job
+router.post('/templates/aggregate', protect, async (req, res) => {
+    try {
+        const crossUserInsightService = require('../services/crossUserInsightService');
+        const result = await crossUserInsightService.aggregateWorkflowPatterns();
+        res.json({ status: 'success', result });
+    } catch (error) {
+        res.status(500).json({ status: 'error', message: error.message });
+    }
+});
+
+// ── ADAPTIVE LEARNING ENGINE: Proactive Cadence Detection (Session Load) ──
+// GET /api/orchestrator/cadence — Returns recurring routine suggestions for the current time window
+router.get('/cadence', protect, async (req, res) => {
+    try {
+        const cadenceDetector = require('../services/cadenceDetector');
+        const routines = await cadenceDetector.detectCurrentCadence(req.user._id);
+        res.json({ status: 'success', routines });
+    } catch (error) {
+        res.status(500).json({ status: 'error', message: error.message });
+    }
+});
+
+// ── ADAPTIVE LEARNING ENGINE: Denial Learning Persistence ──
+// POST /api/orchestrator/nba/deny — Persists dismissed NBA/cadence suggestion into NuroMemory.deniedActions
+router.post('/nba/deny', protect, async (req, res) => {
+    try {
+        const { action, context = 'nba_chip', reason = 'User dismissed suggestion' } = req.body;
+        if (!action || !String(action).trim()) {
+            return res.status(400).json({ status: 'error', message: 'action is required' });
+        }
+        const preferenceEngine = require('../services/preferenceEngine');
+        const deniedActions = await preferenceEngine.recordDeniedAction(req.user._id, action, context, reason);
+        res.json({ status: 'success', deniedActions: deniedActions || [] });
+    } catch (error) {
+        res.status(500).json({ status: 'error', message: error.message });
     }
 });
 

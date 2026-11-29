@@ -38,6 +38,8 @@ const renderOutput = async (processedData, format) => {
             // Map 'slides' from content generator to 'sections' for the Word engine
             if (processedData.slides && !processedData.sections) {
                 const imageService = require("../imageService");
+                const { selectBalancedImageIndices } = require("../visualResolver");
+                const selectedImageIndices = selectBalancedImageIndices(processedData.slides, { maxImages: 4, minSpacing: 3 });
                 const usedImageUrls = new Set();
                 const allResolvedVisuals = [];
 
@@ -55,65 +57,73 @@ const renderOutput = async (processedData, format) => {
                         });
                     }
 
-                    // Resolve image: search real web first (Unsplash, Wikimedia, Bing, Openverse)
-                    // Then precise AI fallback if nothing found
-                    let imgQuery = s.image_query || s.imageQuery || null;
-                    let imageUrl = s.image_url || null;
-
-                    // If image_url was a pollinations URL, extract query so we can search real web sources first
-                    if (imageUrl && imageUrl.includes('pollinations.ai/prompt/')) {
-                        try {
-                            const rawPrompt = decodeURIComponent(imageUrl.split('/prompt/')[1]?.split('?')[0] || '');
-                            if (!imgQuery && rawPrompt) imgQuery = rawPrompt;
-                            imageUrl = null;
-                        } catch (e) {}
-                    }
-
-                    // Automatic visual coverage: Ensure Cover (index 0) and key content sections get an image query if LLM omitted it
-                    if (!imgQuery && !imageUrl) {
-                        if (index === 0) {
-                            imgQuery = `${processedData.topic || processedData.title || ''}`.trim() || 'Overview';
-                        } else if (index === 2 || index === 4 || (index < 5 && allResolvedVisuals.length < 2)) {
-                            imgQuery = `${processedData.topic || ''} ${s.title || ''}`.trim();
-                        }
-                    }
-
+                    // Only resolve and embed an image for the balanced subset of sections
+                    // (1 overview + 1 every 3-4 sections, max 3-4 total, skipping table/chart sections)
+                    let imgQuery = null;
                     let resolvedImage = null;
-                    if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
-                        resolvedImage = { url: imageUrl, caption: imgQuery || s.title || '', provider: 'Web Asset' };
-                    } else if (imgQuery) {
-                        try {
-                            const result = await imageService.getIntelligentImage(imgQuery, {
-                                usedUrlsSet: usedImageUrls,
-                                sectionTitle: s.title,
-                                topic: processedData.topic,
-                                slideIndex: index
-                            });
-                            if (result && result.url) {
-                                resolvedImage = {
-                                    url: result.url,
-                                    caption: `${s.title || imgQuery} (${result.provider || 'Visual'})`,
-                                    provider: result.provider
-                                };
-                            }
-                        } catch (imgErr) {
-                            console.warn(`[RenderingEngine] Image resolution failed for "${imgQuery}":`, imgErr.message);
-                        }
-                    }
 
-                    if (resolvedImage && resolvedImage.url) {
-                        s.image_url = resolvedImage.url;
-                        s.image_caption = resolvedImage.caption || s.title || '';
-                        s.image_provider = resolvedImage.provider || 'Web Visual';
-                        s.visual = resolvedImage;
-                        allResolvedVisuals.push(resolvedImage);
-                        blocks.push({
-                            type: 'image',
-                            url: resolvedImage.url,
-                            caption: resolvedImage.caption || s.title || '',
-                            width: 500,
-                            height: 300
-                        });
+                    if (selectedImageIndices.has(index)) {
+                        imgQuery = s.image_query || s.imageQuery || null;
+                        let imageUrl = s.image_url || null;
+
+                        // If image_url was a pollinations URL, extract query so we can search real web sources first
+                        if (imageUrl && imageUrl.includes('pollinations.ai/prompt/')) {
+                            try {
+                                const rawPrompt = decodeURIComponent(imageUrl.split('/prompt/')[1]?.split('?')[0] || '');
+                                if (!imgQuery && rawPrompt) imgQuery = rawPrompt;
+                                imageUrl = null;
+                            } catch (e) {}
+                        }
+
+                        // Fallback query for selected sections if LLM omitted image_query
+                        if (!imgQuery && !imageUrl) {
+                            imgQuery = index === 0
+                                ? (`${processedData.topic || processedData.title || ''}`.trim() || 'Overview')
+                                : `${processedData.topic || ''} ${s.title || ''}`.trim();
+                        }
+
+                        if (imageUrl && !imageUrl.includes('loremflickr') && !imageUrl.includes('example.com')) {
+                            resolvedImage = { url: imageUrl, caption: imgQuery || s.title || '', provider: 'Web Asset' };
+                        } else if (imgQuery) {
+                            try {
+                                const result = await imageService.getIntelligentImage(imgQuery, {
+                                    usedUrlsSet: usedImageUrls,
+                                    sectionTitle: s.title,
+                                    topic: processedData.topic,
+                                    slideIndex: index
+                                });
+                                if (result && result.url) {
+                                    resolvedImage = {
+                                        url: result.url,
+                                        caption: `${s.title || imgQuery} (${result.provider || 'Visual'})`,
+                                        provider: result.provider
+                                    };
+                                }
+                            } catch (imgErr) {
+                                console.warn(`[RenderingEngine] Image resolution failed for "${imgQuery}":`, imgErr.message);
+                            }
+                        }
+
+                        if (resolvedImage && resolvedImage.url) {
+                            s.image_url = resolvedImage.url;
+                            s.image_caption = resolvedImage.caption || s.title || '';
+                            s.image_provider = resolvedImage.provider || 'Web Visual';
+                            s.visual = resolvedImage;
+                            allResolvedVisuals.push(resolvedImage);
+                            blocks.push({
+                                type: 'image',
+                                url: resolvedImage.url,
+                                caption: resolvedImage.caption || s.title || '',
+                                width: 500,
+                                height: 300
+                            });
+                        }
+                    } else {
+                        // Clear unchosen section image hints so downstream exporters/previews don't re-inject them
+                        delete s.image_url;
+                        delete s.image_query;
+                        delete s.imageQuery;
+                        delete s.visual;
                     }
 
                     return {
@@ -160,13 +170,19 @@ const renderOutput = async (processedData, format) => {
         }
         case 'excel':
         case 'xlsx': {
+            const docTitle = processedData.title 
+                || processedData.topic 
+                || (processedData.intent && processedData.intent.topic) 
+                || "Data_Export";
             const excelResult = await cloudExportService.generateBuffer({
-                name: processedData.topic || "Data_Export",
+                name: docTitle,
+                title: docTitle,
                 type: 'excel',
                 sheets: processedData.sheets,
                 rawStructure: processedData
             }, 'xlsx');
             return {
+                title: docTitle,
                 type: 'xlsx',
                 buffer: excelResult.buffer,
                 fileName: excelResult.fileName,

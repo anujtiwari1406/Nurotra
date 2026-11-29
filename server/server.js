@@ -62,18 +62,22 @@ allowedOrigins.push("http://localhost:5000");
 allowedOrigins.push("http://127.0.0.1:5000");
 
 const finalOrigins = [...new Set(allowedOrigins.filter(Boolean))];
+const allowedOriginSet = new Set(finalOrigins);
+
+const isOriginAllowed = (origin) => {
+    if (!origin || origin === 'null') return true;
+    if (allowedOriginSet.has(origin)) return true;
+    if (origin.startsWith('chrome-extension://')) return true;
+    if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+        return true;
+    }
+    return false;
+};
 
 const io = require('socket.io')(server, {
     cors: {
         origin: (origin, callback) => {
-            if (!origin || origin === 'null') return callback(null, true);
-            if (
-                finalOrigins.indexOf(origin) !== -1 || 
-                finalOrigins.some(o => origin && origin.startsWith(o)) || 
-                origin.includes('.vercel.app') ||
-                origin.includes('nurotra') ||
-                origin.startsWith('chrome-extension://')
-            ) {
+            if (isOriginAllowed(origin)) {
                 return callback(null, true);
             }
             callback(new Error('Not allowed by CORS for Socket.IO'));
@@ -116,11 +120,10 @@ app.use(express.urlencoded({ limit: '200mb', extended: true }));
 
 app.use(cors({
     origin: (origin, callback) => {
-        if (!origin || origin === 'null') return callback(null, true);
-        if (finalOrigins.indexOf(origin) !== -1 || finalOrigins.some(o => origin && origin.startsWith(o)) || origin.startsWith('chrome-extension://')) {
+        if (isOriginAllowed(origin)) {
             callback(null, true);
         } else {
-            console.warn(`Blocked CORS request from: ${origin}. Allowed: ${finalOrigins.join(', ')}`);
+            console.warn(`Blocked CORS request from: ${origin}`);
             callback(new Error('Not allowed by CORS'));
         }
     },
@@ -129,6 +132,17 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-socket-id'],
     exposedHeaders: ['Content-Disposition']
 }));
+
+// [SECURITY] Global API Rate Limiter (protects against abuse while allowing normal app & webhook traffic)
+const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 600,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.path.startsWith('/health') || req.path.startsWith('/external'),
+    message: { message: "Too many requests from this IP, please try again later." }
+});
+app.use("/api", apiLimiter);
 
 // REQUEST MONITOR — dev only. In production this creates excessive noise.
 if (process.env.NODE_ENV !== 'production') {
@@ -169,7 +183,11 @@ if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
     const vapidKeys = webpush.generateVAPIDKeys();
     process.env.VAPID_PUBLIC_KEY = vapidKeys.publicKey;
     process.env.VAPID_PRIVATE_KEY = vapidKeys.privateKey;
-    console.log("🔑 [WebPush] Auto-generated VAPID keys for Web Push Notifications.");
+    if (process.env.NODE_ENV === 'production') {
+        console.warn("⚠️ [WebPush] VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY not set in production — generated ephemeral keys (subscriptions will reset on restart).");
+    } else {
+        console.log("🔑 [WebPush] Auto-generated VAPID keys for Web Push Notifications.");
+    }
 }
 
 app.use("/api/message", require("./routes/messageRoutes"));
@@ -192,7 +210,19 @@ app.use("/api/action-agent", require("./routes/actionAgentRoutes"));
 app.use("/api/actions", require("./routes/actionRoutes"));
 app.use("/api/external", require("./routes/communicationWebhookRoutes"));
 
-// [SECURITY] Global Error Handler with Correlation IDs
+// Return JSON 404 for unknown API routes before SPA fallback
+app.use("/api", (req, res) => {
+    res.status(404).json({ message: "API endpoint not found." });
+});
+
+if (process.env.NODE_ENV === "production") {
+    app.use(express.static(path.join(__dirname, "../dist")));
+    app.get(/.*/, (req, res) => {
+        res.sendFile(path.resolve(__dirname, "../", "dist", "index.html"));
+    });
+}
+
+// [SECURITY] Global Error Handler with Correlation IDs (must be last)
 app.use((err, req, res, next) => {
     const correlationId = `req-${crypto.randomUUID()}`;
     
@@ -207,17 +237,13 @@ app.use((err, req, res, next) => {
     });
 });
 
-if (process.env.NODE_ENV === "production") {
-    app.use(express.static(path.join(__dirname, "../dist")));
-    app.get(/.*/, (req, res) => {
-        res.sendFile(path.resolve(__dirname, "../", "dist", "index.html"));
-    });
-}
-
 const PORT = process.env.PORT || 5000;
 server.timeout = 900000;
 server.headersTimeout = 910000;
 server.keepAliveTimeout = 90000;
+
+let crossUserInsightTimeout = null;
+let crossUserInsightInterval = null;
 
 // Listen immediately on PORT so HTTP server starts instantly without waiting for DB delay
 server.listen(PORT, "0.0.0.0", () => {
@@ -268,7 +294,52 @@ server.listen(PORT, "0.0.0.0", () => {
 
         // Start Keep-Alive Trigger to prevent cold starts
         require("./services/keepAliveService").start();
+
+        // Start Cross-User Workflow Pattern Aggregation (ALE Phase 3)
+        const crossUserInsightService = require("./services/crossUserInsightService");
+        crossUserInsightTimeout = setTimeout(() => {
+            crossUserInsightService.aggregateWorkflowPatterns().catch(err =>
+                console.warn("[CrossUserInsight] Initial aggregation skipped:", err.message)
+            );
+        }, 30000);
+        crossUserInsightInterval = setInterval(() => {
+            crossUserInsightService.aggregateWorkflowPatterns().catch(err =>
+                console.warn("[CrossUserInsight] Scheduled aggregation error:", err.message)
+            );
+        }, 6 * 60 * 60 * 1000);
     }
 });
+
+// ─── Graceful Shutdown ───
+let isShuttingDown = false;
+const gracefulShutdown = (signal) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`\n[SHUTDOWN] Received ${signal}. Closing server gracefully...`);
+
+    if (crossUserInsightTimeout) clearTimeout(crossUserInsightTimeout);
+    if (crossUserInsightInterval) clearInterval(crossUserInsightInterval);
+
+    const forceExitTimer = setTimeout(() => {
+        console.error("[SHUTDOWN] Forced exit after timeout.");
+        process.exit(1);
+    }, 10000);
+    forceExitTimer.unref();
+
+    server.close(async () => {
+        try {
+            await mongoose.connection.close(false);
+            console.log("[SHUTDOWN] MongoDB connection closed. Exiting cleanly.");
+            clearTimeout(forceExitTimer);
+            process.exit(0);
+        } catch (err) {
+            console.error("[SHUTDOWN] Error closing MongoDB:", err.message);
+            process.exit(1);
+        }
+    });
+};
+
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 module.exports = app;

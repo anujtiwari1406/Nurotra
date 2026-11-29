@@ -312,8 +312,10 @@ export const workspaceService = {
             }
 
             // Ensure correct extension based on format or mime type
-            if (format && typeof format === 'string' && !finalName.toLowerCase().endsWith('.' + format.toLowerCase())) {
-                finalName = finalName.split('.')[0] + '.' + format.replace('.', '');
+            const cleanFormat = format ? String(format).toLowerCase().replace('.', '').trim() : null;
+            const targetExt = (cleanFormat === 'doc' || cleanFormat === 'word' || cleanFormat === 'docs') ? 'docx' : (cleanFormat === 'ppt' || cleanFormat === 'presentation') ? 'pptx' : cleanFormat;
+            if (targetExt && !finalName.toLowerCase().endsWith('.' + targetExt)) {
+                finalName = finalName.replace(/\.[^/.]+$/, '') + '.' + targetExt;
             } else if (!finalName.includes('.')) {
                 if (mimeType.includes('wordprocessingml')) finalName += '.docx';
                 else if (mimeType.includes('spreadsheetml')) finalName += '.xlsx';

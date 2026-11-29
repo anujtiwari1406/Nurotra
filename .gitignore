@@ -31,5 +31,8 @@ server/user_session/
 # Debug files
 debug_*.json
 
+# Local scratch scripts & test artifacts
+scratch/
+
 # Graphify Cache & Outputs
 graphify-out/

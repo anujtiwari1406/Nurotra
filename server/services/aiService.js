@@ -813,8 +813,8 @@ ${composition_profile === 'GOLDEN_RATIO' ? `
              * Written explanation: 50-60%
              * Tables & data: 15-20%
              * Charts & graphs: 15-20% (Trigger via "visual_intent": "GRAPH_GEN")
-             * Images / diagrams: 5-10% (Insert 'image' blocks)
-           - AUTONOMOUS VISUALS: Proactively insert 'table' and 'image' blocks to hit these proportions based on the ${lengthPref} length, even without explicit user commands. Quality is paramount.` : `
+             * Images / diagrams: 5-10% (Insert 'image' blocks ONLY on key non-table sections — max 3-4 images total, spaced apart, never on consecutive sections)
+           - AUTONOMOUS VISUALS: Proactively insert 'table' blocks where data exists, and insert 'image' blocks sparingly (1 overview + 1 every 3-4 sections, max 3-4 total) based on the ${lengthPref} length. Quality and clean layout are paramount.` : `
            - REQUIRED PROPORTIONS (Text-Heavy Profile):
              * This is a formal/technical document (e.g. Legal, Policy, Contract).
              * Focus 90%+ on structured, high-quality professional text.
