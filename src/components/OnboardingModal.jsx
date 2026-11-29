@@ -27,10 +27,10 @@ export default function OnboardingModal({ onSuccess }) {
   })();
 
   const [formData, setFormData] = useState({
-    fullName:    savedProfile?.fullName    || '',
-    age:         savedProfile?.age         || '',
+    fullName: savedProfile?.fullName || '',
+    age: savedProfile?.age || '',
     nationality: savedProfile?.nationality || '',
-    profession:  savedProfile?.profession  || '',
+    profession: savedProfile?.profession || '',
   });
 
   // If we have complete preflight data, auto-submit silently
@@ -57,7 +57,7 @@ export default function OnboardingModal({ onSuccess }) {
         setError('We could not complete your profile automatically. Please confirm below.');
       });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleChange = (e) => {

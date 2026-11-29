@@ -438,12 +438,17 @@ async function dispatchOutput(userId, deliveryData) {
         : extractRecipientNameFromEmail(recipientEmail);
     const greeting = formatGreeting(recipientName);
 
+    const hasAttachment = attachments.length > 0;
+    const attachmentInstruction = hasAttachment
+        ? `- The finalized document (${attachments[0].filename}) is attached directly to this email. Refer to the attached file and DO NOT include any URLs or download links in the email body.`
+        : `- Include this direct link to the finalized output: ${authenticatedLink}`;
+
     // AI Drafting for the "Last Mile"
     const draftPrompt = `Draft a professional, concise email to ${recipientName || contact.name} (${contact.relationshipRole || 'Recipient'}).
     The user (${userName}) has just completed this task: "${context}".
     
     - Open with greeting: "${greeting}". NEVER address the email to "Nurotra" or write generic titles like "Hi Investors", "Hi Info", or "Dear Recipient"!
-    - Include this direct link to the finalized output: ${authenticatedLink}
+    ${attachmentInstruction}
     - Write ONLY the body of the email. Keep it professional, helpful, and direct.
     - End the email with the user's name: ${userName}`;
 
@@ -455,11 +460,8 @@ async function dispatchOutput(userId, deliveryData) {
 
     let body = response.choices[0].message.content;
 
-    // [CRITICAL FIX] The AI often strips query parameters (like ?token=) to make links look "clean".
-    // We must forcefully inject the token back into any markdown or plaintext links the AI generated.
-    if (fileLink && authenticatedLink) {
+    if (!hasAttachment && fileLink && authenticatedLink) {
         const escapedFileLink = fileLink.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        // Match the base link, optionally followed by a closing parenthesis (if in markdown)
         const linkRegex = new RegExp(escapedFileLink, 'g');
         body = body.replace(linkRegex, authenticatedLink);
     }
@@ -779,9 +781,10 @@ async function draftContextual(userId, data, history = []) {
             };
         }
 
+        const isGroupDraft = recipients && recipients.length > 1;
         const recipientEmail = (recipients && recipients.length > 0) ? recipients[0] : null;
-        const recipientName = extractRecipientNameFromEmail(recipientEmail);
-        const greetingExample = formatGreeting(recipientName);
+        const recipientName = isGroupDraft ? null : extractRecipientNameFromEmail(recipientEmail);
+        const greetingExample = isGroupDraft ? "Hello everyone," : formatGreeting(recipientName);
 
         const draftPrompt = `You are drafting a professional email THAT THE USER (${userName}) WILL SEND TO THE RECIPIENT (${recipients.join(", ") || 'the recipient'}).
 
@@ -817,12 +820,19 @@ Write ONLY the finalized email body. Keep it clear, professional, and well-struc
         }
 
         // Apply personalized greeting (e.g., "Hi Radhesh," if person's name in email, else "Hello,")
-        finalDraft = applyPersonalizedGreeting(finalDraft, recipientName);
+        if (!isGroupDraft) {
+            finalDraft = applyPersonalizedGreeting(finalDraft, recipientName);
+        }
+
+        const recipientNote = recipients && recipients.length > 0
+            ? `\n**To:** ${recipients.join(", ")}\n`
+            : "";
 
         return {
             success: true,
             draft: finalDraft,
-            message: `📝 Here's your draft:\n\n${finalDraft}\n\nWould you like me to send this, or should I adjust anything?`
+            recipients,
+            message: `📝 Here's your draft:${recipientNote}\n\n${finalDraft}\n\nWould you like me to send this, or should I adjust anything?`
         };
     } catch (err) {
         return {
@@ -1212,7 +1222,8 @@ async function manageContacts(userId, data, rawPrompt = "") {
 }
 
 // ─── MEETING LIFECYCLE ───────────────────────────────────────────────────
-async function handleMeetingLifecycle(userId, data) {
+async function handleMeetingLifecycle(userId, data, options = {}) {
+    const { skipInviteEmail = false } = options;
     const { 
         meeting_id, 
         recipients = [], 
@@ -1250,18 +1261,26 @@ async function handleMeetingLifecycle(userId, data) {
                 payload: {
                     summary: context || "Nurotra Meeting",
                     startTime: new Date(start_time).toISOString(),
-                    description: "Meeting scheduled and optimized by Nurotra Action Agent"
+                    description: agenda ? `Agenda: ${agenda}` : "Meeting scheduled via Nurotra",
+                    attendees: recipients
                 }
             });
-            if (meetingResult.success) joinUrl = meetingResult.joinUrl;
-        } catch (e) {
-            console.warn("[CommService] Real-world link generation failed. Falling back to high-fidelity synthetic link.");
-            // Synthetic Fallback for high-resolution demo
-            if (preferredProvider === "zoom") {
-                joinUrl = `https://zoom.us/j/${Math.floor(Math.random() * 1000000000)}?pwd=${Math.random().toString(36).substring(7)}`;
-            } else {
-                joinUrl = `https://meet.google.com/${Math.random().toString(36).substring(2,5)}-${Math.random().toString(36).substring(2,6)}-${Math.random().toString(36).substring(2,5)}`;
+            if (meetingResult.success && meetingResult.joinUrl) {
+                joinUrl = meetingResult.joinUrl;
             }
+        } catch (e) {
+            console.error(`[CommService] Real-world ${preferredProvider} creation failed:`, e.message);
+            return {
+                success: false,
+                message: `Could not create a valid ${preferredProvider === "zoom" ? "Zoom" : "Google Meet / Calendar"} event: ${e.message}. Please ensure your Google Calendar integration is connected with Calendar permissions.`
+            };
+        }
+
+        if (!joinUrl) {
+            return {
+                success: false,
+                message: `Calendar event was not created with a valid meeting link. Please check your Google Calendar connection.`
+            };
         }
 
         const meeting = await Meeting.create({
@@ -1277,23 +1296,27 @@ async function handleMeetingLifecycle(userId, data) {
             metadata: { joinUrl, originalPrompt: context }  // [FIX] metadata field
         });
 
-        // Send Invitations with Link
-        const inviteResult = await executeSendMessage(userId, {
-            recipients,
-            subject: `Invitation: ${meeting.title}`,
-            body: `Greetings,\n\nYou are invited to a professional briefing regarding ${meeting.title}.\n\n📅 Time: ${meeting.startTime.toLocaleString()}\n📌 Join Here: ${joinUrl}\n\nAgenda:\n${agenda || "Discussing strategic project alignment."}\n\nPlease confirm your attendance via return email.`
-        });
+        if (!skipInviteEmail) {
+            // Send Invitations with Link
+            const inviteResult = await executeSendMessage(userId, {
+                recipients,
+                subject: `Invitation: ${meeting.title}`,
+                body: `Greetings,\n\nYou are invited to a professional briefing regarding ${meeting.title}.\n\n📅 Time: ${meeting.startTime.toLocaleString()}\n📌 Join Here: ${joinUrl}\n\nAgenda:\n${agenda || "Discussing strategic project alignment."}\n\nPlease confirm your attendance via return email.`
+            });
 
-        if (inviteResult.results) {
-            const messageIds = inviteResult.results.map(r => r.messageId).filter(Boolean);
-            await CommMessage.updateMany({ _id: { $in: messageIds } }, { $set: { meetingId: meeting._id } });
+            if (inviteResult.results) {
+                const messageIds = inviteResult.results.map(r => r.messageId).filter(Boolean);
+                await CommMessage.updateMany({ _id: { $in: messageIds } }, { $set: { meetingId: meeting._id } });
+            }
         }
 
         return {
             success: true,
             meeting,
             joinUrl,
-            message: `📅 Google Meet scheduled! Join here: ${joinUrl}\n\n📧 Invitation email sent to ${recipients.length} participant(s).`
+            message: skipInviteEmail
+                ? `📅 Google Meet & Calendar event scheduled! Join here: ${joinUrl}`
+                : `📅 Google Meet & Calendar event scheduled! Join here: ${joinUrl}\n\n📧 Invitation email sent to ${recipients.length} participant(s).`
         };
     }
 
@@ -1686,6 +1709,21 @@ async function processMessage(userId, prompt, history = [], context = null) {
         }
     }
 
+    // ── Group Recipient Expansion (runs BEFORE clarification check so group drafts/sends don't prompt for emails) ──
+    const groupExpansionIntents = ['send_message', 'draft_message', 'broadcast_completion', 'bulk_send', 'meeting_comm', 'bulk_personalized', 'dispatch_output'];
+    if (groupExpansionIntents.includes(classification.intent)) {
+        const aliasToCheck = data.recipient_alias || (data.recipients && data.recipients.length === 1 ? data.recipients[0] : null);
+        if (aliasToCheck && !aliasToCheck.includes('@')) {
+            const groupEmails = await resolveGroupContacts(userId, aliasToCheck);
+            if (groupEmails && groupEmails.length > 0) {
+                data.recipients = groupEmails;
+                delete data.recipient_alias;
+                classification.needs_clarification = false;
+                console.log(`[CommService] [GROUP EXPAND] "${aliasToCheck}" → ${groupEmails.length} recipients`);
+            }
+        }
+    }
+
     // Step 3: If clarification needed, return question
     if (classification.needs_clarification) {
         return {
@@ -1696,27 +1734,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
         };
     }
 
-    // Step 3: Route to handler
+    // Step 4: Route to handler
     let actionResult = null;
-
-    // ── [FIX 3] Group Recipient Expansion ──────────────────────────────────────
-    // If the extracted recipient_alias refers to a named group (e.g. "Team Nurotra"),
-    // resolve it to the actual stored email addresses BEFORE routing to any handler.
-    // This runs for send_message, draft_message, and broadcast_completion paths.
-    const groupExpansionIntents = ['send_message', 'draft_message', 'broadcast_completion', 'bulk_send', 'meeting_comm', 'bulk_personalized'];
-    if (groupExpansionIntents.includes(classification.intent)) {
-        const aliasToCheck = data.recipient_alias || (data.recipients && data.recipients.length === 1 ? data.recipients[0] : null);
-        // Only attempt group expansion if we have an alias that is NOT a valid email address
-        if (aliasToCheck && !aliasToCheck.includes('@')) {
-            const groupEmails = await resolveGroupContacts(userId, aliasToCheck);
-            if (groupEmails && groupEmails.length > 0) {
-                data.recipients = groupEmails;
-                delete data.recipient_alias; // Clean up the alias since we now have real emails
-                console.log(`[CommService] [GROUP EXPAND] "${aliasToCheck}" → [[REDACTED]]`);
-            }
-        }
-    }
-    // ────────────────────────────────────────────────────────────────────────────
 
     switch (classification.intent) {
         case "send_message":
@@ -1772,18 +1791,20 @@ async function processMessage(userId, prompt, history = [], context = null) {
                 agenda: data.agenda
             };
             
-            // Step A: Schedule the meeting first to get joinUrl
-            const meetResult = await handleMeetingLifecycle(userId, meetingData);
+            // Step A: Schedule the meeting first to get valid joinUrl (skip duplicate invite email)
+            const meetResult = await handleMeetingLifecycle(userId, meetingData, { skipInviteEmail: true });
             
-            // Step B: Send a follow-up email with the meeting link embedded
+            // Step B: Send a follow-up email with the real meeting link embedded
             let emailResult = null;
-            if (meetResult.success) {
-                const joinUrl = meetResult.joinUrl || "";
+            if (meetResult.success && meetResult.joinUrl) {
+                const joinUrl = meetResult.joinUrl;
                 const emailData = data.email_data || {};
                 const emailRecipients = emailData.recipients || data.recipients || [];
                 const emailSubject = emailData.subject || `Meeting Scheduled: ${meetingData.context || "Nurotra Meeting"}`;
                 const emailBody = emailData.body
-                    ? emailData.body.replace(/{join_url}/gi, joinUrl)
+                    ? (emailData.body.includes('{join_url}') || emailData.body.includes('{JOIN_URL}')
+                        ? emailData.body.replace(/{join_url}/gi, joinUrl)
+                        : `${emailData.body}\n\n📌 Join Google Meet: ${joinUrl}`)
                     : `Hi,\n\nYour Google Meet has been scheduled for ${meetingData.context || "our upcoming meeting"}.\n\n📅 Time: ${meetingData.start_time ? new Date(meetingData.start_time).toLocaleString() : "As discussed"}\n📌 Join Here: ${joinUrl}\n\n${meetingData.agenda ? `Agenda:\n${meetingData.agenda}\n\n` : ""}Looking forward to connecting!\n\nBest regards,\nSent via Nurotra`;
                 
                 emailResult = await executeSendMessage(userId, {

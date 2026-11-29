@@ -326,6 +326,30 @@ class BrowserAgentService {
      * Execute an informational search (e.g., Live Scores)
      */
     async searchInfo(userId, query, socket = null, skipSave = false, options = {}) {
+        // Normalize & spell-correct search query so typos (e.g. "Mark Zukerburg") don't stall search
+        let normalizedQuery = String(query || "").trim();
+        if (normalizedQuery.length > 0 && normalizedQuery.length < 200) {
+            try {
+                const corrected = await Promise.race([
+                    generateWithFallback(
+                        `Fix any spelling typos in this web search query and return ONLY the corrected search query (no quotes, no explanation): ${normalizedQuery}`,
+                        "You are a search query spell-checker. Preserve proper intent and fix only spelling mistakes."
+                    ),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error("spellcheck timeout")), 4000))
+                ]);
+                const cleanCorrected = String(corrected || "").replace(/^["']|["']$/g, "").trim();
+                if (cleanCorrected && cleanCorrected.length < 200) {
+                    if (cleanCorrected.toLowerCase() !== normalizedQuery.toLowerCase()) {
+                        console.log(`[BrowserAgent] Query spell-corrected: "${normalizedQuery}" -> "${cleanCorrected}"`);
+                    }
+                    normalizedQuery = cleanCorrected;
+                }
+            } catch {
+                // Keep original query on timeout/error
+            }
+        }
+        query = normalizedQuery;
+
         let currentProvider = 'Google';
         let searchUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
         const executionSteps = [];
@@ -357,8 +381,12 @@ class BrowserAgentService {
                 await this.logExecutionStep(userId, "Already on search results. Resuming analysis...", "info", socket);
             }
 
-            // Detection for CAPTCHA/Blocks
-            let isBlocked = page.url().includes("google.com/sorry") || (await page.content()).includes("captcha");
+            // Detection for CAPTCHA/Blocks (check visible text/URL, not raw HTML scripts)
+            const bodyLower = (await page.innerText('body').catch(() => "")).toLowerCase();
+            let isBlocked = page.url().includes("google.com/sorry") ||
+                bodyLower.includes("unusual traffic from your computer") ||
+                bodyLower.includes("i'm not a robot") ||
+                bodyLower.includes("verify you are human");
 
             if (isBlocked) {
                 console.warn(`[BrowserAgent] Block detected on search. Engaging blockade handler...`);
@@ -367,11 +395,16 @@ class BrowserAgentService {
                 const ActionWorkflow = require("../models/ActionWorkflow");
                 const wf = await ActionWorkflow.findOne({ userId, status: { $in: ["running", "intervention"] } }).sort({ startTime: -1 });
                 
-                await this.handleBlockade(userId, page, socket, wf);
+                await Promise.race([
+                    this.handleBlockade(userId, page, socket, wf),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error("Blockade handler timeout")), 25000))
+                ]).catch(err => console.warn(`[BrowserAgent] Blockade fallback: ${err.message}`));
                 
-                // After blockade is cleared, check if we need to reload or if we are already there
+                // After blockade is cleared, check if we need to reload or fall back
                 if (page.url().includes("google.com/sorry")) {
-                    await page.goto(searchUrl, { waitUntil: 'domcontentloaded' });
+                    currentProvider = 'DuckDuckGo';
+                    searchUrl = `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
+                    await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 25000 }).catch(() => {});
                 }
             }
             await page.waitForTimeout(1500); 

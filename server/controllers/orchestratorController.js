@@ -7,7 +7,7 @@ const timeAgentController = require('./timeAgentController');
 const orchestratorChatController = require('./orchestratorChatController');
 const intentAnalyzer = require('../services/agents/intentAnalyzer');
 const multiIntentDispatcher = require('../services/multiIntentDispatcher');
-const { getTemporalContext, parseRelativeTime } = require('../utils/timeHelper');
+const { getTemporalContext, parseRelativeTime, computeSmartExecutionTime } = require('../utils/timeHelper');
 const TimeTask = require('../models/TimeTask');
 const ScheduledTask = require('../models/ScheduledTask');
 const { getBackendUrl } = require("../utils/urlHelper");
@@ -260,7 +260,8 @@ Output strict JSON: {"isReply": false}
             
             const scheduledTasks = [];
             for (const t of futureSubTasks) {
-                let scheduledAt = parseRelativeTime(t.execution_time) || new Date();
+                let { scheduledAt } = computeSmartExecutionTime(t.raw_prompt, t.execution_time);
+                if (!scheduledAt || isNaN(scheduledAt.getTime())) scheduledAt = new Date();
 
                 const taskDoc = new ScheduledTask({
                     userId,
@@ -693,52 +694,51 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     
     // Only schedule if we are NOT already being triggered by the worker
     if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
-        let scheduledAt = parseRelativeTime(analyzerResult.deadline);
-        
-        // CEO REQUIREMENT: "Done by 2pm" not "Start at 2pm"
-        // Use the AI's mathematically calculated required time if available, otherwise default to 15 mins.
-        const isByDeadline = prompt.toLowerCase().includes('by');
-        if (isByDeadline) {
-            const requiredMinutes = (sharedContext.timeTask && sharedContext.timeTask.estimatedDurationMinutes) 
-                ? sharedContext.timeTask.estimatedDurationMinutes 
-                : 15;
-            
-            const bufferedTime = scheduledAt.getTime() - (requiredMinutes * 60 * 1000); 
-            // Only apply buffer if it doesn't push the start time into the past
-            if (bufferedTime > Date.now()) {
-                scheduledAt = new Date(bufferedTime);
-                console.log(`[NOO] Applying dynamic safety buffer (${requiredMinutes} mins). New start time: ${scheduledAt.toLocaleTimeString()}`);
-            } else {
-                console.log(`[NOO] Safety buffer ignored because it would push start time to the past.`);
-            }
-        }
+        const { scheduledAt, deadlineAt, mode, bufferMinutes } = computeSmartExecutionTime(missionPrompt, analyzerResult.deadline);
+        console.log(`[NOO] Temporal Intent: mode=${mode}, deadline=${deadlineAt.toLocaleTimeString()}, triggerAt=${scheduledAt.toLocaleTimeString()}, buffer=${bufferMinutes}m`);
 
-        // If the deadline is more than 10 seconds into the future, park the mission
+        // If the trigger time is more than 10 seconds into the future, park the mission
         if (scheduledAt.getTime() - Date.now() > 10000) {
             const timeAgentService = require('../services/timeAgentService');
             const scheduleResult = await timeAgentService.scheduleMission(user, {
                 prompt: missionPrompt, history, context: { ...sharedContext, tasks }, chatId: activeChatId
             }, scheduledAt, `Mission: ${missionPrompt.substring(0, 30)}...`);
+
+            if (!scheduleResult?.success) {
+                sendUpdate('error', `Failed to schedule mission: ${scheduleResult?.message || 'Database error'}`, false);
+                return;
+            }
+
+            // Prevent dual-scheduler split-brain: mark linked TimeTask completed since OrchestraSchedule owns this execution
+            if (sharedContext.timeTask?._id) {
+                await TimeTask.updateOne(
+                    { _id: sharedContext.timeTask._id },
+                    {
+                        $set: { status: 'completed' },
+                        $push: { history: { event: 'completed', note: `Delegated to OrchestraSchedule (${scheduleResult.schedule?._id})` } }
+                    }
+                ).catch(() => {});
+            }
             
-            const requiredMinutes = (sharedContext.timeTask && sharedContext.timeTask.estimatedDurationMinutes) ? sharedContext.timeTask.estimatedDurationMinutes : 15;
-            
+            const bufferNote = mode === 'deadline_buffered' && bufferMinutes > 0
+                ? ` (Triggering ${bufferMinutes} min early at ${scheduledAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} so it finishes before your ${deadlineAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} deadline.)`
+                : '';
+
             const responses = [
-                `That's the updated calendar and I will keep on reminding you regarding the work until it's done. You may relax now, because I don't forget, and I am there.`,
-                `Calendar locked in. I'll aggressively track this timeline and handle all reminders until execution is complete. You can step away and relax—I've got this.`,
-                `The Nurotra Space Calendar is synced. I will monitor the clock and remind you as the deadline approaches. You can relax now; my memory never fails, and I am always here.`
+                `Calendar locked in.${bufferNote} I'll track this timeline and execute right on schedule.`,
+                `The Nurotra Space Calendar is synced.${bufferNote} I will monitor the clock and execute automatically.`
             ];
             const finalMsg = responses[Math.floor(Math.random() * responses.length)];
             
-            // 1. Emit the stunning Nurotra Space Calendar visual snapshot
-            sendUpdate('calendar_snapshot', 'Calendar Updated', false, { scheduledAt: scheduledAt.toISOString() });
+            // 1. Emit the Nurotra Space Calendar visual snapshot
+            sendUpdate('calendar_snapshot', 'Calendar Updated', false, { scheduledAt: scheduledAt.toISOString(), deadlineAt: deadlineAt.toISOString() });
 
-            // 2. We just send a simple chat message instead of a huge UI card, 
-            // since the Time Agent card was already dropped in Step 2.
+            // 2. Send chat confirmation
             sendUpdate('chatter', finalMsg, false, { agent: 'time_agent', role: 'assistant' });
             
             if (activeChatId) {
                 await orchestratorChatController.saveMessage(activeChatId, null, finalMsg, "calendar_snapshot", {
-                    taskId: scheduleResult.task ? scheduleResult.task._id : null,
+                    taskId: scheduleResult.schedule ? scheduleResult.schedule._id : null,
                     scheduledAt: scheduledAt.toISOString(),
                     taskTitle: missionPrompt.substring(0, 30) + "..."
                 });
@@ -931,6 +931,25 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
                         return; // Stop execution
                     }
 
+                    // Upstream Data-Gate: If a mandatory external data fetch returned empty/failed, halt downstream generation to prevent hallucination
+                    if (agent === 'action_agent' && result?.success === false && result?.metadata?.emptyResult) {
+                        const emptyMsg = result.message || 'External data source returned no records.';
+                        sendUpdate('narrative', `⚠️ ${emptyMsg} Halting downstream report generation to prevent fabricated metrics.`, false);
+                        sharedContext.outputs[`step_${task.step}`] = result;
+                        await executionStateService.updateStepState(executionId, attemptId, {
+                            stepIndex: task.step,
+                            agent,
+                            action: task.action,
+                            status: 'FAILED',
+                            error: emptyMsg,
+                            outputResult: result
+                        });
+                        finalStatus = 'FAILED';
+                        failureSummary = emptyMsg;
+                        stepSuccess = true;
+                        break;
+                    }
+
                     // Success!
                     stepSuccess = true;
                     sharedContext.outputs[`step_${task.step}`] = result;
@@ -1022,6 +1041,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
 
     // Success conclusion
     await executionStateService.concludeExecution(executionId, attemptId, 'COMPLETED');
+
+    if (sharedContext.timeTask?._id) {
+        await TimeTask.updateOne(
+            { _id: sharedContext.timeTask._id },
+            { $set: { status: 'completed' } }
+        ).catch(() => {});
+    }
 
     let finalSummary = "Mission accomplished. All specialized tasks were completed successfully.";
     try {

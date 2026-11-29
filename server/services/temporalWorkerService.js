@@ -268,30 +268,34 @@ class TemporalWorkerService {
             
             task = claimedTask; // Use the claimed document
 
-            // Bridge updates to the user via Socket.io
+            // Bridge updates to the user via Socket.io (emit to a single room to avoid duplicate UI events)
             const sendUpdate = (phase, content, isThought = false, extra = {}) => {
                 const socketIO = require('../socket/socketHandler').getIO(); 
                 if (socketIO) {
-                    const roomId = task.chatId.toString();
-                    socketIO.to(roomId).emit('orchestra_update', { phase, content, isThought, data: extra });
-                    console.log(`[TemporalWorker] Emitted update [${phase}] to room [${roomId}]`);
+                    const targetRoom = task.chatId ? task.chatId.toString() : task.userId?.toString();
+                    if (targetRoom) {
+                        socketIO.to(targetRoom).emit('orchestra_update', { phase, content, isThought, data: extra });
+                    }
                 } else {
                     console.warn('[TemporalWorker] Cannot send update: socketIO is null');
                 }
             };
 
+            const userDoc = await User.findById(task.userId);
             await orchestratorController.runMission({
                 prompt: task.missionPayload.prompt,
                 history: task.missionPayload.history,
                 chatId: task.chatId,
                 userId: task.userId,
                 sendUpdate,
-                user: { _id: task.userId }, // Mock user object
+                user: userDoc || { _id: task.userId },
                 context: { ...task.missionPayload.context, isResumed: true } // Pass stored context + resumed flag
             });
             
-            task.status = 'completed';
-            await task.save();
+            await OrchestraSchedule.updateOne(
+                { _id: task._id },
+                { $set: { status: 'completed', executedAt: new Date() } }
+            );
             console.log(`[TemporalWorker] Task ${task._id} completed successfully.`);
 
         } catch (error) {
@@ -342,6 +346,19 @@ class TemporalWorkerService {
             const apiURL = getBackendUrl();
 
             if (timeTask.isDelegatable) {
+                // Guard against dual-scheduler duplicate execution: if OrchestraSchedule already owns/ran this task, skip
+                const existingSchedule = await OrchestraSchedule.findOne({
+                    userId: timeTask.userId,
+                    status: { $in: ['scheduled', 'executing', 'completed'] },
+                    createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+                    'missionPayload.prompt': timeTask.description || timeTask.title
+                }).lean();
+                if (existingSchedule) {
+                    console.log(`[TemporalWorker] Skipping TimeTask failsafe ${timeTask._id}: already handled by OrchestraSchedule ${existingSchedule._id} (${existingSchedule.status}).`);
+                    await TimeTask.updateOne({ _id: timeTask._id }, { $set: { status: 'completed' } }).catch(() => {});
+                    return;
+                }
+
                 // DIGITAL: Nurotra autonomously executes it!
                 console.log(`[TemporalWorker] Task is Delegatable. Launching Autonomous Execution!`);
 
