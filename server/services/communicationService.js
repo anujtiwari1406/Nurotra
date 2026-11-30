@@ -517,7 +517,9 @@ async function executeSendMessage(userId, data) {
     }
 
     // Auto-resolve attachments from WorkspaceFile / Document if prompt/subject/body references a report or document
-    if ((!attachments || attachments.length === 0) && userId) {
+    // (Skip auto-attachment for pure meeting invitations unless an explicit report/file attachment is requested)
+    const isMeetingInviteEmail = /meet\.google\.com|zoom\.us|meeting\s+invitation/i.test(`${subject || ''} ${body || ''}`);
+    if ((!attachments || attachments.length === 0) && userId && !isMeetingInviteEmail) {
         const docIdMatch = (body || "").match(/download\/([a-f\d]{24})/i) || (data.context || "").match(/download\/([a-f\d]{24})/i);
         const isAttachmentRequested = !!docIdMatch ||
                                      /attach|report|document|file|brief|docx|pdf|xlsx|ppt|pptx|slide|presentation|lecture/i.test(body || "") || 
@@ -1615,8 +1617,8 @@ async function processMessage(userId, prompt, history = [], context = null) {
             
         const isConfirmation = /^(yes|sure|send it|do it|proceed|go ahead|sent it|send|ok|yep|yeah)\b/.test(lowerPrompt.trim()) && history.length > 0;
         
-        // Hard meeting signal requires explicit video call / calendar invite intent
-        const hasHardMeetingSignal = /\b(zoom|google meet|google\s*meet|calendar invite)\b/.test(lowerPrompt)
+        // Hard meeting signal requires explicit video call / calendar invite / meeting link intent
+        const hasHardMeetingSignal = /\b(zoom|google meet|google\s*meet|calendar invite|meeting\s+link|meeting\s+invitation|meeting\s+invite)\b/.test(lowerPrompt)
             || /\b(schedule|set up|book)\s+a?\s*(call|meeting|meet)\s+(for|at|on|tomorrow|today|\d)/.test(lowerPrompt);
         
         const historyHasDraft = history.some(h => (h.role !== 'user' || h.type === 'assistant') && h.content && (h.content.includes("draft") || h.content.includes("Subject:")));

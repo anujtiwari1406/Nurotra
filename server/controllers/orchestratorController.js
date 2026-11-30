@@ -97,7 +97,11 @@ const buildCommPrompt = async (originalPrompt, sharedContext, userId = null) => 
     }
 
     // If outputs is empty (e.g. user clicked an NBA follow-up action in a new turn), resolve the user's latest deliverable
-    if (!docContext && userId) {
+    // ONLY if the prompt actually references a document/report/deliverable/attachment (never inject stale docs into unrelated emails/meeting invites)
+    const promptMentionsDoc = /\b(report|document|doc|docx|pdf|xlsx|ppt|pptx|presentation|slides?|file|sheet|deliverable|attach|it)\b/i.test(originalPrompt || '');
+    const isStandaloneMeeting = /\b(meeting\s+link|meeting\s+invitation|meeting\s+invite|google\s*meet|zoom|calendar\s+invite)\b/i.test(originalPrompt || '')
+        && !/\b(report|document|doc|docx|pdf|xlsx|ppt|pptx|presentation|slides?|file|sheet|deliverable|attach)\b/i.test(originalPrompt || '');
+    if (!docContext && userId && promptMentionsDoc && !isStandaloneMeeting) {
         try {
             const Document = require('../models/Document');
             const recentDoc = await Document.findOne({ userId }).sort({ createdAt: -1 });
@@ -769,8 +773,13 @@ const runMission = async ({ prompt, history = [], chatId = null, userId, sendUpd
     }
     sendUpdate('mapping', tasks, true); // Show the plan immediately
     
-    // Only schedule if we are NOT already being triggered by the worker
-    if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed && !sharedContext.isAutonomousFailsafe) {
+    // Only schedule if we are NOT already being triggered by the worker, NOT explicitly immediate,
+    // and NOT a meeting/invite request where the clock time is the meeting start time rather than a delayed trigger.
+    const isMeetingStartOnly = /\b(meeting\s+invitation|meeting\s+invite|meeting\s+link|google\s*meet|zoom|calendar\s+invite|schedule\s+a?\s*(call|meeting|meet))\b/i.test(missionPrompt || '')
+        && !/\b(in|after)\s+\d+\s*(sec|second|min|minute|hour|hr)s?\b/i.test(missionPrompt || '')
+        && (new Set((missionPrompt.match(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi) || []).map(c => c.toLowerCase().replace(/\s+/g, '')))).size <= 1;
+
+    if (analyzerResult.deadline && analyzerResult.deadline.toLowerCase() !== 'now' && !sharedContext.isResumed && !sharedContext.isAutonomousFailsafe && !sharedContext.isImmediate && !isMeetingStartOnly) {
         const { scheduledAt, deadlineAt, mode, bufferMinutes } = computeSmartExecutionTime(missionPrompt, analyzerResult.deadline);
         console.log(`[NOO] Temporal Intent: mode=${mode}, deadline=${deadlineAt.toLocaleTimeString()}, triggerAt=${scheduledAt.toLocaleTimeString()}, buffer=${bufferMinutes}m`);
 
